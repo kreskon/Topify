@@ -119,7 +119,7 @@ const SCREENS = [
   {
     eyebrow: 'Lyrics',
     title: 'Sing every word',
-    body: 'Synced lyrics stay locked to the music, word by word where the source has the timings. Nine sources are tried in order, starting with Topify Lyrics, which listeners sync themselves, so coming up empty is rare, and matching goes by the track’s exact length rather than its title.',
+    body: 'Synced lyrics stay locked to the music, word by word where the source has the timings. Eight sources are tried in order, so coming up empty is rare, and matching goes by the track’s exact length rather than its title.',
     img: screenLyrics,
     alt: 'Topify showing word-by-word synced lyrics beside the album cover',
   },
@@ -221,7 +221,6 @@ function Nav({ stars }: { stars: number | null }) {
           <a href="#screens" className="transition-colors hover:text-foreground">Screens</a>
           <a href="#android" className="transition-colors hover:text-foreground">Android</a>
           <a href="#download" className="transition-colors hover:text-foreground">Download</a>
-          <a href="lyrics/" className="transition-colors hover:text-foreground">Lyrics</a>
         </div>
         <a
           href={REPO_URL}
@@ -615,9 +614,6 @@ function Footer() {
           </a>
           <a href={ANDROID_REPO_URL} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 transition-colors hover:text-foreground">
             <HugeiconsIcon icon={AndroidIcon} size={15} strokeWidth={2} /> Android source
-          </a>
-          <a href="lyrics/" className="flex items-center gap-1.5 transition-colors hover:text-foreground">
-            <HugeiconsIcon icon={QuoteDownIcon} size={15} strokeWidth={2} /> Lyrics leaderboard
           </a>
           <a href={`${REPO_URL}/blob/master/LICENSE`} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 transition-colors hover:text-foreground">
             <HugeiconsIcon icon={SourceCodeIcon} size={15} strokeWidth={2} /> GPL-3.0

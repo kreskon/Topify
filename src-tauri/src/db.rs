@@ -12,6 +12,24 @@ use rusqlite::Connection;
 const CLEAR_LYRICS: &str =
     "DELETE FROM lyrics_cache WHERE lyrics IS NULL OR json_extract(lyrics, '$.pinned') IS NOT 1";
 
+/// Settings rows of features Topify removed (see `docs/CHANGES-TOPIFY.md`), which nothing reads
+/// any more. Add a removed feature's keys here.
+const OBSOLETE_SETTINGS: &[&str] = &[
+    // The original app's lyrics service: the account's session.
+    "topify_token",
+    "topify_handle",
+    "topify_anonymous",
+];
+
+/// Delete every `OBSOLETE_SETTINGS` row. Run on every open, not once per `user_version`: a key
+/// added to the list later still goes from a database that is past that version, and so does one
+/// an older build wrote again. Once they are gone it deletes nothing.
+fn drop_obsolete_settings(conn: &Connection) {
+    for key in OBSOLETE_SETTINGS {
+        let _ = conn.execute("DELETE FROM settings WHERE key = ?1", [key]);
+    }
+}
+
 pub struct Db(Mutex<Connection>);
 
 /// The stored-account key (multi-account support): a stable per-Google-account identifier derived
@@ -349,19 +367,20 @@ impl Db {
             );
             let _ = conn.execute_batch("PRAGMA user_version = 3");
         }
-        // A mirrored lyric was cached as "Topify (Boidu)". The footer says Topify alone now and
-        // the provider moved to `via`; rewritten rather than dropped, so a pin stays. The offsets
-        // are the length of the "Topify (" prefix (8): `via` starts at 9 and drops the closing ")".
-        if version < 4 {
+        // The lyrics service of the original app (provider `topify`) is gone. Its cached lyrics go
+        // once, a hand-picked one too: the source it was picked from no longer exists, and cached
+        // hits never expire, so those songs would never ask the providers that are left. Rows from
+        // before `provider` was kept say "Topify", or "Topify (Boidu)" for a mirrored lyric.
+        if version < 5 {
             let _ = conn.execute(
-                "UPDATE lyrics_cache SET lyrics = json_set(lyrics, '$.source', 'Topify', '$.via',
-                    substr(json_extract(lyrics, '$.source'), 9,
-                        length(json_extract(lyrics, '$.source')) - 9))
-                 WHERE json_extract(lyrics, '$.source') LIKE 'Topify (%)'",
+                "DELETE FROM lyrics_cache WHERE json_extract(lyrics, '$.provider') = 'topify'
+                    OR json_extract(lyrics, '$.source') = 'Topify'
+                    OR json_extract(lyrics, '$.source') LIKE 'Topify (%)'",
                 [],
             );
-            let _ = conn.execute_batch("PRAGMA user_version = 4");
+            let _ = conn.execute_batch("PRAGMA user_version = 5");
         }
+        drop_obsolete_settings(&conn);
         // #396: On Repeat's `plays` (a trailing month, a full `SongItem` per row) becomes
         // `listens` + `listen_songs`, kept for good. Its rows carry over so the stats page opens on
         // up to a month of history instead of nothing. Checked on every open rather than once per
@@ -872,8 +891,7 @@ impl Db {
         self.get_lyrics_row(video_id, now, miss_ttl).map(|(lyrics, _)| lyrics)
     }
 
-    /// `get_lyrics` with the row's stamp: when it was written, or last checked against its source
-    /// (`touch_lyrics`).
+    /// `get_lyrics` with the row's stamp: when it was written.
     pub fn get_lyrics_row(
         &self,
         video_id: &str,
@@ -892,15 +910,6 @@ impl Db {
             return None; // stale negative result → refetch
         }
         Some((lyrics, fetched_at))
-    }
-
-    /// Restamp a cached lyric without rewriting it. A "no lyrics" verdict keeps its own clock.
-    pub fn touch_lyrics(&self, video_id: &str, at: i64) {
-        let conn = self.0.lock().unwrap();
-        let _ = conn.execute(
-            "UPDATE lyrics_cache SET fetched_at = ?2 WHERE video_id = ?1 AND lyrics IS NOT NULL",
-            rusqlite::params![video_id, at],
-        );
     }
 
     /// `lyrics = None` records a "no lyrics found" verdict.
@@ -1905,27 +1914,53 @@ mod tests {
         std::fs::remove_file(&path).ok();
     }
 
-    /// A mirrored lyric cached as "Topify (Boidu)" reads Topify, via Boidu, and keeps its pin.
+    /// The removed lyrics service's account (`topify_token`, `topify_handle`, `topify_anonymous`)
+    /// is deleted on open, whoever wrote it; every other setting stays.
     #[test]
-    fn opening_the_db_moves_a_mirrored_source_to_via() {
-        let path = std::env::temp_dir().join("topify-lyrics-via-test.sqlite");
+    fn opening_the_db_drops_settings_of_removed_features() {
+        let path = std::env::temp_dir().join("topify-obsolete-settings-test.sqlite");
+        std::fs::remove_file(&path).ok();
+        {
+            let d = Db::open(&path).unwrap();
+            for key in ["topify_token", "topify_handle", "topify_anonymous"] {
+                d.set_setting(key, "1");
+            }
+            d.set_setting("lyrics_providers", "topify,lrclib");
+        }
+        let d = Db::open(&path).unwrap();
+        for key in ["topify_token", "topify_handle", "topify_anonymous"] {
+            assert_eq!(d.get_setting(key), None, "{key}");
+        }
+        assert_eq!(d.get_setting("lyrics_providers").as_deref(), Some("topify,lrclib"));
+        drop(d);
+        std::fs::remove_file(&path).ok();
+    }
+
+    /// Lyrics cached from the removed lyrics service go once, picked by hand or not, so those songs
+    /// ask the providers that are left. Its rows from before `provider` was kept say "Topify", or
+    /// "Topify (Boidu)" for a mirrored one. Every other source's row stays.
+    #[test]
+    fn opening_the_db_drops_lyrics_cached_from_the_removed_service() {
+        let path = std::env::temp_dir().join("topify-lyrics-removed-service-test.sqlite");
         std::fs::remove_file(&path).ok();
         {
             let d = Db::open(&path).unwrap();
             let conn = d.0.lock().unwrap();
             conn.execute_batch("PRAGMA user_version = 3").unwrap();
-            conn.execute(
-                "INSERT INTO lyrics_cache VALUES('m', '{\"source\":\"Topify (Boidu)\",\"pinned\":true}', 1)",
-                [],
-            )
-            .unwrap();
+            for (id, json) in [
+                ("ours", r#"{"source":"Topify","provider":"topify","pinned":true}"#),
+                ("old", r#"{"source":"Topify"}"#),
+                ("mirrored", r#"{"source":"Topify (Boidu)"}"#),
+                ("theirs", r#"{"source":"LRCLIB","provider":"lrclib","pinned":true}"#),
+            ] {
+                conn.execute("INSERT INTO lyrics_cache VALUES(?1, ?2, 1)", [id, json]).unwrap();
+            }
         }
         let d = Db::open(&path).unwrap();
-        let row: serde_json::Value =
-            serde_json::from_str(&d.get_lyrics("m", 2, 10).unwrap().unwrap()).unwrap();
-        assert_eq!(row["source"], "Topify");
-        assert_eq!(row["via"], "Boidu");
-        assert_eq!(row["pinned"], true);
+        for id in ["ours", "old", "mirrored"] {
+            assert_eq!(d.get_lyrics(id, 2, 10), None, "{id}");
+        }
+        assert!(d.get_lyrics("theirs", 2, 10).is_some());
         drop(d);
         std::fs::remove_file(&path).ok();
     }

@@ -22,7 +22,6 @@ mod karaoke;
 mod karaoke_model;
 mod karaoke_runtime;
 mod lastfm;
-mod topify;
 mod listenbrainz;
 mod listentogether;
 mod local;
@@ -1471,7 +1470,6 @@ pub fn run() {
             commands::set_repeat,
             commands::toggle_pause,
             commands::seek,
-            commands::playback_clock,
             commands::set_volume,
             commands::set_playback_params,
             commands::set_karaoke,
@@ -1615,35 +1613,6 @@ pub fn run() {
             commands::choose_lyrics_source,
             commands::set_lyrics_offset,
             commands::lyrics_providers,
-            commands::lyrics_editor_start,
-            commands::lyrics_editor_source,
-            commands::lyrics_word_readings,
-            commands::lyrics_romanize,
-            commands::topify_providers,
-            commands::topify_status,
-            commands::topify_sign_in,
-            commands::topify_cancel,
-            commands::topify_sign_out,
-            commands::topify_me,
-            commands::topify_rename,
-            commands::topify_submit,
-            commands::topify_live_revision,
-            commands::topify_lyric_state,
-            commands::topify_vote,
-            commands::topify_report,
-            commands::topify_review_queue,
-            commands::topify_review_claim,
-            commands::topify_review_revision,
-            commands::topify_live_lyrics,
-            commands::topify_review,
-            commands::topify_my_rejection,
-            commands::topify_admin_accounts,
-            commands::topify_admin_update,
-            commands::topify_notes,
-            commands::topify_notes_seen,
-            commands::topify_revert,
-            commands::lyrics_parse,
-            commands::save_synced_lyrics,
             commands::lastfm_connect,
             commands::lastfm_disconnect,
             commands::lastfm_status,

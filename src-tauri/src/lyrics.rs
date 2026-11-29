@@ -3,8 +3,6 @@
 //! Every provider sits in one list the user orders and switches off in Settings (`lyrics_providers`,
 //! read by `provider_order`). A fresh install asks them in `PROVIDERS` order:
 //!
-//! 0. **Topify** (`lyrics.limusic.app`, our own): word-timed lyrics filed by video id. It fills
-//!    itself from Boidu, Unison and LyricsPlus (`send_hint`), so it answers for those songs first.
 //! 1. **Boidu** (`lyrics-api.boidu.dev`, the Better Lyrics API): Apple's TTML with word timings,
 //!    only for songs its cache already holds.
 //! 2. **Unison** (Better Lyrics' crowdsourced database, #342): community syncs, mostly word-timed
@@ -23,36 +21,21 @@
 //! the same way, at the cost of waiting on every provider for a song nobody has word-timed.
 //!
 //! Results are cached in SQLite (`lyrics_cache`): hits forever, "no lyrics" verdicts for 24h.
-//! A cached hit is shown as it is and brought up to date behind it (`refresh_stale`): Topify's
-//! own lyric is checked for a newer revision once a day, any other one asks Topify once a week
-//! whether it has the song by now.
 //! A run where every provider merely *errored* (offline) caches nothing, so lyrics come back
 //! when the network does. A song's source picked by hand in the lyrics footer (`choose_source`),
-//! or its timing nudged (`set_offset`), is `pinned` and outlives a change to the order. A pinned
-//! Topify lyric still follows its revisions: picking Topify picks its lyric, not one version of it
-//! (#722).
+//! or its timing nudged (`set_offset`), is `pinned` and outlives a change to the order.
 //! Everything is best-effort: a lyrics failure is never a user error.
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::stream::{FuturesOrdered, StreamExt};
 use innertube::NextResult;
 use serde::{Deserialize, Serialize};
-use tauri::{Emitter, Manager};
 
-use crate::db::Db;
 use crate::state::AppState;
 
 /// How long a cached "no lyrics found" verdict suppresses refetching.
 const MISS_TTL_SECS: i64 = 24 * 3600;
-
-/// How old a cached Topify lyric gets before its revision is looked at again: an edit approved
-/// since should reach the people who already have the song.
-const RECHECK_TOPIFY_SECS: i64 = 24 * 3600;
-
-/// How old any other cached lyric gets before Topify is asked whether it has the song by now.
-const RECHECK_OTHER_SECS: i64 = 7 * 24 * 3600;
 
 /// How far apart `fetch` starts the providers. A first answer takes ~0.4-0.7s (timed 2026-10-16),
 /// so a hit at the top of the list usually sends one or two requests below it, and a miss
@@ -67,13 +50,12 @@ const LRCLIB_ROOT: &str = "https://lrclib.net/api";
 
 /// Every provider, in the order a fresh install asks them. The user's order lives in the
 /// `lyrics_providers` setting; this is the default and the list of what exists.
-pub const PROVIDERS: [&str; 9] =
-    ["topify", "boidu", "unison", "lyricsplus", "lrclib", "youtube", "netease", "qq", "kugou"];
+pub const PROVIDERS: [&str; 8] =
+    ["boidu", "unison", "lyricsplus", "lrclib", "youtube", "netease", "qq", "kugou"];
 
 /// The attribution a provider's lyrics carry (`Lyrics::source`), also its name in Settings.
 pub fn provider_name(id: &str) -> &'static str {
     match id {
-        "topify" => "Topify",
         "boidu" => "Boidu",
         "unison" => "Unison",
         "lyricsplus" => "LyricsPlus",
@@ -89,9 +71,8 @@ pub fn provider_name(id: &str) -> &'static str {
 /// The `lyrics_providers` setting as `(id, on)` in the user's order: ids top to bottom, `-id` for
 /// one switched off. Whatever it doesn't name (all of them on a fresh install, or a provider a
 /// later release adds) follows in the default order, switched on, unless every source it names is
-/// off: someone who wanted no lyrics doesn't get a new provider asked behind their back. Topify
-/// is the exception to "follows": a saved order that doesn't name it gets it first, where it
-/// belongs, since it answers for the songs the sources below it would. Named, it stays put.
+/// off: someone who wanted no lyrics doesn't get a new provider asked behind their back. An id no
+/// provider has (one a release removed, like `topify`) is dropped.
 pub fn provider_order(setting: Option<&str>) -> Vec<(&'static str, bool)> {
     let mut out: Vec<(&'static str, bool)> = Vec::new();
     for tok in setting.unwrap_or_default().split(',').map(str::trim) {
@@ -105,8 +86,7 @@ pub fn provider_order(setting: Option<&str>) -> Vec<(&'static str, bool)> {
     let all_off = !out.is_empty() && out.iter().all(|(_, on)| !on);
     for p in PROVIDERS {
         if !out.iter().any(|(q, _)| *q == p) {
-            let at = if p == "topify" { 0 } else { out.len() };
-            out.insert(at, (p, !all_off));
+            out.push((p, !all_off));
         }
     }
     out
@@ -132,8 +112,8 @@ pub struct LyricWord {
     pub text: String,
     pub start_ms: u64,
     pub end_ms: u64,
-    /// Background vocals: Topify's `bg`, Apple's `x-bg` (TTML) and `isBackground` (KPOE). The
-    /// lyrics view draws them smaller, under the lead.
+    /// Background vocals: Apple's `x-bg` (TTML) and `isBackground` (KPOE). The lyrics view draws
+    /// them smaller, under the lead.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub bg: bool,
 }
@@ -158,8 +138,8 @@ pub struct LyricLine {
     /// `romanize::fill` times any other on a word-synced line.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub romanized_words: Option<Vec<LyricWord>>,
-    /// Which singer the line belongs to: `v1`, `v2`, ... and `v1000` for everyone together. Only
-    /// Topify Lyrics sends it; the lyrics view puts a second singer on the opposite side.
+    /// Which singer the line belongs to: `v1`, `v2`, ... and `v1000` for everyone together. The
+    /// lyrics view puts a second singer on the opposite side.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
 }
@@ -188,23 +168,6 @@ pub struct Lyrics {
     /// Timing nudge for this song in ms, positive = lyrics later.
     #[serde(default)]
     pub offset_ms: i64,
-    /// Topify's revision of the lyric, which is what `refresh_stale` asks about. `None` from any
-    /// other source, and in a row cached before it was kept.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub revision: Option<i64>,
-    /// Who synced a community lyric on Topify, oldest first, for the footer's credit. Empty for
-    /// everything else, an anonymous contributor's lyric included.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub authors: Vec<String>,
-    /// The provider Topify mirrored the lyric from ("Boidu"), named in the source picker while
-    /// the footer says Topify alone. `None` from every other source.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub via: Option<String>,
-    /// The video id Topify files this lyric under: the song's own, or another upload of the same
-    /// song (YouTube Music has one per album, single, compilation). Votes, reports and edits go
-    /// there (`filed_id`). `None` from every other source.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub topify_id: Option<String>,
 }
 
 pub struct LyricsRequest {
@@ -262,160 +225,6 @@ pub async fn choose_source(
     Some(lyrics)
 }
 
-/// What the lyric editor opens with.
-#[derive(Debug, Default, Serialize)]
-pub struct EditorStart {
-    /// The song's lyrics as their provider sent them, or `None` when nothing has any.
-    pub lyrics: Option<Lyrics>,
-    /// The revision the service has live for the song, which a submission must name as its base.
-    /// `None` when it has none, or couldn't be asked.
-    pub base_revision: Option<i64>,
-}
-
-/// The song's lyrics for the lyric editor, without `romanize::fill`: a reading this app worked
-/// out is not the source's, and the editor's lines are what get submitted. When the service has a
-/// live lyric for the song, those are its own lines (a cached copy from before singers and
-/// background vocals were kept lacks them) and its revision; otherwise the same lyrics the panel
-/// shows (cached, or down the provider list).
-pub async fn editor_start(state: &AppState, req: LyricsRequest) -> EditorStart {
-    let id = req.video_id.clone();
-    let mut live = crate::topify::live(&filed_id(state, &id)).await;
-    let mut lyrics = live.as_mut().and_then(|l| l.lyrics.take());
-    if lyrics.is_none() {
-        lyrics = cached_or_fetched(state, req).await;
-        // That walk can find the lyric on another upload of the song: an edit is to that one.
-        if live.is_none() && filed_id(state, &id) != id {
-            live = crate::topify::live(&filed_id(state, &id)).await;
-            lyrics = live.as_mut().and_then(|l| l.lyrics.take()).or(lyrics);
-        }
-    }
-    EditorStart {
-        lyrics: lyrics.filter(|l| !l.instrumental),
-        base_revision: live.map(|l| l.revision),
-    }
-}
-
-/// One provider's lyrics for the lyric editor's source chooser: the source picker's preview minus
-/// `romanize::fill`, for the reason `editor_start` gives. An instrumental answer is no lyrics here.
-pub async fn editor_source(
-    state: &AppState,
-    req: LyricsRequest,
-    id: &str,
-) -> Result<Option<Lyrics>, String> {
-    Ok(preview(state, req, id).await?.filter(|l| !l.instrumental))
-}
-
-/// The most text `parse_file` reads. A long song word by word as TTML is about 100 KB.
-const FILE_MAX_BYTES: usize = 1024 * 1024;
-
-fn lrc_time(ms: u64) -> String {
-    let cs = ms / 10 + u64::from(ms % 10 >= 5);
-    format!("{:02}:{:02}.{:02}", cs / 6000, cs / 100 % 60, cs % 100)
-}
-
-/// The words' text with the spaces put back where the line's own text has them between a word and
-/// the next one found in it. Some sources send bare words ("Hello", "world"), and a lyric improved
-/// from one keeps them in the lines nobody touched, which would read as one run-together word.
-/// Text the words don't have (a comma) has no timing and stays out, as in the editor's `wordsOf`.
-fn spaced_words(line: &LyricLine, words: &[LyricWord]) -> Vec<String> {
-    let collapse = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
-    let joined: String = words.iter().map(|w| w.text.as_str()).collect();
-    if collapse(&joined) == collapse(&line.text) {
-        return words.iter().map(|w| w.text.clone()).collect();
-    }
-    // Where each word is in the line, in order: a start and an end, `None` when it isn't there.
-    let mut at = 0;
-    let found: Vec<Option<(usize, usize)>> = words
-        .iter()
-        .map(|w| {
-            let bare = w.text.trim();
-            let start = at + line.text[at..].find(bare).filter(|_| !bare.is_empty())?;
-            at = start + bare.len();
-            Some((start, at))
-        })
-        .collect();
-    words
-        .iter()
-        .enumerate()
-        .map(|(i, w)| {
-            let Some((_, end)) = found[i] else { return w.text.clone() };
-            let next = found[i + 1..].iter().flatten().next().map_or(line.text.len(), |f| f.0);
-            let bare = w.text.trim();
-            if i + 1 < words.len() && line.text[end..next].contains(char::is_whitespace) {
-                format!("{bare} ")
-            } else {
-                bare.to_owned()
-            }
-        })
-        .collect()
-}
-
-/// Word-synced lines as Enhanced LRC: a `[mm:ss.cc]` row per line and a `<mm:ss.cc>` tag at each
-/// word, with a closing tag where a pause follows. Untimed lines are left out.
-pub fn to_elrc(lines: &[LyricLine]) -> String {
-    let mut rows = Vec::new();
-    for line in lines {
-        let Some(start) = line.time_ms else { continue };
-        let words = line.words.as_deref().unwrap_or_default();
-        if words.is_empty() {
-            rows.push((start, line.text.replace(['\r', '\n'], " ")));
-            continue;
-        }
-        let texts = spaced_words(line, words);
-        // LRC has one timing stream per row. Put overlapping backing vocals on their own row.
-        for bg in [false, true] {
-            let mut voice = words.iter().zip(&texts).filter(|(w, _)| w.bg == bg).peekable();
-            let Some((first, _)) = voice.peek() else { continue };
-            let cue = if bg { first.start_ms } else { start };
-            let mut body = String::new();
-            while let Some((word, text)) = voice.next() {
-                body.push_str(&format!("<{}>", lrc_time(word.start_ms)));
-                body.push_str(&text.replace(['\r', '\n'], " "));
-                // Without a closing tag a reader holds the word until the next word starts.
-                if voice.peek().map(|(w, _)| w.start_ms) != Some(word.end_ms) {
-                    body.push_str(&format!("<{}>", lrc_time(word.end_ms)));
-                }
-            }
-            rows.push((cue, body));
-        }
-    }
-    rows.sort_by_key(|(cue, _)| *cue);
-    rows.into_iter().map(|(cue, text)| format!("[{}]{}\n", lrc_time(cue), text)).collect()
-}
-
-/// "Artist - Title.lrc", the name players look for beside the audio file. Only what a file name
-/// can't hold is taken out (`<>:"/\|?*` and control characters), and it stays well under the 255
-/// bytes Linux allows, cut at a whole character.
-pub fn lrc_file_name(title: &str, artists: &str) -> String {
-    let clean = |s: &str| {
-        let s: String = s
-            .chars()
-            .map(|c| if c.is_control() || r#"<>:"/\|?*"#.contains(c) { ' ' } else { c })
-            .collect();
-        s.split_whitespace().collect::<Vec<_>>().join(" ")
-    };
-    let name =
-        [clean(artists), clean(title)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>();
-    let mut out = String::new();
-    for c in name.join(" - ").chars() {
-        if out.len() + c.len_utf8() > 200 {
-            break;
-        }
-        out.push(c);
-    }
-    let out = out.trim_end();
-    format!("{}.lrc", if out.is_empty() { "lyrics" } else { out })
-}
-
-/// A lyric file's lines for the editor, by the same parsers the providers go through. Empty for
-/// plain text, which has nothing to parse: the editor takes it line by line as it is.
-pub fn parse_file(text: &str) -> Result<Vec<LyricLine>, String> {
-    if text.len() > FILE_MAX_BYTES {
-        return Err("too_large".into());
-    }
-    Ok(parse_lrc_or_ttml(text))
-}
-
 /// Nudge a song's timing. Pins what it applies to, so the nudge isn't lost to a reorder that would
 /// fetch lyrics timed differently. Only a cached song can keep one; the view still applies it. The
 /// song's lyrics on its music video (`on_video`) are nudged where they are cached, the song's row.
@@ -445,20 +254,17 @@ async fn cached_or_fetched(state: &AppState, req: LyricsRequest) -> Option<Lyric
     let now = now_secs();
     let video_id = req.video_id.clone();
     let twin = song_of_video(state, &req).await;
-    if let Some((cached, at)) = state.db.get_lyrics_row(&video_id, now, MISS_TTL_SECS) {
+    if let Some(cached) = state.db.get_lyrics(&video_id, now, MISS_TTL_SECS) {
         let cached = cached.and_then(|json| serde_json::from_str::<Lyrics>(&json).ok());
         let kept = twin.is_none() || cached.as_ref().is_some_and(kept_on_video);
         // Cached before `ask` caught one-cue lyrics (#539): ask the chain again, unless the
         // source was picked by hand, which stays and reads as plain.
         if kept && !cached.as_ref().is_some_and(|l| is_flat(l) && !l.pinned) {
-            if let Some(l) = &cached {
-                refresh_stale(state, &req, l, now - at);
-            }
             return cached.map(decode_cached).map(unsync_flat);
         }
     }
     let (lyrics, cacheable) = match twin {
-        Some((song, segments)) => on_video(state, &req, song, &segments).await,
+        Some((song, segments)) => on_video(state, song, &segments).await,
         None => fetch(state, req).await,
     };
     if cacheable {
@@ -468,127 +274,6 @@ async fn cached_or_fetched(state: &AppState, req: LyricsRequest) -> Option<Lyric
     lyrics
 }
 
-/// What a cached lyric is due.
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Recheck {
-    /// Topify's own lyric: has its revision moved?
-    Revision,
-    /// Another source's lyric: does Topify have the song by now?
-    Ask,
-}
-
-/// Whether a cached lyric of this age is due a look at Topify. Never with the Topify source
-/// switched off, and never a pinned one from another source (picked by hand or nudged: the user's,
-/// not a cache). Topify's own is rechecked pinned or not, since an edit is the same lyric, fixed.
-/// Another source's lyric asks only where a fresh walk down the list would pick Topify's
-/// word-timed answer over it: Topify sits above that source, or the lyric is one `fetch` would
-/// not have stopped at.
-fn recheck_due(
-    l: &Lyrics,
-    age_secs: i64,
-    order: &[(&'static str, bool)],
-    prefer_words: bool,
-) -> Option<Recheck> {
-    let at = |id: &str| order.iter().position(|(p, on)| *p == id && *on);
-    let topify = at("topify")?;
-    if l.provider == "topify" {
-        return (age_secs > RECHECK_TOPIFY_SECS).then_some(Recheck::Revision);
-    }
-    if l.pinned {
-        return None;
-    }
-    let wins = !settles(l, prefer_words) || at(&l.provider).map_or(true, |p| topify < p);
-    (wins && age_secs > RECHECK_OTHER_SECS).then_some(Recheck::Ask)
-}
-
-/// Bring a cached lyric up to date behind the answer that just went to the screen: one request
-/// to Topify, in the background, and `lyrics-updated` when what it holds differs.
-fn refresh_stale(state: &AppState, req: &LyricsRequest, cached: &Lyrics, age_secs: i64) {
-    if req.searched || !topify_has_ids_like(&req.video_id) {
-        return;
-    }
-    let order = provider_order(state.db.get_setting("lyrics_providers").as_deref());
-    let prefer_words = state.db.get_setting("lyrics_prefer_words").as_deref() == Some("true");
-    let Some(kind) = recheck_due(cached, age_secs, &order, prefer_words) else { return };
-    // Stamped before the request leaves, not when it answers: every lyrics view asks for the song
-    // on its own, and the second one must find nothing due. It also makes this one request per
-    // song per day at most, whatever the answer.
-    state.db.touch_lyrics(&req.video_id, now_secs());
-    // Topify's own lyric is asked about where it is filed, which needs no name; anything else
-    // asks whether Topify has the song now, under this id or another upload of it.
-    let (ask_id, name) = match (kind, &cached.topify_id) {
-        (Recheck::Revision, Some(filed)) => (filed.clone(), Vec::new()),
-        _ => (req.video_id.clone(), topify_name(req)),
-    };
-    let (app, id, old) = (state.app.clone(), req.video_id.clone(), cached.clone());
-    tauri::async_runtime::spawn(async move {
-        let known = old.revision.filter(|_| kind == Recheck::Revision);
-        let answer = topify_fetch(&ask_id, &name, known).await.map_err(|e| e.to_string());
-        if let Err(e) = &answer {
-            tracing::debug!(error = %e, "lyrics: Topify recheck failed");
-        }
-        let state = app.state::<Arc<AppState>>();
-        if apply_recheck(&state.db, &id, kind, &old, answer, now_secs()) {
-            tracing::debug!(video_id = %id, "lyrics: cached lyric replaced");
-            let _ = app.emit("lyrics-updated", &id);
-        }
-    });
-}
-
-/// What `refresh_stale`'s request means for the cache. True when the lyrics on screen are no
-/// longer what the cache holds, so the views should ask again.
-fn apply_recheck(
-    db: &Db,
-    video_id: &str,
-    kind: Recheck,
-    old: &Lyrics,
-    answer: Result<Fresh, String>,
-    now: i64,
-) -> bool {
-    // Pinned, nudged, replaced or cleared while the request was away: not the row that was due.
-    let row = db
-        .get_lyrics(video_id, now, MISS_TTL_SECS)
-        .flatten()
-        .and_then(|json| serde_json::from_str::<Lyrics>(&json).ok());
-    if !row.is_some_and(|r| {
-        (r.pinned, r.offset_ms, &r.provider, r.revision)
-            == (old.pinned, old.offset_ms, &old.provider, old.revision)
-    }) {
-        return false;
-    }
-    match answer {
-        Err(_) => {
-            // Offline is not "Topify doesn't have it": a week is too long to wait on that.
-            if kind == Recheck::Ask {
-                db.touch_lyrics(video_id, now - RECHECK_OTHER_SECS + RECHECK_TOPIFY_SECS);
-            }
-            false
-        }
-        Ok(Fresh::Same) => false,
-        // A reviewer took Topify's lyric down: the next look walks the list again.
-        Ok(Fresh::Gone) if kind == Recheck::Revision => {
-            db.delete_lyrics(video_id);
-            true
-        }
-        Ok(Fresh::Gone) => false,
-        Ok(Fresh::New(new)) => {
-            let mut new =
-                Lyrics { provider: "topify".into(), pinned: old.pinned, ..unsync_flat(new) };
-            // A nudge was against the old timing: re-timed lines drop it.
-            if new.lines == old.lines {
-                new.offset_ms = old.offset_ms;
-            }
-            // A rename shows too: the credit is read when the service answers.
-            let changed =
-                new.lines != old.lines || new.source != old.source || new.authors != old.authors;
-            if let Ok(json) = serde_json::to_string(&new) {
-                db.put_lyrics(video_id, Some(&json), now);
-            }
-            changed
-        }
-    }
-}
-
 /// One provider on its own, uncached. `next()` only when that provider needs it (YouTube's browseId)
 /// or the length is unknown: the picker previews every provider at once, and they'd all ask.
 async fn preview(state: &AppState, req: LyricsRequest, id: &str) -> Result<Option<Lyrics>, String> {
@@ -596,11 +281,6 @@ async fn preview(state: &AppState, req: LyricsRequest, id: &str) -> Result<Optio
         return preview_as(state, req, id).await;
     };
     // What `on_video` shows from this source, or the video's own when the song has none.
-    if id == "topify" {
-        if let Some(own) = video_own(&req).await {
-            return Ok(Some(own));
-        }
-    }
     match preview_as(state, song, id).await? {
         Some(l) => Ok(Some(onto_video(l, &segments))),
         None => preview_as(state, req, id).await,
@@ -655,7 +335,6 @@ async fn ask(
 ) -> Result<Option<Lyrics>, String> {
     let e = |e: reqwest::Error| e.to_string();
     let hit = match id {
-        "topify" => topify_get(req).await.map_err(e),
         "boidu" => boidu_get(req).await.map_err(e),
         "unison" => unison_get(req).await.map_err(e),
         "lyricsplus" => lyricsplus_get(req).await.map_err(e),
@@ -715,22 +394,14 @@ fn unsync_flat(mut l: Lyrics) -> Lyrics {
     l
 }
 
-/// A music video paired with a song (#767): a Topify lyric synced on the video itself, else the
-/// song's lyrics moved onto the video's timing. Topify can't match the two by name, their lengths
-/// differ, and any other source's lines are the song's, early by the video's intro. Only the
-/// video's own lyric is kept under it: the song's is moved again every time, so it follows the
-/// song's cache, its daily check, picks and nudges.
+/// A music video paired with a song (#767): the song's lyrics moved onto the video's timing. A
+/// source's lines are the song's, early by the video's intro. They are moved again every time, so
+/// they follow the song's cache, picks and nudges.
 async fn on_video(
     state: &AppState,
-    req: &LyricsRequest,
     song: LyricsRequest,
     segments: &[innertube::Segment],
 ) -> (Option<Lyrics>, bool) {
-    if topify_on(state) {
-        if let Some(own) = video_own(req).await {
-            return (Some(own), true);
-        }
-    }
     let song = Box::pin(cached_or_fetched(state, song)).await;
     // Without a segment map (YouTube pairs some only on the album page) the copy keeps the song's
     // timing. It is cached under the video so a nudge there has a row of its own (`set_offset`).
@@ -738,19 +409,10 @@ async fn on_video(
     (song.map(|l| onto_video(l, segments)), cache)
 }
 
-/// A Topify lyric synced on this video itself, asked for by id alone: by name the service could
-/// answer with the song, which is timed to the song.
-async fn video_own(req: &LyricsRequest) -> Option<Lyrics> {
-    match topify_fetch(&req.video_id, &[], None).await {
-        Ok(Fresh::New(l)) => Some(Lyrics { provider: "topify".into(), ..unsync_flat(l) }),
-        _ => None,
-    }
-}
-
-/// What a music video's cache row may hold and still be shown: its own Topify lyric, or a source
-/// picked or nudged for it. Anything else was found for the video alone, before its song was known.
+/// What a music video's cache row may hold and still be shown: a source picked or nudged for it.
+/// Anything else was found for the video alone, before its song was known.
 fn kept_on_video(l: &Lyrics) -> bool {
-    l.pinned || l.topify_id.is_some()
+    l.pinned
 }
 
 /// The song a queued music video is the other version of, asked for by the video's name with its
@@ -775,8 +437,7 @@ async fn song_of_video(
 }
 
 /// The song's lyrics on its music video: every time moved through YouTube's segment map, the one
-/// the Song/Video switch lands by. No longer the service's lyric as filed, so votes, reports and
-/// edits on the video are the video's own (`filed_id`).
+/// the Song/Video switch lands by.
 fn onto_video(mut l: Lyrics, segments: &[innertube::Segment]) -> Lyrics {
     let at = |ms: u64| {
         (crate::state::twin_position(ms as f64 / 1000.0, segments) * 1000.0).round() as u64
@@ -788,7 +449,7 @@ fn onto_video(mut l: Lyrics, segments: &[innertube::Segment]) -> Lyrics {
             (w.start_ms, w.end_ms) = (at(w.start_ms), at(w.end_ms));
         }
     }
-    Lyrics { topify_id: None, revision: None, ..l }
+    l
 }
 
 /// Down the user's list. Second value: cache the outcome. A hit only when the track's length was
@@ -801,8 +462,7 @@ async fn fetch(state: &AppState, mut req: LyricsRequest) -> (Option<Lyrics>, boo
         tracing::debug!(error = %e, "lyrics: next() failed");
     }
     let (req, next) = (&req, &next);
-    let cacheable =
-        |id: &str| req.duration.is_some() || matches!(id, "youtube" | "unison" | "topify");
+    let cacheable = |id: &str| req.duration.is_some() || matches!(id, "youtube" | "unison");
     let prefer_words = state.db.get_setting("lyrics_prefer_words").as_deref() == Some("true");
 
     // Provider i starts at i × STAGGER instead of after provider i-1 answers (#482): a song with no
@@ -832,10 +492,7 @@ async fn fetch(state: &AppState, mut req: LyricsRequest) -> (Option<Lyrics>, boo
             "lyrics: answered"
         );
         match answer {
-            Ok(Some(l)) if settles(&l, prefer_words) => {
-                send_hint(state, req, &l);
-                return (Some(l), cacheable(id));
-            }
+            Ok(Some(l)) if settles(&l, prefer_words) => return (Some(l), cacheable(id)),
             Ok(Some(l)) if l.synced => {
                 definitive = true;
                 lines = lines.or(Some(l));
@@ -849,7 +506,6 @@ async fn fetch(state: &AppState, mut req: LyricsRequest) -> (Option<Lyrics>, boo
     }
     match lines.or(plain) {
         Some(l) => {
-            send_hint(state, req, &l);
             let cache = cacheable(&l.provider);
             (Some(l), cache)
         }
@@ -857,22 +513,9 @@ async fn fetch(state: &AppState, mut req: LyricsRequest) -> (Option<Lyrics>, boo
     }
 }
 
-/// The switched-on providers with the `STAGGER` slot each starts in. Topify takes none: the source
-/// after it starts alongside it, or every song Topify doesn't hold yet would reach the others
-/// 300 ms later than it did before Topify was first in the list.
+/// The switched-on providers with the `STAGGER` slot each starts in.
 fn start_slots(order: Vec<(&'static str, bool)>) -> Vec<(&'static str, u32)> {
-    let mut slot = 0;
-    order
-        .into_iter()
-        .filter(|(_, on)| *on)
-        .map(|(id, _)| {
-            let at = slot;
-            if id != "topify" {
-                slot += 1;
-            }
-            (id, at)
-        })
-        .collect()
+    order.into_iter().filter(|(_, on)| *on).zip(0..).map(|((id, _), slot)| (id, slot)).collect()
 }
 
 /// An answer `fetch` stops at: nothing a source further down could beat. Synced beats plain, and with
@@ -1274,183 +917,6 @@ async fn boidu_get(req: &LyricsRequest) -> Result<Option<Lyrics>, reqwest::Error
         None => tracing::debug!("lyrics: Boidu returned no lines"),
     }
     Ok(hit)
-}
-
-/// Topify Lyrics (`lyrics.limusic.app`): our own word-timed lyrics, filed by video id. `origin`
-/// says where a lyric came from; the ones mirrored from another provider keep its name in `via`,
-/// shown in the source picker, since Unison's licence (ODbL) asks for attribution. Its lines carry
-/// the singer (`agent`) and background vocals (`bg`), which the lyrics view draws (`lyricvoices.ts`).
-const TOPIFY_URL: &str = "https://lyrics.limusic.app";
-
-/// Answers are read in the user's order, so while Topify is first a stalled request holds back
-/// lyrics another source already has. A hit or a miss comes off Cloudflare's edge in well under a
-/// second; past this the walk moves on, which costs nothing but this one answer.
-const TOPIFY_TIMEOUT: Duration = Duration::from_secs(2);
-
-/// `TOPIFY_LYRICS_URL` points a dev build at a local or staging server.
-pub(crate) fn topify_root() -> String {
-    std::env::var("TOPIFY_LYRICS_URL").unwrap_or_else(|_| TOPIFY_URL.into())
-}
-
-#[derive(Debug, Default, Deserialize)]
-pub(crate) struct TopifyAnswer {
-    /// Kept a string: a value a newer server adds must not fail the parse.
-    #[serde(default)]
-    pub origin: String,
-    #[serde(default)]
-    pub revision: Option<i64>,
-    /// Handles, for `origin: "community"` only.
-    #[serde(default)]
-    pub authors: Vec<String>,
-    pub lines: Vec<LyricLine>,
-    /// The id the lyric is filed under, which is another upload's when the song's own had none.
-    #[serde(default)]
-    pub video_id: String,
-}
-
-/// What Topify says about a song.
-#[derive(Debug)]
-enum Fresh {
-    /// Still the revision that was named (a 304).
-    Same,
-    /// No lyric for the song.
-    Gone,
-    New(Lyrics),
-}
-
-/// A song the server can know: not a local file, and an id that can go into the path as it is.
-fn topify_has_ids_like(id: &str) -> bool {
-    !id.is_empty()
-        && id.chars().all(|c| c.is_ascii_alphanumeric() || "-_".contains(c))
-        && !crate::local::is_local_song(id)
-}
-
-/// The song's name, which lets Topify answer with another upload's lyric when this id has none:
-/// title, artist and length, or nothing while the length is unknown (it could be any version).
-/// The length is whole seconds, so every listener's request is the same edge-cached URL.
-fn topify_name(req: &LyricsRequest) -> Vec<(&'static str, String)> {
-    match req.duration.filter(|d| d.is_finite() && *d > 0.0) {
-        Some(d) => vec![
-            ("title", req.title.trim().to_owned()),
-            ("artist", req.artists.trim().to_owned()),
-            ("duration", d.round().to_string()),
-        ],
-        None => Vec::new(),
-    }
-}
-
-/// The id Topify files the song's lyric under (`Lyrics::topify_id`), from the cached lyric, or the
-/// song's own. What votes, reports and the editor send, so they reach the lyric on screen.
-pub(crate) fn filed_id(state: &AppState, video_id: &str) -> String {
-    state
-        .db
-        .get_lyrics(video_id, now_secs(), MISS_TTL_SECS)
-        .flatten()
-        .and_then(|json| serde_json::from_str::<Lyrics>(&json).ok())
-        .and_then(|l| l.topify_id)
-        .unwrap_or_else(|| video_id.to_owned())
-}
-
-/// By video id, falling back to the song's name: a typed search or a local file has neither that
-/// the server knows.
-async fn topify_get(req: &LyricsRequest) -> Result<Option<Lyrics>, reqwest::Error> {
-    if req.searched || !topify_has_ids_like(&req.video_id) {
-        return Ok(None);
-    }
-    Ok(match topify_fetch(&req.video_id, &topify_name(req), None).await? {
-        Fresh::New(l) => Some(l),
-        Fresh::Same | Fresh::Gone => None,
-    })
-}
-
-/// The song's lyric, or with `known` (the revision the cache holds) only whether it moved: the
-/// revision is the answer's ETag, so an unchanged lyric costs a 304 off Cloudflare's edge.
-async fn topify_fetch(
-    id: &str,
-    name: &[(&str, String)],
-    known: Option<i64>,
-) -> Result<Fresh, reqwest::Error> {
-    let mut rb = crate::http::client()
-        .get(format!("{}/v1/lyrics/{id}", topify_root().trim_end_matches('/')))
-        .query(name)
-        .header("User-Agent", LRCLIB_UA)
-        .timeout(TOPIFY_TIMEOUT);
-    if let Some(revision) = known {
-        rb = rb.header("If-None-Match", format!("\"{revision}\""));
-    }
-    let resp = rb.send().await?;
-    match resp.status() {
-        reqwest::StatusCode::NOT_FOUND => Ok(Fresh::Gone),
-        reqwest::StatusCode::NOT_MODIFIED => Ok(Fresh::Same),
-        _ => {
-            let mut answer: TopifyAnswer = resp.error_for_status()?.json().await?;
-            // A server from before the fallback doesn't name it: then it is the id asked.
-            let filed = match std::mem::take(&mut answer.video_id) {
-                v if v.is_empty() => id.to_owned(),
-                v => v,
-            };
-            let lyrics = topify_to_lyrics(answer).map(|l| Lyrics { topify_id: Some(filed), ..l });
-            Ok(lyrics.map_or(Fresh::Gone, Fresh::New))
-        }
-    }
-}
-
-pub(crate) fn topify_to_lyrics(a: TopifyAnswer) -> Option<Lyrics> {
-    let via = matches!(a.origin.as_str(), "unison" | "boidu" | "lyricsplus")
-        .then(|| provider_name(&a.origin).to_string());
-    // The service sends five at most; no more than that is ever kept or shown.
-    let authors = a.authors.into_iter().filter(|h| !h.trim().is_empty()).take(5).collect();
-    Some(Lyrics { revision: a.revision, authors, via, ..from_parsed("Topify", a.lines)? })
-}
-
-/// The Topify source is switched on in Settings.
-fn topify_on(state: &AppState) -> bool {
-    let order = provider_order(state.db.get_setting("lyrics_providers").as_deref());
-    order.iter().any(|(id, on)| *id == "topify" && *on)
-}
-
-/// Whether to tell Topify about lyrics we just got from a provider it mirrors. Word-timed only,
-/// which is all it stores; never for a search (not the video's own lyrics) or a local file; and
-/// not when the user has switched the Topify source off, which is the off switch.
-fn hint_due(l: &Lyrics, topify_on: bool, req: &LyricsRequest) -> bool {
-    matches!(l.provider.as_str(), "boidu" | "unison" | "lyricsplus")
-        && word_timed(l)
-        && topify_on
-        && !req.searched
-        && !crate::local::is_local_song(&req.video_id)
-}
-
-/// Fire and forget: one small POST per song per install (the hit is cached after), the answer is
-/// ignored and a failure is only logged. It never holds up the lyrics.
-fn send_hint(state: &AppState, req: &LyricsRequest, l: &Lyrics) {
-    if !hint_due(l, topify_on(state), req) {
-        return;
-    }
-    let mut body = serde_json::json!({
-        "video_id": req.video_id,
-        "provider": l.provider,
-        "title": req.title,
-        "artist": req.artists,
-    });
-    if let Some(album) = req.album.as_deref().filter(|a| !a.is_empty()) {
-        body["album"] = album.into();
-    }
-    if let Some(d) = req.duration.filter(|d| *d > 0.0) {
-        body["duration"] = d.into();
-    }
-    let url = format!("{}/v1/hints", topify_root().trim_end_matches('/'));
-    tauri::async_runtime::spawn(async move {
-        let sent = crate::http::client()
-            .post(url)
-            .header("User-Agent", LRCLIB_UA)
-            .timeout(Duration::from_secs(8))
-            .json(&body)
-            .send()
-            .await;
-        if let Err(e) = sent {
-            tracing::debug!(error = %e, "lyrics: Topify hint failed");
-        }
-    });
 }
 
 /// Unison, Better Lyrics' crowdsourced lyrics (#342). Read-only: a vote is a request signed with a
@@ -2511,8 +1977,6 @@ mod tests {
         let song = Lyrics {
             synced: true,
             lines: vec![line, LyricLine::simple(Some(15_000), "cut".into())],
-            topify_id: Some("song".into()),
-            revision: Some(7),
             ..Default::default()
         };
         // A 5.477 s intro, then the song plays on, except 10..20 s of it the video drops.
@@ -2524,8 +1988,6 @@ mod tests {
         assert_eq!(l.romanized_words.as_ref().unwrap()[0].start_ms, 6477);
         // A line the video cut waits for where the song picks up again.
         assert_eq!(v.lines[1].time_ms, Some(15_477));
-        // Votes and edits on the video are the video's, not the song's lyric's.
-        assert_eq!((v.topify_id, v.revision), (None, None));
     }
 
     #[test]
@@ -2559,69 +2021,27 @@ mod tests {
         // Unknown and repeated ids are dropped; the ones it doesn't name follow, switched on.
         assert_eq!(
             ids(provider_order(Some("lrclib, -boidu,gone,lrclib"))),
-            "topify,lrclib,-boidu,unison,lyricsplus,youtube,netease,qq,kugou"
+            "lrclib,-boidu,unison,lyricsplus,youtube,netease,qq,kugou"
         );
-        // Named, Topify stays where the user put it, on or off.
-        assert_eq!(
-            ids(provider_order(Some("lrclib,topify,boidu"))),
-            "lrclib,topify,boidu,unison,lyricsplus,youtube,netease,qq,kugou"
-        );
-        assert_eq!(
-            ids(provider_order(Some("boidu,-topify"))),
-            "boidu,-topify,unison,lyricsplus,lrclib,youtube,netease,qq,kugou"
-        );
-        // Every source off stays every source off when a release adds one, Topify included.
+        // Every source off stays every source off when a release adds one.
         assert_eq!(
             ids(provider_order(Some("-boidu,-lyricsplus,-lrclib,-youtube,-netease,-qq,-kugou"))),
-            "-topify,-boidu,-lyricsplus,-lrclib,-youtube,-netease,-qq,-kugou,-unison"
+            "-boidu,-lyricsplus,-lrclib,-youtube,-netease,-qq,-kugou,-unison"
         );
     }
 
-    /// The server's answer with singers (`agent`), background vocals (`bg`) and an `origin` this
-    /// app has never heard of: all must parse. Attribution names the mirrored provider.
     #[test]
-    fn topify_answer_keeps_singers_and_ignores_what_it_does_not_know() {
-        let json = |origin: &str| {
-            format!(
-                r#"{{"video_id":"FkxEE7wZ83c","origin":"{origin}","revision":3,"lines":[
-                {{"time_ms":1000,"end_time_ms":2500,"text":"Baby love","agent":"v1","words":[
-                  {{"text":"Baby ","start_ms":1000,"end_ms":1500,"bg":false}},
-                  {{"text":"love","start_ms":1500,"end_ms":2500,"bg":true}}]}},
-                {{"time_ms":3000,"text":"(oh)","agent":"v2","romanized":"oh"}}]}}"#
-            )
-        };
-        let read = |origin: &str| {
-            let a = serde_json::from_str::<TopifyAnswer>(&json(origin)).unwrap();
-            topify_to_lyrics(a).unwrap()
-        };
-        let l = read("community");
-        assert!(l.synced);
-        assert_eq!(l.source, "Topify");
-        assert_eq!(l.lines.len(), 2);
-        assert_eq!(l.lines[0].words.as_ref().unwrap()[1].end_ms, 2500);
-        assert_eq!(l.lines[1].romanized.as_deref(), Some("oh"));
-        assert_eq!(l.lines[0].agent.as_deref(), Some("v1"));
-        let words = l.lines[0].words.as_ref().unwrap();
-        assert!(!words[0].bg && words[1].bg);
-        assert_eq!(l.via, None);
-        let boidu = read("boidu");
-        assert_eq!((boidu.source.as_str(), boidu.via.as_deref()), ("Topify", Some("Boidu")));
-        assert_eq!(read("unison").via.as_deref(), Some("Unison"));
-        assert_eq!(read("lyricsplus").via.as_deref(), Some("LyricsPlus"));
-        assert_eq!(read("something-new").via, None);
-        assert_eq!(l.revision, Some(3));
-        assert!(l.authors.is_empty(), "no authors in the answer, none kept");
-        let credited: TopifyAnswer = serde_json::from_str(
-            r#"{"origin":"community","revision":4,"authors":["carla","","moss_fern","a","b","c","d"],
-            "lines":[{"time_ms":1,"text":"x","words":[{"text":"x","start_ms":1,"end_ms":9}]}]}"#,
-        )
-        .unwrap();
-        let l = topify_to_lyrics(credited).unwrap();
-        assert_eq!(l.authors, ["carla", "moss_fern", "a", "b", "c"], "five at most, no blanks");
-        let json = serde_json::to_string(&l).unwrap();
-        assert_eq!(serde_json::from_str::<Lyrics>(&json).unwrap().authors, l.authors, "cached");
-        let empty = TopifyAnswer { origin: "community".into(), ..Default::default() };
-        assert!(topify_to_lyrics(empty).is_none());
+    fn provider_list_has_no_author_service() {
+        assert!(!PROVIDERS.contains(&"topify"));
+        assert_eq!(PROVIDERS.len(), 8);
+    }
+
+    #[test]
+    fn saved_order_with_removed_provider_is_ignored() {
+        // A provider order saved by an older build still names "topify".
+        let order = provider_order(Some("topify,lrclib"));
+        assert!(order.iter().all(|(id, _)| *id != "topify"));
+        assert!(order.iter().any(|(id, on)| *id == "lrclib" && *on));
     }
 
     /// `agent` and `bg` came later than the lyrics cache: what is stored without them still reads,
@@ -2639,330 +2059,6 @@ mod tests {
         assert_eq!(line.agent.as_deref(), Some("v2"));
         assert!(line.words.as_ref().unwrap()[0].bg);
         assert_eq!(serde_json::to_string(&line).unwrap(), new);
-    }
-
-    #[test]
-    fn to_elrc_round_trip() {
-        let mut line = LyricLine::simple(Some(59996), "Écho again".into());
-        let word = |text: &str, start_ms, end_ms, bg| LyricWord {
-            text: text.into(),
-            start_ms,
-            end_ms,
-            bg,
-        };
-        line.words = Some(vec![
-            word("Écho ", 60000, 60400, false),
-            word("again", 60800, 61100, false),
-            word("oh", 60100, 60600, true),
-        ]);
-        let lrc = to_elrc(&[line, LyricLine::simple(Some(63000), String::new())]);
-        assert_eq!(lrc, "[01:00.00]<01:00.00>Écho <01:00.40><01:00.80>again<01:01.10>\n[01:00.10]<01:00.10>oh<01:00.60>\n[01:03.00]\n");
-        let parsed = parse_elrc(&lrc);
-        let words = parsed[0].words.as_ref().unwrap();
-        assert_eq!((words[0].end_ms, words[1].start_ms, words[1].end_ms), (60400, 60800, 61100));
-        assert_eq!(parsed[0].text, "Écho again");
-        assert_eq!(parsed[1].text, "oh");
-        assert!(parsed[2].text.is_empty());
-    }
-
-    #[test]
-    fn to_elrc_puts_back_the_spaces_a_source_left_out() {
-        let w = |t: &str, a, b| LyricWord { text: t.into(), start_ms: a, end_ms: b, bg: false };
-        let mut bare = LyricLine::simple(Some(0), "Hello big world".into());
-        bare.words = Some(vec![w("Hello", 0, 500), w("big", 500, 900), w("world", 900, 1400)]);
-        let mut parts = LyricLine::simple(Some(2000), "dancing in".into());
-        parts.words = Some(vec![w("danc", 2000, 2200), w("ing ", 2200, 2500), w("in", 2500, 2800)]);
-        let mut comma = LyricLine::simple(Some(3000), "Hello, world!".into());
-        comma.words = Some(vec![w("Hello", 3000, 3400), w("world", 3400, 3900)]);
-        let lrc = to_elrc(&[bare, parts, comma]);
-        let parsed = parse_elrc(&lrc);
-        assert_eq!(parsed[0].text, "Hello big world", "{lrc}");
-        assert_eq!(parsed[1].text, "dancing in", "the parts of a word stay together: {lrc}");
-        assert_eq!(parsed[2].text, "Hello world", "a comma between them is still a break: {lrc}");
-    }
-
-    #[test]
-    fn lrc_file_name_keeps_what_a_file_system_takes() {
-        assert_eq!(lrc_file_name("Don't Stop Me Now", "Queen"), "Queen - Don't Stop Me Now.lrc");
-        assert_eq!(lrc_file_name("नमस्ते दुनिया", "स्वर"), "स्वर - नमस्ते दुनिया.lrc");
-        assert_eq!(lrc_file_name("T.N.T.", "AC/DC"), "AC DC - T.N.T..lrc");
-        assert_eq!(lrc_file_name("a\nb?", ""), "a b.lrc");
-        assert_eq!(lrc_file_name(" ", ""), "lyrics.lrc");
-        let long = lrc_file_name(&"😀".repeat(100), "");
-        assert!(long.len() <= 255 && long.trim_end_matches(".lrc").chars().all(|c| c == '😀'));
-    }
-
-    #[test]
-    fn parse_file_reads_lyric_files_and_leaves_plain_text_alone() {
-        let elrc = parse_file("[00:10.00]<00:10.00>Hello <00:11.00>world<00:12.00>").unwrap();
-        assert_eq!(elrc[0].words.as_ref().unwrap().len(), 2);
-        let lrc = parse_file("[00:01.00]one\n[00:02.00]two").unwrap();
-        assert_eq!(lrc.iter().map(|l| l.time_ms).collect::<Vec<_>>(), [Some(1000), Some(2000)]);
-        assert!(parse_file("Just a line\nand another").unwrap().is_empty());
-        assert_eq!(parse_file(&"a".repeat(FILE_MAX_BYTES + 1)).unwrap_err(), "too_large");
-    }
-
-    fn cached(provider: &str, words: bool) -> Lyrics {
-        Lyrics {
-            source: provider.into(),
-            provider: provider.into(),
-            synced: true,
-            lines: vec![LyricLine {
-                words: words.then(|| {
-                    vec![LyricWord { text: "a".into(), start_ms: 5, end_ms: 9, bg: false }]
-                }),
-                ..LyricLine::simple(Some(0), "a".into())
-            }],
-            ..Default::default()
-        }
-    }
-
-    #[test]
-    fn a_cached_lyric_is_rechecked_when_it_is_old_enough_and_topify_could_win() {
-        const DAY: i64 = 24 * 3600;
-        let order = provider_order(None);
-        let due = |l: &Lyrics, age| recheck_due(l, age, &order, false);
-        // Topify's own: by revision, after a day.
-        let ours = cached("topify", true);
-        assert_eq!(due(&ours, DAY - 1), None);
-        assert_eq!(due(&ours, DAY + 1), Some(Recheck::Revision));
-        // Anything else: after a week.
-        let theirs = cached("lrclib", false);
-        assert_eq!(due(&theirs, 6 * DAY), None);
-        assert_eq!(due(&theirs, 7 * DAY + 1), Some(Recheck::Ask));
-        // Another source pinned (picked by hand, or nudged) is never touched, whatever its age.
-        let pinned = Lyrics { pinned: true, ..cached("lrclib", true) };
-        assert_eq!(due(&pinned, 400 * DAY), None);
-        // Topify pinned still follows its revisions (#722).
-        let pinned = Lyrics { pinned: true, ..ours.clone() };
-        assert_eq!(due(&pinned, DAY - 1), None);
-        assert_eq!(due(&pinned, DAY + 1), Some(Recheck::Revision));
-        // The Topify source switched off is the off switch for this too.
-        let off = provider_order(Some("-topify"));
-        assert_eq!(recheck_due(&ours, 9 * DAY, &off, false), None);
-        assert_eq!(recheck_due(&theirs, 9 * DAY, &off, false), None);
-        // Below a source whose synced lyric a fresh walk would stop at, Topify can't win.
-        let below = provider_order(Some("lrclib,topify"));
-        assert_eq!(recheck_due(&theirs, 9 * DAY, &below, false), None);
-        // Unless that lyric is one the walk would not have stopped at: line-synced with word
-        // timing preferred, or plain.
-        assert_eq!(recheck_due(&theirs, 9 * DAY, &below, true), Some(Recheck::Ask));
-        let plain = Lyrics { synced: false, ..cached("lrclib", false) };
-        assert_eq!(recheck_due(&plain, 9 * DAY, &below, false), Some(Recheck::Ask));
-        // A row from before the provider was kept.
-        assert_eq!(due(&cached("", false), 9 * DAY), Some(Recheck::Ask));
-    }
-
-    #[test]
-    fn a_recheck_replaces_the_cache_only_for_a_newer_or_new_answer() {
-        const NOW: i64 = 1_000_000;
-        let path = std::env::temp_dir().join("topify-lyrics-recheck-test.sqlite");
-        std::fs::remove_file(&path).ok();
-        let db = Db::open(&path).unwrap();
-        let put = |id: &str, l: &Lyrics| {
-            db.put_lyrics(id, Some(&serde_json::to_string(l).unwrap()), 5);
-        };
-        let row = |id: &str| {
-            db.get_lyrics_row(id, NOW, MISS_TTL_SECS)
-                .map(|(json, at)| (serde_json::from_str::<Lyrics>(&json.unwrap()).unwrap(), at))
-        };
-        let ours = Lyrics { revision: Some(3), ..cached("topify", true) };
-        let newer = || Lyrics {
-            revision: Some(4),
-            lines: vec![
-                LyricLine::simple(Some(7), "b".into()),
-                LyricLine::simple(Some(9), "c".into()),
-            ],
-            ..cached("Topify", true)
-        };
-
-        // Unchanged (a 304), or no answer: the row stays as it is.
-        put("same", &ours);
-        assert!(!apply_recheck(&db, "same", Recheck::Revision, &ours, Ok(Fresh::Same), NOW));
-        assert!(!apply_recheck(&db, "same", Recheck::Revision, &ours, Err("x".into()), NOW));
-        assert_eq!(row("same").unwrap().0.revision, Some(3));
-
-        // A newer revision replaces it, and the views are told.
-        assert!(apply_recheck(&db, "same", Recheck::Revision, &ours, Ok(Fresh::New(newer())), NOW));
-        let (l, at) = row("same").unwrap();
-        assert_eq!(
-            (l.revision, l.provider.as_str(), l.lines[0].text.as_str(), at),
-            (Some(4), "topify", "b", NOW)
-        );
-
-        // The same lines, credited to a new name: the footer is redrawn.
-        let renamed = Lyrics { authors: vec!["carla".into()], ..row("same").unwrap().0 };
-        let was = row("same").unwrap().0;
-        assert!(apply_recheck(&db, "same", Recheck::Revision, &was, Ok(Fresh::New(renamed)), NOW));
-        assert_eq!(row("same").unwrap().0.authors, ["carla"]);
-
-        // The same lines under a revision the old row didn't know: kept, nothing to redraw.
-        let unnumbered = Lyrics { revision: None, ..ours.clone() };
-        put("old-row", &unnumbered);
-        let again = Lyrics { source: "topify".into(), ..ours.clone() };
-        assert!(!apply_recheck(
-            &db,
-            "old-row",
-            Recheck::Revision,
-            &unnumbered,
-            Ok(Fresh::New(again)),
-            NOW
-        ));
-        assert_eq!(row("old-row").unwrap().0.revision, Some(3));
-
-        // Taken down: forgotten, so the next look walks the list.
-        put("gone", &ours);
-        assert!(apply_recheck(&db, "gone", Recheck::Revision, &ours, Ok(Fresh::Gone), NOW));
-        assert!(row("gone").is_none());
-
-        // Another source's lyric: a miss leaves it, a hit replaces it, no answer asks again in a day.
-        let theirs = cached("lrclib", false);
-        put("other", &theirs);
-        assert!(!apply_recheck(&db, "other", Recheck::Ask, &theirs, Ok(Fresh::Gone), NOW));
-        assert_eq!(row("other").unwrap().0.provider, "lrclib");
-        assert!(!apply_recheck(&db, "other", Recheck::Ask, &theirs, Err("offline".into()), NOW));
-        assert_eq!(row("other").unwrap().1, NOW - RECHECK_OTHER_SECS + RECHECK_TOPIFY_SECS);
-        assert!(apply_recheck(&db, "other", Recheck::Ask, &theirs, Ok(Fresh::New(newer())), NOW));
-        assert_eq!(row("other").unwrap().0.provider, "topify");
-
-        // Pinned or nudged while the request was away: the answer is dropped.
-        put("pinned", &Lyrics { pinned: true, offset_ms: 120, ..ours.clone() });
-        assert!(!apply_recheck(
-            &db,
-            "pinned",
-            Recheck::Revision,
-            &ours,
-            Ok(Fresh::New(newer())),
-            NOW
-        ));
-        assert!(!apply_recheck(&db, "pinned", Recheck::Revision, &ours, Ok(Fresh::Gone), NOW));
-        let (l, _) = row("pinned").unwrap();
-        assert_eq!((l.revision, l.offset_ms), (Some(3), 120));
-        // Picked by hand, then edited on the service (#722): the new revision keeps the pin, and
-        // drops the nudge only when the lines moved.
-        let picked = Lyrics { pinned: true, offset_ms: 120, ..ours.clone() };
-        put("picked", &picked);
-        let renamed = Lyrics { authors: vec!["carla".into()], ..ours.clone() };
-        assert!(apply_recheck(
-            &db,
-            "picked",
-            Recheck::Revision,
-            &picked,
-            Ok(Fresh::New(renamed)),
-            NOW
-        ));
-        let (l, _) = row("picked").unwrap();
-        assert_eq!((l.pinned, l.offset_ms), (true, 120));
-        assert!(apply_recheck(&db, "picked", Recheck::Revision, &l, Ok(Fresh::New(newer())), NOW));
-        let (l, _) = row("picked").unwrap();
-        assert_eq!((l.revision, l.pinned, l.offset_ms), (Some(4), true, 0));
-        // Taken down: the pin goes with it, the next look walks the list.
-        assert!(apply_recheck(&db, "picked", Recheck::Revision, &l, Ok(Fresh::Gone), NOW));
-        assert!(row("picked").is_none());
-        // Cleared meanwhile: nothing comes back.
-        assert!(!apply_recheck(
-            &db,
-            "cleared",
-            Recheck::Ask,
-            &theirs,
-            Ok(Fresh::New(newer())),
-            NOW
-        ));
-        assert!(row("cleared").is_none());
-
-        // The stamp moves without the lyric, and a "no lyrics" verdict keeps its own.
-        db.put_lyrics("miss", None, 5);
-        db.touch_lyrics("miss", 99);
-        db.touch_lyrics("same", 99);
-        assert_eq!(db.get_lyrics_row("miss", 6, MISS_TTL_SECS), Some((None, 5)));
-        assert_eq!(row("same").unwrap().1, 99);
-        std::fs::remove_file(&path).ok();
-    }
-
-    /// Against a local copy of the service, on a song of its own (the environment of
-    /// `topify::tests::local_service`).
-    #[tokio::test]
-    #[ignore = "needs a local lyrics server"]
-    async fn local_service_recheck() {
-        let admin = std::env::var("TOPIFY_TEST_ADMIN").unwrap();
-        let published = crate::topify::publish_for_test(&admin, "DDDDDDDDDDD").await;
-        let Fresh::New(l) = topify_fetch("DDDDDDDDDDD", &[], None).await.unwrap() else {
-            panic!("the song has a lyric");
-        };
-        let revision = l.revision.expect("the answer names its revision");
-        assert_eq!(revision, published);
-        assert_eq!(l.topify_id.as_deref(), Some("DDDDDDDDDDD"));
-        // Another upload of the song, which has no lyric of its own: found by name, and the
-        // answer says where the lyric is filed. No length, no name: it could be any version.
-        let name = |d: &str| {
-            [
-                ("title", "a test song".into()),
-                ("artist", "A test artist".into()),
-                ("duration", d.into()),
-            ]
-        };
-        let Ok(Fresh::New(twin)) = topify_fetch("TTTTTTTTTTT", &name("201"), None).await else {
-            panic!("another upload of the song has its lyric");
-        };
-        assert_eq!(
-            (twin.topify_id.as_deref(), twin.revision),
-            (Some("DDDDDDDDDDD"), Some(revision))
-        );
-        assert!(matches!(topify_fetch("TTTTTTTTTTT", &name("205"), None).await, Ok(Fresh::Gone)));
-        assert!(matches!(topify_fetch("TTTTTTTTTTT", &[], None).await, Ok(Fresh::Gone)));
-        assert!(matches!(topify_fetch("DDDDDDDDDDD", &[], Some(revision)).await, Ok(Fresh::Same)));
-        assert!(matches!(
-            topify_fetch("DDDDDDDDDDD", &[], Some(revision - 1)).await,
-            Ok(Fresh::New(_))
-        ));
-        assert!(matches!(topify_fetch("ZZZZZZZZZZZ", &[], None).await, Ok(Fresh::Gone)));
-        assert!(matches!(topify_fetch("ZZZZZZZZZZZ", &[], Some(1)).await, Ok(Fresh::Gone)));
-    }
-
-    #[test]
-    fn topify_holds_no_source_back() {
-        let slots = |s| start_slots(provider_order(s));
-        assert_eq!(slots(None)[..3], [("topify", 0), ("boidu", 0), ("unison", 1)]);
-        // Lower down it shares the slot of the source after it; switched off it isn't asked.
-        assert_eq!(
-            slots(Some("boidu,topify,unison"))[..3],
-            [("boidu", 0), ("topify", 1), ("unison", 1)]
-        );
-        assert_eq!(slots(Some("-topify,boidu,unison"))[..2], [("boidu", 0), ("unison", 1)]);
-    }
-
-    #[test]
-    fn hints_go_out_for_mirrored_word_timed_lyrics_only() {
-        let lyrics = |provider: &str, words: bool| Lyrics {
-            provider: provider.into(),
-            synced: true,
-            lines: vec![LyricLine {
-                words: words.then(|| {
-                    vec![LyricWord { text: "a".into(), start_ms: 0, end_ms: 9, bg: false }]
-                }),
-                ..LyricLine::simple(Some(0), "a".into())
-            }],
-            ..Default::default()
-        };
-        let req = |video_id: &str, searched| LyricsRequest {
-            video_id: video_id.into(),
-            title: "t".into(),
-            artists: "a".into(),
-            album: None,
-            duration: None,
-            searched,
-        };
-        let plain = req("FkxEE7wZ83c", false);
-        for p in ["boidu", "unison", "lyricsplus"] {
-            assert!(hint_due(&lyrics(p, true), true, &plain), "{p}");
-        }
-        assert!(!hint_due(&lyrics("lrclib", true), true, &plain));
-        assert!(!hint_due(&lyrics("topify", true), true, &plain), "its own answer");
-        assert!(!hint_due(&lyrics("unison", false), true, &plain), "no words");
-        assert!(!hint_due(&lyrics("unison", true), false, &plain), "Topify switched off");
-        assert!(!hint_due(&lyrics("unison", true), true, &req("FkxEE7wZ83c", true)), "search");
-        let local = req(&format!("{}/music/a.flac", crate::local::SONG_PREFIX), false);
-        assert!(!hint_due(&lyrics("unison", true), true, &local), "local file");
     }
 
     #[test]
