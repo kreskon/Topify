@@ -18,7 +18,7 @@ use windows::Win32::System::Threading::{
     POWER_REQUEST_CONTEXT_SIMPLE_STRING, REASON_CONTEXT, REASON_CONTEXT_0,
 };
 
-/// System: no idle sleep. Execution: Windows doesn't suspend Limusic while it plays (Chromium takes
+/// System: no idle sleep. Execution: Windows doesn't suspend Topify while it plays (Chromium takes
 /// this one for a tab playing audio); on an S3 laptop it implies System anyway.
 const KINDS: [POWER_REQUEST_TYPE; 2] = [PowerRequestSystemRequired, PowerRequestExecutionRequired];
 
