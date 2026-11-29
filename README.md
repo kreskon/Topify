@@ -72,7 +72,6 @@ YouTube Music client, and grew from there.
 **Together**
 
 - Listen Together rooms with friends
-- Link [Topify for Android](https://github.com/SimoHypers/limusic-android) and move the music between them
 - Last.fm and ListenBrainz scrobbling
 - Discord Rich Presence
 

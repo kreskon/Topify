@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
-  // Relative, so one build works at limusic.app/ and at the old github.io/topify/ path.
+  // Relative, so one build works under the GitHub Pages path (kreskon.github.io/Topify/) and at a domain root.
   base: './',
   plugins: [react(), tailwindcss()],
   resolve: {
