@@ -11,3 +11,4 @@
 - The phone as a remote for this desktop: its play/pause, skips, seeks, volume and queue edits.
 - Continue here, both ways: moving what plays from the phone to this desktop, or from here to the phone.
 - The device picker ("Play on") in the player bar, and the player bar, queue panel and OS media widget showing and controlling the phone's playback while it plays.
+- Listen Together: off until a Topify server exists

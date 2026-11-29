@@ -1458,7 +1458,8 @@
 		"subscribed": "Subscribed to {name}",
 		"unsubscribed": "Unsubscribed",
 		"signed_in_as": "Signed in as {name}",
-		"switched_to": "Switched to {name}"
+		"switched_to": "Switched to {name}",
+		"listen_together_unavailable": "Listen Together isn't available yet"
 	},
 	"import": {
 		"button": "Import",
