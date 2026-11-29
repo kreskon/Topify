@@ -10,6 +10,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { UserStar, User } from '@lucide/svelte';
+	import { UserLove } from '$lib/icons';
 	import SectionHeading from './SectionHeading.svelte';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import PlaylistMenu from './PlaylistMenu.svelte';
@@ -139,7 +140,7 @@
 			toggleSub(a);
 		}}
 	>
-		<UserStar class="h-5 w-5" />
+		<UserLove class="h-5 w-5" />
 	</button>
 {/snippet}
 

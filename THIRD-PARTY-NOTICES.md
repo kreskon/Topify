@@ -109,10 +109,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Hugeicons free icons (two icons)
+## Hugeicons free icons (three icons)
 
-- The two 15-second skip icons, `ui/src/lib/icons/local/GoBackward15.svelte` and `GoForward15.svelte`, use the
-  path data of `GoBackward15SecIcon` and `GoForward15SecIcon` from the npm package `@hugeicons/core-free-icons`
+- The two 15-second skip icons, `ui/src/lib/icons/local/GoBackward15.svelte` and `GoForward15.svelte`, and the
+  follow icon on an artist card, `ui/src/lib/icons/local/UserLove.svelte`, use the path data of
+  `GoBackward15SecIcon`, `GoForward15SecIcon` and `UserLove02Icon` from the npm package `@hugeicons/core-free-icons`
   4.3.5 ([Hugeicons](https://github.com/hugeicons/hugeicons)), under the MIT License. No other Hugeicons icon or
   code is in the app.
 - The package's LICENSE.md, verbatim:
