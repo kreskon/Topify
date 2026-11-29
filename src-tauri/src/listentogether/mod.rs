@@ -877,9 +877,7 @@ const SILENCE_LIMIT: Duration = Duration::from_secs(60);
 /// AAAA ingress is a black hole from some networks; glibc sorts IPv6 first, so a host with working
 /// IPv6 burned six minutes on dead addresses before ever trying the IPv4 that works. Same reason a
 /// join request never reached the host: the socket carrying it was still in a SYN retry.
-async fn connect_ws(
-    url: &str,
-) -> Result<WebSocketStream<MaybeTlsStream<TcpStream>>, WsError> {
+async fn connect_ws(url: &str) -> Result<WebSocketStream<MaybeTlsStream<TcpStream>>, WsError> {
     let req = url.into_client_request()?;
     let uri = req.uri().clone();
     let host = uri

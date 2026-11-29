@@ -2899,8 +2899,7 @@ pub fn can_self_update(app: tauri::AppHandle) -> bool {
 /// The beta channel's manifest. `beta` is a permanent prerelease holding nothing but this file, and
 /// the release workflows move it to the newest release candidate, or to the newest release once that
 /// is ahead, so the URL never changes.
-const BETA_MANIFEST: &str =
-    "https://github.com/kreskon/Topify/releases/download/beta/latest.json";
+const BETA_MANIFEST: &str = "https://github.com/kreskon/Topify/releases/download/beta/latest.json";
 
 /// What the updater plugin's own `check` command returns, so the UI can wrap it in the plugin's
 /// `Update` class and install it the usual way.
