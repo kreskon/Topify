@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="./assets/docs/topify-github-image.png" alt="Topify Banner" width="100%">
-
 # Topify
 
 **A native desktop YouTube Music client. Rust + Tauri, ad-free, no Electron.**
@@ -101,21 +99,6 @@ YouTube Music client, and grew from there.
 
 </td>
 </tr>
-</table>
-
----
-
-## Screenshots
-
-<table>
-  <tr>
-    <td><img src="website/src/assets/screen-playlist.webp" alt="A playlist in Topify"></td>
-    <td><img src="website/src/assets/screen-lyrics.webp" alt="Word-by-word synced lyrics"></td>
-  </tr>
-  <tr>
-    <td><img src="website/src/assets/screen-album.webp" alt="An album page, colors adapted to the cover"></td>
-    <td><img src="website/src/assets/screen-video.webp" alt="A music video playing with lyrics alongside"></td>
-  </tr>
 </table>
 
 ---
