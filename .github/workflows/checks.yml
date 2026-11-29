@@ -22,6 +22,9 @@ on:
   push:
     branches: [master, dev]
   pull_request:
+  # For upstream-sync.yml: what it pushes with GITHUB_TOKEN starts no workflow by itself, so it
+  # dispatches this one on its branch.
+  workflow_dispatch:
 
 # A second push to the same PR makes the earlier run irrelevant.
 concurrency:
