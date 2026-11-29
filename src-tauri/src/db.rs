@@ -19,6 +19,8 @@ const OBSOLETE_SETTINGS: &[&str] = &[
     "topify_token",
     "topify_handle",
     "topify_anonymous",
+    // Device link (the phone as a remote, Continue here): the pairing's secret, server and id.
+    "device_link",
 ];
 
 /// Delete every `OBSOLETE_SETTINGS` row. Run on every open, not once per `user_version`: a key
@@ -1932,6 +1934,24 @@ mod tests {
             assert_eq!(d.get_setting(key), None, "{key}");
         }
         assert_eq!(d.get_setting("lyrics_providers").as_deref(), Some("topify,lrclib"));
+        drop(d);
+        std::fs::remove_file(&path).ok();
+    }
+
+    /// A saved device-link pairing (`device_link`: the link's secret, server and device id) is
+    /// deleted on open; Listen Together's server setting, which the link copied, stays.
+    #[test]
+    fn stale_device_link_settings_are_dropped() {
+        let path = std::env::temp_dir().join("topify-device-link-settings-test.sqlite");
+        std::fs::remove_file(&path).ok();
+        {
+            let d = Db::open(&path).unwrap();
+            d.set_setting("device_link", r#"{"secret":"s","server":"","device_id":"d"}"#);
+            d.set_setting("lt_server_url", "wss://example.invalid/ws");
+        }
+        let d = Db::open(&path).unwrap();
+        assert_eq!(d.get_setting("device_link"), None);
+        assert_eq!(d.get_setting("lt_server_url").as_deref(), Some("wss://example.invalid/ws"));
         drop(d);
         std::fs::remove_file(&path).ok();
     }

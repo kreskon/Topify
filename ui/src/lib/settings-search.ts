@@ -16,7 +16,6 @@ export type SettingsTab =
 	| 'hotkeys'
 	| 'discord'
 	| 'scrobbling'
-	| 'devices'
 	| 'data'
 	| 'about';
 
@@ -34,14 +33,13 @@ type Row = [title: K, desc?: K, under?: K];
 
 // [tab, section label or null, rows], in the order the dialog shows them.
 const TABLE: [SettingsTab, K | null, Row[]][] = [
-	// One entry per tab, so a word from a tab's hint ("phone") finds the tab itself.
+	// One entry per tab, so a word from a tab's hint ("presence") finds the tab itself.
 	['general', null, [['settings.tabs.general', 'settings.tabs.general_hint']]],
 	['themes', null, [['settings.tabs.themes', 'settings.tabs.themes_hint']]],
 	['playback', null, [['settings.tabs.playback', 'settings.tabs.playback_hint']]],
 	['hotkeys', null, [['settings.tabs.hotkeys', 'settings.tabs.hotkeys_hint']]],
 	['discord', null, [['settings.tabs.discord', 'settings.tabs.discord_hint']]],
 	['scrobbling', null, [['settings.tabs.scrobbling', 'settings.tabs.scrobbling_hint']]],
-	['devices', null, [['settings.tabs.devices', 'settings.tabs.devices_hint']]],
 	['data', null, [['settings.tabs.data', 'settings.tabs.data_hint']]],
 	['about', null, [['settings.tabs.about', 'settings.tabs.about_hint']]],
 
