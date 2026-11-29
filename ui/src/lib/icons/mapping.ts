@@ -1,7 +1,7 @@
 // HugeIcons name → what replaces it: a Lucide export, `brand:<Name>` for a logo exported from
 // `$lib/icons`, or `local:<Name>` for an icon of the app's own exported from there. The codemod
-// that moves the UI off HugeIcons reads this table, and `icons.check.ts` holds it to two things:
-// every name the UI imports is here, and every target exists.
+// that moved the UI off HugeIcons read this table, and `icons.check.ts` holds every target in it
+// to exist.
 //
 // Targets are Lucide's current names, not its aliases (`RotateCcwClock`, not the deprecated
 // `History`). Where Lucide has the same pictogram, that is the target, so each icon stays what it

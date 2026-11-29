@@ -173,3 +173,53 @@ Playing run 3:
 | 19524 | 29908 | msedgewebview2.exe | crashpad-handler | 21.7 | 3.5 | 2.1 | 0.00 |
 
 </details>
+
+## Lucide icons
+
+The UI moved from HugeIcons (`@hugeicons/svelte` 1.1.4 + `@hugeicons/core-free-icons` 4.3.5) to Lucide
+(`@lucide/svelte` 1.83.0), and the two HugeIcons packages were removed. **Result: `ui/build` is 98.1 KiB
+smaller (−1.8%), all of it JavaScript (−2.5%, −30.0 KiB gzipped).** The root layout (`nodes/0`, loaded on
+every page) lost 54.6 KiB (−8.5%); `/library` lost a fifth of its code. CSS, fonts and the number of routes are
+unchanged.
+
+Measured on 2026-11-29: "before" is `2ebb237a` (master, HugeIcons), "after" is `feat/lucide-icons` with this
+section's commit, which also removes the packages.
+
+### `ui/build`, whole directory
+
+| | Before (HugeIcons) | After (Lucide) | Change |
+|---|---|---|---|
+| Total | 5,642,623 B (165 files) | 5,542,149 B (167 files) | −100,474 B (−1.8%) |
+| JavaScript | 3,979,053 B (104 files) | 3,878,614 B (106 files) | −100,439 B (−2.5%) |
+| JavaScript, gzipped | 1,220,694 B | 1,189,924 B | −30,770 B (−2.5%) |
+| CSS | 238,729 B (17 files) | 238,765 B (17 files) | +36 B |
+| Fonts (woff2/woff) | 1,421,148 B (41 files) | 1,421,148 B (41 files) | 0 |
+| Other (`index.html` etc.) | 3,693 B (3 files) | 3,622 B (3 files) | −71 B |
+
+### Largest JS chunks
+
+Paired by what they are: chunk hashes change between the builds, route nodes keep their index.
+
+| Chunk | Before | After | Change | Gzipped before → after |
+|---|---|---|---|---|
+| Largest shared chunk (`chunks/CeRhWMY8.js` → `C3gU9CMI.js`; holds, among others, the translations of every language) | 2,151,929 B | 2,140,535 B | −11,394 B (−0.5%) | 646,045 → 642,073 B |
+| Root layout (`nodes/0`) | 659,850 B | 603,902 B | −55,948 B (−8.5%) | 178,378 → 161,328 B |
+| `/stats` (`nodes/10`) | 207,366 B | 203,996 B | −3,370 B (−1.6%) | 59,186 → 58,208 B |
+| Shared chunk `chunks/VptggtGY.js` (same hash in both) | 64,744 B | 64,744 B | 0 | 24,431 → 24,431 B |
+| `/library` (`nodes/6`) | 59,216 B | 47,075 B | −12,141 B (−20.5%) | 16,944 → 12,918 B |
+| `/playlist/[id]` (`nodes/8`) | 51,881 B | 48,151 B | −3,730 B (−7.2%) | 16,562 → 15,583 B |
+| `/` (`nodes/2`) | 46,668 B | 42,206 B | −4,462 B (−9.6%) | 15,157 → 13,587 B |
+
+All route nodes together went from 1,076,702 to 994,934 B (−81,768 B), the shared chunks from 2,895,771 B
+in 91 files to 2,877,026 B in 93 (−18,745 B); the entry files grew by 74 B.
+
+### Conditions
+
+- `pnpm build` (Vite 8.1.3, Svelte 5.57.1, adapter-static) in `ui/`. "Before" was built in a temporary
+  `git worktree` of `2ebb237a` outside the repo with `pnpm install --frozen-lockfile`, then removed. The two
+  lockfiles differ only in the icon packages, so the toolchain is the same.
+- Removing the packages changes nothing in the build by itself: nothing imported them since the switch
+  (`e3bfc285`). A build of `e3bfc285` came to 5,541,906 B; the 243 B more in "after" are this branch's later
+  accessibility fix to the two 15-second skip icons.
+- Sizes are bytes on disk of every file in `ui/build`. Gzipped is Node's zlib at level 9, file by file and
+  summed, for comparison only: the app serves these files from its executable, not over HTTP.
