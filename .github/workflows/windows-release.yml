@@ -3,7 +3,7 @@ name: Windows release binaries
 # Builds and signs the Windows installers for a release that ALREADY EXISTS, attaches them to it,
 # and adds the `windows-x86_64` entry to latest.json so Windows installs get auto-updates.
 #
-# `scripts/release.sh` on Fedora creates the GitHub release and its .rpm. Publishing it fires this
+# `scripts/release.sh` creates the GitHub release, fedora-rpm.yml its .rpm. Publishing it fires this
 # workflow automatically — a few minutes later the Windows assets appear on the same release. Nobody
 # boots Windows. The Linux AppImage is built the same way, by linux-release.yml.
 #

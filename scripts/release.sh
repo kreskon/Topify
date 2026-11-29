@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Cut a signed release: publish the tag with an empty updater manifest, start the three CI builds,
-# build the .rpm locally while they run, then wait and verify the whole thing landed.
+# Cut a signed release: publish the tag with an empty updater manifest, start the four CI builds,
+# then wait and verify the whole thing landed. Nothing is built on this machine.
 #
-# ORDER MATTERS. The release is created and every workflow is dispatched BEFORE the local rpm
-# build, not after: CI's ~15 minutes and this machine's ~5 minutes then overlap instead of queueing.
-# The rpm is uploaded to the already-published release afterwards. The cost of that ordering is that
-# a failed rpm build leaves a published release with no rpm on it, recoverable with one
-# `gh release upload`, and the script tells you the exact command if it happens.
+# The .rpm used to be built here, because an rpm links against its build host's system libs and
+# this machine is Fedora. .github/workflows/fedora-rpm.yml now builds it in a container of the
+# oldest supported Fedora instead, so it starts on every supported release and not only on ones at
+# least as new as this machine. It attaches the rpm and nothing else: an rpm has no latest.json
+# entry, it never self-updates.
 #
 # Neither the AppImage nor the .deb is built here, and for the same reason: both inherit their
 # build host's glibc floor, and this machine is Fedora (the newest glibc in existence), so one built
@@ -23,13 +23,11 @@
 # Bump "version" in src-tauri/tauri.conf.json AND Cargo.toml BEFORE running (tauri.conf.json is the
 # app version the updater compares against; the preflight below refuses to run if they disagree).
 #
-# Requires: the private signing key at ~/.tauri/topify.key and its password (TAURI_SIGNING_PRIVATE_KEY_PASSWORD,
-# or else ~/.tauri/topify.key.password.txt next to the key), `gh` authed, jq, curl.
+# Requires: `gh` authed, jq, curl. The signing key is only needed by CI, as repo secrets.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 REPO="kreskon/Topify"
-KEY="${TAURI_SIGNING_PRIVATE_KEY_FILE:-$HOME/.tauri/topify.key}"
 NOTES="${1:-See the commit history for changes.}"
 
 die() { echo "ERROR: $*" >&2; exit 1; }
@@ -64,13 +62,6 @@ echo "==> Releasing $TAG$([ "$RC" = 0 ] || echo " (release candidate, beta chann
 # ---------------------------------------------------------------------------
 echo "==> Preflight…"
 
-[ -f "$KEY" ] || die "signing key not found at $KEY"
-# The key is password-protected: the environment wins, else the password file kept next to the key.
-if [ -z "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" ] && [ -f "$KEY.password.txt" ]; then
-  TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat "$KEY.password.txt")"
-fi
-[ -n "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" ] \
-  || die "signing key password not found. Set TAURI_SIGNING_PRIVATE_KEY_PASSWORD or put it in $KEY.password.txt"
 command -v gh >/dev/null || die "gh is not installed"
 gh auth status >/dev/null 2>&1 || die "gh is not authenticated. Run: gh auth login"
 
@@ -80,8 +71,8 @@ CARGO_VERSION="$(sed -n 's/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -1)"
 [ "$CARGO_VERSION" = "$VERSION" ] \
   || die "Cargo.toml says $CARGO_VERSION but src-tauri/tauri.conf.json says $VERSION. Bump both"
 
-# The rpm is built from this working tree; the tag is cut from remote master. Anything uncommitted
-# means the shipped rpm and the source the tag names are different code.
+# The version is read from this working tree; the tag is cut from remote master. Anything
+# uncommitted means the version released and the source the tag names can disagree.
 git diff --quiet && git diff --cached --quiet \
   || die "uncommitted changes to tracked files. Commit or stash them first"
 
@@ -117,38 +108,6 @@ gh release view beta --repo "$REPO" >/dev/null 2>&1 \
   || die "no \`beta\` release to hold the beta channel's manifest. Create it once, see RELEASING.md §8"
 
 echo "    clean tree, pushed, $VERSION > ${HIGHEST:-none}"
-
-# Bake a snapshot of the community player-cipher registry into the binary, same as both CI
-# workflows do. src-tauri/cipher_configs.json is `include_str!`d and tracked-empty; the app
-# refreshes it from these registries at runtime, so the snapshot only matters on a first run that
-# can't reach raw.githubusercontent.com — without it that user has no cipher and every restricted
-# track is skipped. Never fatal: a third-party registry being down must not block a release.
-#
-# This machine is not a throwaway CI checkout, so the file is put back on exit however the script
-# ends — a 34 KB snapshot left staged in the working tree would get committed by accident.
-CIPHER_CONFIGS=src-tauri/cipher_configs.json
-restore_cipher_configs() { git checkout -- "$CIPHER_CONFIGS" 2>/dev/null || true; }
-trap restore_cipher_configs EXIT
-
-echo "==> Baking in the player-cipher registry…"
-snap="$(mktemp)"
-for url in \
-  https://raw.githubusercontent.com/MetrolistGroup/faraday/master/registry/player_configs.json \
-  https://raw.githubusercontent.com/ZemerTeam/zemer-cipher/master/library/src/main/assets/player_configs.json
-do
-  # Validate before overwriting: a 404 body must not replace the table with something the app
-  # silently parses as empty.
-  if curl -fsSL --max-time 30 "$url" -o "$snap" \
-     && jq -e '(.players | objects | length) > 0' "$snap" >/dev/null 2>&1; then
-    cp "$snap" "$CIPHER_CONFIGS"
-    echo "    bundled $(jq '.players | length' "$snap") player configs"
-    break
-  fi
-  echo "    WARNING: player-cipher registry unusable: $url"
-done
-
-export TAURI_SIGNING_PRIVATE_KEY="$(cat "$KEY")"
-export TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 
 # latest.json: the manifest the updater reads. Published with no platforms — each CI workflow
 # merges its own entry in (jq, so they don't clobber each other) once its binary is attached.
@@ -189,56 +148,35 @@ wait_for_run() { # $1 = workflow name, $2 = run id seen before the dispatch
 BEFORE_LINUX="$(latest_run "Linux release binaries")"
 BEFORE_WIN="$(latest_run "Windows release binaries")"
 BEFORE_MAC="$(latest_run "macOS release binaries")"
+BEFORE_RPM="$(latest_run "Fedora rpm")"
 
 # Dispatched from master rather than fired by the `release: published` event, and that ref matters:
 # Actions caches are readable only from the ref that wrote them plus the default branch. A
 # release-triggered run executes on the tag ref, so it could never reuse the previous release's
 # cache — Windows recompiled all of Rust from scratch every time, 11m25s of a 15m run. Dispatching
-# from master shares one cache across releases. All three workflows check out $TAG regardless, so
-# the binaries still come from the tagged source. They also run in parallel with each other, and now
-# with the local rpm build below as well.
+# from master shares one cache across releases. All four workflows check out $TAG regardless, so
+# the binaries still come from the tagged source. They also run in parallel with each other.
 echo "==> Dispatching the build workflows…"
 gh workflow run "Linux release binaries"   --repo "$REPO" --ref master -f tag="$TAG"
 gh workflow run "Windows release binaries" --repo "$REPO" --ref master -f tag="$TAG"
 gh workflow run "macOS release binaries"   --repo "$REPO" --ref master -f tag="$TAG"
+# No rpm for a release candidate: an rpm install can't take an update, so it can't be on the beta
+# channel, and the RC's only audience is the beta channel. fedora-rpm.yml refuses an RC anyway.
+if [ "$RC" = 1 ]; then
+  echo "    release candidate: no rpm"
+else
+  gh workflow run "Fedora rpm"               --repo "$REPO" --ref master -f tag="$TAG"
+fi
 
 RUN_LINUX="$(wait_for_run "Linux release binaries" "$BEFORE_LINUX" || true)"
 RUN_WIN="$(wait_for_run "Windows release binaries" "$BEFORE_WIN" || true)"
 RUN_MAC="$(wait_for_run "macOS release binaries" "$BEFORE_MAC" || true)"
-echo "    linux run ${RUN_LINUX:-?}, windows run ${RUN_WIN:-?}, macos run ${RUN_MAC:-?}"
-
-# No rpm for a release candidate: an rpm install can't take an update, so it can't be on the beta
-# channel, and the RC's only audience is the beta channel.
-if [ "$RC" = 1 ]; then
-  echo "==> Release candidate: no rpm"
-else
-  echo "==> Building the rpm locally while CI runs…"
-  if ! cargo tauri build --bundles rpm; then
-    echo >&2
-    echo "ERROR: the rpm build failed, but $TAG is already published and CI is building the rest." >&2
-    echo "       Fix it, then attach the rpm by hand:" >&2
-    echo "         cargo tauri build --bundles rpm" >&2
-    echo "         gh release upload $TAG target/release/bundle/rpm/topify-$VERSION-*.rpm --clobber --repo $REPO" >&2
-    exit 1
-  fi
-
-  # Pin to $VERSION — a stale bundle from a previous build otherwise sorts first and gets shipped
-  # (e.g. an old 0.1.1 rpm uploaded to the 0.1.2 release).
-  RPM="$(ls target/release/bundle/rpm/topify-${VERSION}-*.rpm 2>/dev/null | head -1)"
-  [ -n "$RPM" ] || die "no rpm for $VERSION in target/release/bundle/rpm"
-  # The rpm requires only what tauri.conf.json lists, and the binary links OpenSSL by soname (reqwest's
-  # native-tls, switched on by rustypipe-botguard). Fedora 45 moved libssl.so.3 out of the default
-  # install, so an rpm that doesn't ask for it installs and then can't start (#707). A build host on
-  # OpenSSL 4 links .so.4 and makes the list in tauri.conf.json wrong: stop before that ships.
-  for so in $(readelf -d target/release/topify-app | sed -n 's/.*\[\(lib\(ssl\|crypto\)\.so\.[0-9]*\)\]/\1/p'); do
-    rpm -qpR "$RPM" | grep -qxF "$so()(64bit)" || die "the binary links $so but $(basename "$RPM") \
-doesn't require it. Fix bundle.linux.rpm.depends in src-tauri/tauri.conf.json, rebuild with
-  cargo tauri build --bundles rpm
-and attach it by hand: gh release upload $TAG $RPM --clobber --repo $REPO"
-  done
-  gh release upload "$TAG" "$RPM" --clobber --repo "$REPO"
-  echo "    attached $(basename "$RPM")"
+RUNS=("$RUN_LINUX" "$RUN_WIN" "$RUN_MAC")
+if [ "$RC" = 0 ]; then
+  RUN_RPM="$(wait_for_run "Fedora rpm" "$BEFORE_RPM" || true)"
+  RUNS+=("$RUN_RPM")
 fi
+echo "    linux run ${RUN_LINUX:-?}, windows run ${RUN_WIN:-?}, macos run ${RUN_MAC:-?}, rpm run ${RUN_RPM:-none}"
 
 # ---------------------------------------------------------------------------
 # Wait for CI and check the release is actually complete. Without this the
@@ -247,7 +185,7 @@ fi
 # ---------------------------------------------------------------------------
 echo "==> Waiting for CI (Ctrl-C is safe, the builds keep running without this terminal)…"
 CI_OK=1
-for run in "$RUN_LINUX" "$RUN_WIN" "$RUN_MAC"; do
+for run in "${RUNS[@]}"; do
   if [ -z "$run" ] || [ "$run" = "0" ]; then
     echo "    could not resolve a run id, watch it at Actions instead"
     CI_OK=0
@@ -289,6 +227,7 @@ else
   echo "      gh workflow run \"Linux release binaries\"   --repo $REPO --ref master -f tag=$TAG" >&2
   echo "      gh workflow run \"Windows release binaries\" --repo $REPO --ref master -f tag=$TAG" >&2
   echo "      gh workflow run \"macOS release binaries\"   --repo $REPO --ref master -f tag=$TAG" >&2
+  [ "$RC" = 1 ] || echo "      gh workflow run \"Fedora rpm\"               --repo $REPO --ref master -f tag=$TAG" >&2
   echo "    Only fixes to .github/workflows/ take effect on a re-dispatch; anything in scripts/," >&2
   echo "    src/ or ui/ needs a new version, since the run checks out the tag." >&2
   exit 1

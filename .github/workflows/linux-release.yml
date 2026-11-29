@@ -27,8 +27,8 @@ name: Linux release binaries
 # missing GLIBC symbol. Built here it matches the AppImage's 2.39, which is what the hand-written
 # `libc6 (>= 2.39)` in tauri.conf.json claims.
 #
-# scripts/release.sh (run on Fedora) still builds and publishes the .rpm — an rpm links against the
-# host's system libs, so Fedora is the correct place to build it.
+# The .rpm is not built here: fedora-rpm.yml builds and attaches it in a Fedora container — an rpm
+# links against the host's system libs, so Fedora is the correct place to build it.
 #
 # It can also be run by hand against an older tag to backfill:
 #   Actions ▸ Linux release binaries ▸ Run workflow ▸ tag = v0.2.9

@@ -66,6 +66,11 @@ cargo tauri build --bundles deb   # → target/release/bundle/deb/topify_*.deb
   runner (glibc 2.39) and fails the build if anything bundled needs newer. A local
   `cargo tauri build` still emits them into `target/release/bundle/` for testing; never upload those
   to a release.
+- **The release .rpm is not built locally either.** Like the deb, an rpm records no glibc floor
+  (Tauri writes its Requires verbatim from `bundle.linux.rpm.depends`), so it inherits the build
+  host's. `.github/workflows/fedora-rpm.yml` builds it in a container of the oldest Fedora still
+  supported (the `container:` pin; keep it moving as releases go EOL) and attaches it to the
+  release; `scripts/release.sh` dispatches it. The local `cargo tauri build` rpm above is for testing.
 - **A .deb declares only what `bundle.linux.deb.depends` in `tauri.conf.json` says it does.** Tauri
   copies that list verbatim and never runs `dpkg-shlibdeps`, so nothing about the package is derived
   from the binary: not the libraries it links, not its glibc floor. That is why the list is
