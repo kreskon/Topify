@@ -284,7 +284,7 @@ declare -A conflict_why=() tally=()
 for sha in "${commits[@]}"; do
 	subject=$(git log -1 --format=%s "$sha")
 	body=$(git log -1 --format=%B "$sha")
-	IFS=$'\t' read -r v detail < <(verdict "$sha" "$subject" "$body"; echo) || true
+	IFS=$'\t' read -r v detail <<<"$(verdict "$sha" "$subject" "$body")" || true
 	v=${v:-pick}
 	tally[$v]=$((${tally[$v]:-0} + 1))
 	printf '%-8s %s %s%s\n' "$v" "${sha:0:8}" "$subject" "${detail:+  ($detail)}"
