@@ -3523,7 +3523,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "limusic-app"
+name = "topify-app"
 version = "1.5.0-rc.3"
 dependencies = [
  "any_ascii",

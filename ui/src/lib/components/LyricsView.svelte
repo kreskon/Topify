@@ -758,7 +758,7 @@
 				</Popover.Content>
 			</Popover.Root>
 		{/if}
-		<!-- Only on the user's own Limusic lyric, so most songs never show it. -->
+		<!-- Only on the user's own Topify lyric, so most songs never show it. -->
 		<LyricsFileButton {lyrics} {track} />
 	</div>
 {/if}

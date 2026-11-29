@@ -1,15 +1,15 @@
 // The review screen's rules, pure so `review.check.ts` can run them: where a row goes when it is
 // decided, what a refusal means, how old a submission is. The page is `routes/review`.
-import type { LimusicQueue, LimusicQueueItem, LyricLine } from './api';
+import type { TopifyQueue, TopifyQueueItem, LyricLine } from './api';
 import type { TranslationKey } from './i18n.svelte';
 
 /** The queue without `revision`: a decided row leaves the list at once. */
-export const without = (items: LimusicQueueItem[], revision: number): LimusicQueueItem[] =>
+export const without = (items: TopifyQueueItem[], revision: number): TopifyQueueItem[] =>
 	items.filter((i) => i.revision !== revision);
 
 /** `row` back in its place when the service refused. The queue is oldest first, which is by
  *  revision id, so it goes in front of the first newer one. Already there: unchanged. */
-export function restored(items: LimusicQueueItem[], row: LimusicQueueItem): LimusicQueueItem[] {
+export function restored(items: TopifyQueueItem[], row: TopifyQueueItem): TopifyQueueItem[] {
 	if (items.some((i) => i.revision === row.revision)) return items;
 	const at = items.findIndex((i) => i.revision > row.revision);
 	const copy = items.slice();
@@ -41,7 +41,7 @@ export const reviewable = (kind: string, status: string) => status === (kind ===
 
 /** The first page of the queue no longer lists `revision`, though it reaches where it would be:
  *  another reviewer decided it, or its author replaced it. */
-export const leftQueue = (q: LimusicQueue, revision: number) =>
+export const leftQueue = (q: TopifyQueue, revision: number) =>
 	!q.items.some((i) => i.revision === revision) && (q.next === null || revision <= q.next);
 
 /** A refusal or a failure, as a key. */

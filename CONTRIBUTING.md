@@ -6,7 +6,7 @@ Thanks for wanting to help. This is a small project, so this is short.
 
 - **Downloads are out of scope.** The desktop app won't get offline downloads,
   and a PR adding them will be closed. The reasoning is in
-  [this discussion](https://github.com/SimoHypers/limusic/discussions/291).
+  [this discussion](https://github.com/kreskon/Topify/discussions/291).
 - **Planning a big feature? Talk to me first.** Open an issue describing what
   you want to build before you write any code, or comment on the issue if one
   already exists. I'll tell you whether it's planned, and we can scope it out
@@ -52,7 +52,7 @@ commas). Match the style of the file you are in.
 
 ```bash
 cargo test --all                                        # everything, no network
-cargo test -p limusic-app --lib -- --ignored --nocapture   # hits live lyrics APIs
+cargo test -p topify-app --lib -- --ignored --nocapture   # hits live lyrics APIs
 cd ui && pnpm check                                     # svelte-check + types
 ```
 

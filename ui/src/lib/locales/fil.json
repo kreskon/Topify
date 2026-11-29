@@ -7,7 +7,7 @@
 			"runtime_linux": "Na-download din ang ONNX Runtime (mula sa opisyal nitong GitHub release) at ang ONNX Runtime WebGPU plugin (mula sa files.pythonhosted.org).",
 			"credit": "UVR-MDX-NET-Inst_HQ_3, UVR-MDX-NET-Inst_Main at UVR_MDXNET_3_9662, mula sa Ultimate Vocal Remover nina Anjok07 at aufr33, sa ilalim ng MIT License.",
 			"credit_link": "Ultimate Vocal Remover",
-			"redownload": "Upang maihanda ang isang kanta, muling ida-download ng Limusic ang audio nito.",
+			"redownload": "Upang maihanda ang isang kanta, muling ida-download ng Topify ang audio nito.",
 			"directml": "Sa graphics card, gumagana ang karaoke gamit ang Microsoft DirectML, na maaaring magpadala ng usage data sa Microsoft."
 		},
 		"experimental_tooltip": "Inaayos at pinapahusay pa. Maaaring mag-iwan ng kaunting boses ang Light, at mabagal ang Best kung walang graphics card. Kung may mali sa kinalabasan ng isang kanta, mangyaring i-report ito.",
@@ -40,7 +40,7 @@
 		},
 		"setup": {
 			"title": "I-set up ang karaoke",
-			"desc": "Inaalis ng Limusic ang boses sa mga kanta nang direkta sa computer na ito. Pumili ng kalidad na ida-download nang isang beses, maaari mo itong palitan sa ibang pagkakataon.",
+			"desc": "Inaalis ng Topify ang boses sa mga kanta nang direkta sa computer na ito. Pumili ng kalidad na ida-download nang isang beses, maaari mo itong palitan sa ibang pagkakataon.",
 			"local": "Inihahanda ang mga kanta sa computer na ito at walang ina-upload.",
 			"cache": "Ang mga naihandang kanta ay naka-save sa disk, kaya agad itong tutugtog sa susunod.",
 			"download": "I-download ang {size}",
@@ -49,12 +49,12 @@
 			"progress": "{done} ng {total} MB"
 		},
 		"unavailable": {
-			"not_installed": "Hindi kasama ang karaoke sa build na ito ng Limusic.",
-			"corrupt": "Nasira ang mga file ng karaoke. Subukang i-on muli ang karaoke; kung hindi ito makatulong, i-reinstall ang Limusic.",
+			"not_installed": "Hindi kasama ang karaoke sa build na ito ng Topify.",
+			"corrupt": "Nasira ang mga file ng karaoke. Subukang i-on muli ang karaoke; kung hindi ito makatulong, i-reinstall ang Topify.",
 			"vc_runtime": "Kailangan ng karaoke ang mas bagong Microsoft Visual C++ Redistributable (14.44 o mas bago).",
 			"load_failed": "Hindi masimulan ang karaoke sa computer na ito.",
 			"proxy": "Hindi available ang karaoke habang may naka-set na proxy.",
-			"stopped": "Biglang huminto ang karaoke. I-restart ang Limusic upang magamit itong muli."
+			"stopped": "Biglang huminto ang karaoke. I-restart ang Topify upang magamit itong muli."
 		},
 		"error": {
 			"incomplete_download": "Hindi natapos i-download ang audio ng kanta. Susubukan muli sa ilang sandali.",
@@ -568,7 +568,7 @@
 			"scrobbling": "Scrobbling",
 			"scrobbling_hint": "",
 			"devices": "",
-			"devices_hint": "Kontrolin ang iyong desktop mula sa Limusic sa iyong mobile phone.",
+			"devices_hint": "Kontrolin ang iyong desktop mula sa Topify sa iyong mobile phone.",
 			"themes": "",
 			"themes_hint": "Mga kulay, font, at ang view ng player.",
 			"playback": "",
@@ -1097,7 +1097,7 @@
 			"zoom_in": "",
 			"zoom_out": "I-zoom out",
 			"reset_zoom": "",
-			"quit_app": "Itigil ang Limusic",
+			"quit_app": "Itigil ang Topify",
 			"show_this_list": ""
 		},
 		"tempo_pitch": {
@@ -1367,7 +1367,7 @@
 		"draft": "",
 		"draft_hint": "",
 		"about": {
-			"limusic": "",
+			"topify": "",
 			"boidu": "",
 			"unison": "",
 			"lyricsplus": "",
@@ -1554,7 +1554,7 @@
 		"rejected_no_reason": "",
 		"rejected_open": ""
 	},
-	"limusic": {
+	"topify": {
 		"none_title": "",
 		"none_hint": "",
 		"account": "",
@@ -1694,7 +1694,7 @@
 	},
 	"team": {
 		"title": "",
-		"subtitle": "Sino ang nagsusuri sa Limusic Lyrics",
+		"subtitle": "Sino ang nagsusuri sa Topify Lyrics",
 		"search": "",
 		"staff": "",
 		"top": "",

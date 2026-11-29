@@ -3,21 +3,21 @@
 	// or came with a word. Never who. Opening the tab reads them; their dots stay for this visit.
 	import { untrack } from 'svelte';
 	import * as api from '$lib/api';
-	import { limusic, notesRead } from '$lib/limusic.svelte';
+	import { topify, notesRead } from '$lib/topify.svelte';
 	import { ago, coverOf } from '$lib/review';
 	import { currentLocale, t, type TranslationKey } from '$lib/i18n.svelte';
 
 	let { group, label }: { group: string; label: string } = $props();
 
-	let notes = $state.raw<api.LimusicNote[]>([]);
+	let notes = $state.raw<api.TopifyNote[]>([]);
 	const now = Math.floor(Date.now() / 1000);
 
 	/** Which session the list belongs to: an answer for an earlier one is dropped. */
 	let asked = 0;
 	async function load(mine: number) {
-		let found: api.LimusicNote[];
+		let found: api.TopifyNote[];
 		try {
-			found = await api.limusicNotes();
+			found = await api.topifyNotes();
 		} catch {
 			// An older service, or unreachable: no section.
 			return;
@@ -26,15 +26,15 @@
 		notes = found;
 		// Newest first, so the first one is as far as there is to read.
 		if (found[0]?.unread) {
-			api.limusicNotesSeen(found[0].id)
+			api.topifyNotesSeen(found[0].id)
 				.then(() => mine === asked && notesRead())
 				.catch(() => {});
 		}
 	}
 	// Again for another account: signing out and into another one with the tab open.
 	$effect(() => {
-		const signedIn = limusic.signedIn;
-		void limusic.handle;
+		const signedIn = topify.signedIn;
+		void topify.handle;
 		untrack(() => {
 			const mine = ++asked;
 			notes = [];
@@ -42,19 +42,19 @@
 		});
 	});
 
-	function badge(n: api.LimusicNote): { key: TranslationKey; cls: string } {
-		if (n.verdict === 'reject') return { key: 'limusic.note_rejected', cls: 'bg-destructive/15 text-destructive' };
-		if (n.verdict === 'takedown') return { key: 'limusic.note_taken_down', cls: 'bg-destructive/15 text-destructive' };
-		return { key: n.fixed ? 'limusic.note_fixed' : 'limusic.note_approved', cls: 'bg-primary/12 text-primary' };
+	function badge(n: api.TopifyNote): { key: TranslationKey; cls: string } {
+		if (n.verdict === 'reject') return { key: 'topify.note_rejected', cls: 'bg-destructive/15 text-destructive' };
+		if (n.verdict === 'takedown') return { key: 'topify.note_taken_down', cls: 'bg-destructive/15 text-destructive' };
+		return { key: n.fixed ? 'topify.note_fixed' : 'topify.note_approved', cls: 'bg-primary/12 text-primary' };
 	}
-	const body = (n: api.LimusicNote) =>
-		n.reason ? t('limusic.note_quote', { reason: n.reason }) : n.verdict === 'approve' ? t('limusic.note_fixed_silent') : t('limusic.note_no_reason');
+	const body = (n: api.TopifyNote) =>
+		n.reason ? t('topify.note_quote', { reason: n.reason }) : n.verdict === 'approve' ? t('topify.note_fixed_silent') : t('topify.note_no_reason');
 </script>
 
 {#if notes.length}
 	<section class={group}>
-		<h3 class={label}>{t('limusic.notes_title')}</h3>
-		<p class="-mt-0.5 mb-2.5 px-1 text-[13px] text-muted-foreground">{t('limusic.notes_hint')}</p>
+		<h3 class={label}>{t('topify.notes_title')}</h3>
+		<p class="-mt-0.5 mb-2.5 px-1 text-[13px] text-muted-foreground">{t('topify.notes_hint')}</p>
 		<div data-settings-card class="divide-y divide-border/60 overflow-hidden rounded-xl border bg-card">
 			{#each notes as n (n.id)}
 				{@const b = badge(n)}

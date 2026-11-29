@@ -1,11 +1,11 @@
-// Contributing to Limusic Lyrics from the app: whether the service offers accounts, who is signed
-// in, and the one function the lyric editor submits through. The Rust half is `limusic.rs`.
+// Contributing to Topify Lyrics from the app: whether the service offers accounts, who is signed
+// in, and the one function the lyric editor submits through. The Rust half is `topify.rs`.
 import * as api from '$lib/api';
 import { toast, ui } from '$lib/player.svelte';
 import { t, type TranslationKey } from '$lib/i18n.svelte';
-import { accountErrorKey, signInErrorKey } from './limusic';
+import { accountErrorKey, signInErrorKey } from './topify';
 
-export const limusic = $state({
+export const topify = $state({
 	/** Whether "Sync lyrics" / "Improve these lyrics" and the account card are offered at all: the
 	 *  service says it has anonymous accounts. False until it has said so, which is also what it
 	 *  stays for an older service or one that can't be reached. */
@@ -16,7 +16,7 @@ export const limusic = $state({
 	signedIn: false,
 	handle: null as string | null,
 	anonymous: false,
-	account: null as api.LimusicAccount | null,
+	account: null as api.TopifyAccount | null,
 	/** Submissions waiting for review, for a reviewer: the first page only, so `more` says there are
 	 *  others. Null until asked, and for everyone else. */
 	waiting: null as { count: number; more: boolean } | null,
@@ -41,42 +41,42 @@ let notesAck = 0;
 /** The notes list told the service they are read. */
 export function notesRead() {
 	notesAck++;
-	limusic.unreadNotes = 0;
+	topify.unreadNotes = 0;
 }
 
-function apply(s: api.LimusicAccountState) {
-	limusic.signedIn = s.signed_in;
-	limusic.handle = s.handle ?? null;
-	limusic.anonymous = s.anonymous;
+function apply(s: api.TopifyAccountState) {
+	topify.signedIn = s.signed_in;
+	topify.handle = s.handle ?? null;
+	topify.anonymous = s.anonymous;
 	if (!s.signed_in) {
-		limusic.account = null;
-		limusic.waiting = null;
-		limusic.unreadNotes = 0;
+		topify.account = null;
+		topify.waiting = null;
+		topify.unreadNotes = 0;
 	}
 }
 
 /** Once per start, from the root layout: asks the service whether it has accounts, in the
  *  background, and follows the session from then on. Returns the unlisten. */
-export function watchLimusic(): () => void {
-	api.limusicProviders()
+export function watchTopify(): () => void {
+	api.topifyProviders()
 		.then((p) => {
-			limusic.providers = p.providers;
-			limusic.available = p.anonymous;
+			topify.providers = p.providers;
+			topify.available = p.anonymous;
 		})
 		.catch(() => {});
-	api.limusicStatus()
+	api.topifyStatus()
 		.then((s) => {
 			apply(s);
 			// For the notes: what reviewers said about my lyrics since the last start.
 			if (s.signed_in) refreshAccount();
 		})
 		.catch(() => {});
-	const sub = api.onLimusicAccount((s) => {
-		const waiting = limusic.signingIn !== null;
-		limusic.signingIn = null;
+	const sub = api.onTopifyAccount((s) => {
+		const waiting = topify.signingIn !== null;
+		topify.signingIn = null;
 		apply(s);
 		if (s.error) toast.error(t(accountErrorKey(s.error)));
-		else if (s.signed_in && s.handle && waiting) toast.success(t('limusic.signed_in_toast', { handle: s.handle }));
+		else if (s.signed_in && s.handle && waiting) toast.success(t('topify.signed_in_toast', { handle: s.handle }));
 		if (s.signed_in) refreshAccount();
 	});
 	return () => void sub.then((u) => u());
@@ -85,10 +85,10 @@ export function watchLimusic(): () => void {
 /** How many are waiting for review, from the first page of the queue. Not for non-reviewers. */
 export async function refreshWaiting() {
 	try {
-		const q = await api.limusicReviewQueue();
-		limusic.waiting = { count: q.items.length, more: q.next !== null };
+		const q = await api.topifyReviewQueue();
+		topify.waiting = { count: q.items.length, more: q.next !== null };
 	} catch {
-		limusic.waiting = null;
+		topify.waiting = null;
 	}
 }
 
@@ -96,21 +96,21 @@ export async function refreshWaiting() {
 export async function refreshAccount() {
 	const ack = notesAck;
 	try {
-		const a = await api.limusicMe();
+		const a = await api.topifyMe();
 		if (a) {
-			limusic.account = a;
-			limusic.handle = a.handle;
-			limusic.anonymous = a.anonymous;
-			if (ack === notesAck) limusic.unreadNotes = a.unread_notes ?? 0;
+			topify.account = a;
+			topify.handle = a.handle;
+			topify.anonymous = a.anonymous;
+			if (ack === notesAck) topify.unreadNotes = a.unread_notes ?? 0;
 			if (a.can_review) refreshWaiting();
-			else limusic.waiting = null;
-			if (limusic.unreadNotes > 0 && !notesToasted) {
+			else topify.waiting = null;
+			if (topify.unreadNotes > 0 && !notesToasted) {
 				notesToasted = true;
-				const n = limusic.unreadNotes;
-				toast.info(n === 1 ? t('limusic.notes_toast_one') : t('limusic.notes_toast', { count: n }), {
-					label: t('limusic.notes_view'),
+				const n = topify.unreadNotes;
+				toast.info(n === 1 ? t('topify.notes_toast_one') : t('topify.notes_toast', { count: n }), {
+					label: t('topify.notes_view'),
 					run: () => {
-						ui.settingsFocus = 'limusic';
+						ui.settingsFocus = 'topify';
 						ui.settingsOpen = true;
 					}
 				});
@@ -122,33 +122,33 @@ export async function refreshAccount() {
 }
 
 export async function signIn(provider: string) {
-	if (limusic.launching) return;
-	limusic.launching = true;
+	if (topify.launching) return;
+	topify.launching = true;
 	try {
-		limusic.signingIn = { provider, code: await api.limusicSignIn(provider) };
+		topify.signingIn = { provider, code: await api.topifySignIn(provider) };
 	} catch (e) {
 		toast.error(t(signInErrorKey(String(e))));
 	} finally {
-		limusic.launching = false;
+		topify.launching = false;
 	}
 }
 
 export function cancelSignIn() {
-	limusic.signingIn = null;
-	api.limusicCancel().catch(() => {});
+	topify.signingIn = null;
+	api.topifyCancel().catch(() => {});
 }
 
 export function signOut() {
-	api.limusicSignOut().catch((e) => toast.error(String(e)));
+	api.topifySignOut().catch((e) => toast.error(String(e)));
 }
 
 /** A rename; resolves with an error key for the card to show, or null when it took. */
 export async function rename(handle: string): Promise<TranslationKey | null> {
 	try {
-		const a = await api.limusicRename(handle);
-		limusic.account = a;
-		limusic.handle = a.handle;
-		limusic.anonymous = a.anonymous;
+		const a = await api.topifyRename(handle);
+		topify.account = a;
+		topify.handle = a.handle;
+		topify.anonymous = a.anonymous;
 		return null;
 	} catch (e) {
 		return accountErrorKey(String(e));
@@ -157,7 +157,7 @@ export async function rename(handle: string): Promise<TranslationKey | null> {
 
 /** The song's live revision now, for keeping a draft on top of a newer version. Throws when the
  *  service can't be asked. */
-export const liveRevision = (videoId: string) => api.limusicLiveRevision(videoId);
+export const liveRevision = (videoId: string) => api.topifyLiveRevision(videoId);
 
 /** A finished lyric on its way to `POST /v1/lyrics/{video_id}/revisions`. */
 export interface LyricsSubmission {
@@ -175,9 +175,9 @@ export interface LyricsSubmission {
 
 /** THE SUBMIT SEAM. The editor calls this and nothing else to send a lyric. A transport failure
  *  is an `unavailable` answer, never a throw. */
-export async function submitLyrics(s: LyricsSubmission): Promise<api.LimusicSubmitted> {
+export async function submitLyrics(s: LyricsSubmission): Promise<api.TopifySubmitted> {
 	try {
-		return await api.limusicSubmit({
+		return await api.topifySubmit({
 			video_id: s.videoId,
 			lines: s.lines,
 			title: s.title,

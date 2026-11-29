@@ -85,12 +85,12 @@
 		"history": "Geçmiş",
 		"add_account": "Hesap ekle",
 		"remove_account": "Hesap sil",
-		"remove_account_title": "Limusic'ten sil?",
+		"remove_account_title": "Topify'ten sil?",
 		"remove_account_desc": "{name} yalnızca bu listeden kaldırıldı. Google hesabınız bu eylemden etkilenmedi ve istediğiniz zaman onunla giriş yapabilirsiniz.",
 		"saved_accounts_hint": "Geçmek için kaydedilmiş bir hesabı seçin.",
 		"no_channels": "YouTube seçilebilir bir kanal döndürmedi.",
 		"stats": "İstatistikler",
-		"discord": "Limusic Discord sunucusuna katıl"
+		"discord": "Topify Discord sunucusuna katıl"
 	},
 	"player": {
 		"play": "Oynat",
@@ -338,9 +338,9 @@
 			"scrobbling": "Skroplama",
 			"scrobbling_hint": "Skroplamanın neleri göndereceği ve bir dinlemenin ne zaman sayılacağı.",
 			"devices": "Cihazlar",
-			"devices_hint": "Telefonunuzdaki Limusic uygulamasını kullanarak bilgisayarınızda çalanları kontrol edin.",
+			"devices_hint": "Telefonunuzdaki Topify uygulamasını kullanarak bilgisayarınızda çalanları kontrol edin.",
 			"contributing": "Katkı",
-			"contributing_hint": "Limusic Lyrics hesabınız ve nasıl şarkı sözü ekleyebileceğiniz."
+			"contributing_hint": "Topify Lyrics hesabınız ve nasıl şarkı sözü ekleyebileceğiniz."
 		},
 		"sections": {
 			"language": "Dil (Language)",
@@ -372,30 +372,30 @@
 			"language_hint": "Arayüzün görüntüleneceği dili seçin.",
 			"shortcuts_hint": "Klavye kısayollarını {key} ile açın",
 			"autostart": "Başlangıçta çalıştır",
-			"autostart_hint": "Sistem açıldığında Limusic uygulamasını otomatik başlatın.",
+			"autostart_hint": "Sistem açıldığında Topify uygulamasını otomatik başlatın.",
 			"close_to_tray": "Sistem tepsisine küçült",
 			"close_to_tray_hint": "Pencere kapatıldığında arka planda çalışmaya devam etsin.",
 			"discord_rpc": "Discord Rich Presence",
 			"discord_rpc_hint": "Çalan şarkıyı Discord profilinizde gösterin.",
 			"update_banner": "Güncelleme bildirimleri",
-			"update_banner_hint": "Yeni bir Limusic sürümü çıktığında bildirim çubuğu gösterilsin.",
+			"update_banner_hint": "Yeni bir Topify sürümü çıktığında bildirim çubuğu gösterilsin.",
 			"proxy": "HTTP/HTTPS Proxy",
 			"proxy_hint": "Ağ isteklerini özel bir vekil sunucu üzerinden yönlendirin.",
 			"proxy_placeholder": "örn. http://127.0.0.1:7890",
 			"stream_clients": "Akış istemcileri",
 			"stream_clients_hint": "Bir istemciyi kapatarak akış çözümlemesinde atlanmasını sağlayın. {var} ortam değişkeni bu ayarı geçersiz kılar.",
 			"system_titlebar": "Sistem başlık çubuğunu kullanın",
-			"system_titlebar_hint": "Masaüstünüz pencere çerçevesini ve butonları çizsin. Limusic kendi araç çubuğunu onun altında saklar.",
+			"system_titlebar_hint": "Masaüstünüz pencere çerçevesini ve butonları çizsin. Topify kendi araç çubuğunu onun altında saklar.",
 			"language_search": "Dilleri ara",
-			"language_contribute": "Limusic'i çevirmeye yardım edin",
+			"language_contribute": "Topify'i çevirmeye yardım edin",
 			"track_notifications": "Şarkı bildirimleri",
-			"track_notifications_hint": "Limusic arka plandayken yeni bir şarkı başladığında bildirim göster.",
+			"track_notifications_hint": "Topify arka plandayken yeni bir şarkı başladığında bildirim göster.",
 			"start_minimized": "Başlangıçta sistem tepsisine başlat",
-			"start_minimized_hint": "Limusic sisteminle birlikte başladığında siz açana kadar tepside kalır. Kendiniz açtığınızda ise pencere her zaman gösterilir.",
-			"track_notifications_focused": "Ayrıca Limusic'i kullanırken bildirimler",
-			"track_notifications_focused_hint": "Ayrıca, Limusic penceresi aktifken bir sonraki şarkı kendiliğinden başladığında bir bildirim göster. Kendi seçtiğin şarkılarda ise böyle bir bildirim gösterilmez.",
+			"start_minimized_hint": "Topify sisteminle birlikte başladığında siz açana kadar tepside kalır. Kendiniz açtığınızda ise pencere her zaman gösterilir.",
+			"track_notifications_focused": "Ayrıca Topify'i kullanırken bildirimler",
+			"track_notifications_focused_hint": "Ayrıca, Topify penceresi aktifken bir sonraki şarkı kendiliğinden başladığında bir bildirim göster. Kendi seçtiğin şarkılarda ise böyle bir bildirim gösterilmez.",
 			"play_on_start": "Açılışta çalmaya devam et",
-			"play_on_start_hint": "Limusic açıldığında son kuyruğunuzu otomatik olarak oynatır."
+			"play_on_start_hint": "Topify açıldığında son kuyruğunuzu otomatik olarak oynatır."
 		},
 		"themes": {
 			"interface_font": "Arayüz yazı tipi",
@@ -447,7 +447,7 @@
 			"accent_artwork_note": "Bir şarkı çalarken vurgu, şarkının kapak resminden gelir. Bunu görmek için “Kapağa göre renkleri ayarla” seçeneğini kapatın.",
 			"preview_hint": "Sürüklerken kaydırma çubukları ve renk seçici burada görünür; parmağınızı bıraktığınızda uygulama buna uyum sağlar.",
 			"matugen": "Duvar kağıdı renk paleti",
-			"matugen_hint": "Matugen, wallust ya da pywall'ın duvar kağıdınızdan oluşturduğu paletten, vurgu renkleri de dahil olmak üzere tüm renkleri alır. Öncelikle kullandığınız araçda Limusic şablonunu ayarlayın.",
+			"matugen_hint": "Matugen, wallust ya da pywall'ın duvar kağıdınızdan oluşturduğu paletten, vurgu renkleri de dahil olmak üzere tüm renkleri alır. Öncelikle kullandığınız araçda Topify şablonunu ayarlayın.",
 			"blur_playlist_header_hint": "Bir çalma listesinin kapak resmini, başlığının arkasında bulanık bir şekilde göster. Tam genişlikte pikselli görünen kapak resimlerini yumuşatır.",
 			"classic_player": "Klasik oynatıcı düzeni",
 			"blur_playlist_header": "Oynatma listesi başlıklarını bulanıklaştır",
@@ -551,7 +551,7 @@
 		"data": {
 			"clear_cache_button": "Önbelleği temizle",
 			"used": "Kullanılan alan",
-			"used_hint": "Limusic herşeyi bu bilgisayarda saklar.",
+			"used_hint": "Topify herşeyi bu bilgisayarda saklar.",
 			"library": "Kütüphane ve ayarlar",
 			"library_hint": "Ayarlarınız, dinleme geçmişi, kaydedilmiş şarkı sözleri ve yerel müzik kütüphanesi.",
 			"audio": "Ses önbelleği",
@@ -563,7 +563,7 @@
 			"web": "Görüntüler ve web önbelleği",
 			"web_hint": "Uygulama penceresi tarafından yüklenen görseller ve diğer dosyalar, sisteminizin web motoru tarafından saklanır.",
 			"other": "Diğer",
-			"other_hint": "Günlükler, yerel dosyalarınızdaki görseller ve Limusic'in şarkıları oynatması için gereken küçük dosyalar."
+			"other_hint": "Günlükler, yerel dosyalarınızdaki görseller ve Topify'in şarkıları oynatması için gereken küçük dosyalar."
 		},
 		"about": {
 			"description": "Tauri ve Svelte ile geliştirilmiş şık, hızlı ve hafif masaüstü müzik çalar.",
@@ -588,7 +588,7 @@
 			"report_issue_button": "Bildir",
 			"update_check_failed": "Güncelleme denetimi başarısız oldu: {error}",
 			"kofi": "Bana bir kahve ısmarla",
-			"kofi_hint": "Limusic ücretsiz ve ücretsiz kalacak. Bağışta bulunmak isteyenler Ko-fi'den yapabilirler.",
+			"kofi_hint": "Topify ücretsiz ve ücretsiz kalacak. Bağışta bulunmak isteyenler Ko-fi'den yapabilirler.",
 			"kofi_button": "Ko-fi'yi aç",
 			"rollback_available": "Bu sürüm, bilinen son sağlıklı sürüm olan {version} sürümüne geri alınıyor.",
 			"beta": "Beta sürümler",
@@ -611,8 +611,8 @@
 			"status_line1": "1. satır",
 			"status_line2": "2. satır",
 			"app_name": "Uygulama adı",
-			"app_name_hint": "Uygulama adının göründüğü her yerde \"Limusic\" yerine bunu kullanır. Değiştirmemek için boş bırakın.",
-			"app_name_placeholder": "Limusic",
+			"app_name_hint": "Uygulama adının göründüğü her yerde \"Topify\" yerine bunu kullanır. Değiştirmemek için boş bırakın.",
+			"app_name_placeholder": "Topify",
 			"line1": "1. satır",
 			"line1_hint": "Kalın yazılı satır, başlığın hemen altında.",
 			"line2": "2. satır",
@@ -625,7 +625,7 @@
 			"cover": "Albüm kapağı",
 			"cover_hint": "Parçanın yanında albüm kapağını gösterir.",
 			"badge": "Sağlayıcı rozeti",
-			"badge_hint": "Kapak resmini, Spotify ve Apple Music kartlarında olduğu gibi küçük bir Limusic simgesiyle işaretler.",
+			"badge_hint": "Kapak resmini, Spotify ve Apple Music kartlarında olduğu gibi küçük bir Topify simgesiyle işaretler.",
 			"line3": "3. satır",
 			"line3_hint": "Son satır. Discord bunu kapak resminin üzerine gelindiğinde gösterilen ipucu metni olarak da kullanır, bu yüzden albüm kapağının açık olması gerekir.",
 			"timestamps": "İlerleme çubuğu",
@@ -640,7 +640,7 @@
 			"button_listen": "YouTube Music'te dinleyin",
 			"button_album": "Albümü görüntüle",
 			"button_artist": "Sanatçıyı görüntüle",
-			"button_app": "Limusic'i edin",
+			"button_app": "Topify'i edin",
 			"button_off": "Hiçbiri",
 			"preview": "Önizle",
 			"preview_live": "Şimdi çalıyor",
@@ -653,7 +653,7 @@
 		},
 		"hotkeys": {
 			"title": "Genel Klavye Kısayolları",
-			"description": "Limusic simge durumuna küçültülmüş veya arka planda çalışıyor olsa bile, özelleştirilebilir klavye kısayollarıyla oynatmayı kontrol et.",
+			"description": "Topify simge durumuna küçültülmüş veya arka planda çalışıyor olsa bile, özelleştirilebilir klavye kısayollarıyla oynatmayı kontrol et.",
 			"enable": "Sistem geneli kısayolları etkinleştir",
 			"enable_hint": "Genel klavye kısayolları devre dışı. Kısayolları sistem genelinde dinlemek için bunları aç.",
 			"off": "Kapalı",
@@ -688,7 +688,7 @@
 			"action_toggle_repeat": "Tekrarı aç/kapat",
 			"action_toggle_repeat_hint": "Tekrar modunu değiştirir: kapalı, tümü, tek.",
 			"action_show_app": "Uygulamayı göster",
-			"action_show_app_hint": "Limusic penceresini ön plana getirir."
+			"action_show_app_hint": "Topify penceresini ön plana getirir."
 		},
 		"scrobbling": {
 			"stat_artists": "Sanatçılar",
@@ -723,7 +723,7 @@
 			"applied_rule": "Kural {n}",
 			"status_paused": "Skroplama kapalı.",
 			"status_short": "Skroplamak için çok kısa.",
-			"account_connecting": "Tarayıcınızda Limusic'i onaylamanızı bekliyoruz.",
+			"account_connecting": "Tarayıcınızda Topify'i onaylamanızı bekliyoruz.",
 			"account_disconnected": "Last.fm hesabınızı bağlayarak dinlediğiniz şarkıları skroplayın.",
 			"edits_empty": "Henüz düzenleme yapılmadı. Herhangi bir şarkının menüsünden düzenleme ekleyebilirsiniz.",
 			"edits_show_all": "Tümünü göster {count}",
@@ -795,13 +795,13 @@
 			"subtitle": "Cihazlarınız birbirlerini kontrol eder ve müzik cihazlar arasında dolaşır.",
 			"link_phone": "Telefon bağla",
 			"link_another": "Başka bir telefon bağla",
-			"step_open": "Telefonunuzda Limusic'i açın: Ayarlar › Cihazlar",
+			"step_open": "Telefonunuzda Topify'i açın: Ayarlar › Cihazlar",
 			"step_type": "Bu kodu girin",
 			"custom_server": "Bu sunucuda {invite} yazın",
 			"expires_in": "Şu süre sonunda geçersiz olacak: {time}",
 			"expired": "Bu kodun geçerliliği sona erdi.",
 			"unsupported": "Bu sunucu henüz cihaz bağlantısını desteklemiyor.",
-			"intro": "Telefonunuzdaki Limusic'le eşleştirin: Cihazlar birbirini kontrol edebilir ve müzik seçtiğiniz cihazda çalar.",
+			"intro": "Telefonunuzdaki Topify'le eşleştirin: Cihazlar birbirini kontrol edebilir ve müzik seçtiğiniz cihazda çalar.",
 			"linked": "Eşleştirildi",
 			"unlink_desc": "Artık bu bilgisayarı kontrol edemeyecek. Yeni bir kodla yeniden eşleştirebilirsiniz.",
 			"unreachable": "Sunucuya ulaşılamıyor.İnternet bağlantınızı kontrol edin ve tekrar deneyin; VPN veya güvenlik duvarı engelliyor olabilir."
@@ -863,7 +863,7 @@
 			"reset_zoom": "Yakınlaştırmayı sıfırla",
 			"show_this_list": "Bu listeyi göster",
 			"refresh_page": "Sayfayı yenile",
-			"quit_app": "Limusic'ten çık",
+			"quit_app": "Topify'ten çık",
 			"like_song": "Şarkıyı beğen veya beğenme"
 		},
 		"tempo_pitch": {
@@ -1007,7 +1007,7 @@
 		"discord_tooltip_off": "Çaldığınız parçayı Discord'da gösterin",
 		"lastfm_scrobbling_as": "{user} olarak Skroplanıyor",
 		"lastfm_disconnected": "Last.fm bağlantısı kesildi",
-		"lastfm_approve_in_browser": "Tarayıcınızda Limusic'e izin verin",
+		"lastfm_approve_in_browser": "Tarayıcınızda Topify'e izin verin",
 		"lastfm_connecting": "Last.fm'e bağlanılıyor — iptal etmek için tıklayın",
 		"lastfm_scrobble_to": "Last.fm'e scrobble et",
 		"disconnect": "Bağlantıyı kes",
@@ -1109,7 +1109,7 @@
 			"netease": "Geniş bir Çince katalog. Birçok şarkının altına Çince çeviri ekler.",
 			"qq": "Çince katalog, Mandopop ve Cantopop'ta güçlü.",
 			"kugou": "Daha nadir parçalar için Çince katalog.",
-			"limusic": "Limusic'in kendi şarkı sözleri, daima sözcük sözcük, şarkıyla tam uyumlu.",
+			"topify": "Topify'in kendi şarkı sözleri, daima sözcük sözcük, şarkıyla tam uyumlu.",
 			"unison": "Better Lyrics'in topluluk şarkı sözleri, çoğunlukla sözcük sözcük, şarkıyla tam uyumlu."
 		},
 		"text_size_larger": "Daha büyük metin",
@@ -1137,10 +1137,10 @@
 		"improve": "Şarkı sözlerini düzeltin",
 		"draft": "Taslağınıza devam edin",
 		"draft_hint": "{done}/{total} satır zamanlandı.",
-		"feedback_gone": "Bu şarkı sözleri artık Limusic'te bulunmuyor.",
+		"feedback_gone": "Bu şarkı sözleri artık Topify'te bulunmuyor.",
 		"feedback_rate_limited": "Bu bir seferde çok fazla. Daha sonra tekrar deneyin.",
 		"feedback_banned": "Bu hesap oy veremez veya rapor gönderemez.",
-		"feedback_failed": "Limusic Lyrics'e ulaşılamadı, bu nedenle kaydedilemedi.",
+		"feedback_failed": "Topify Lyrics'e ulaşılamadı, bu nedenle kaydedilemedi.",
 		"sync_hint": "Bir kez tıklayın. Herkes sözcük sözcük dinlesin.",
 		"improve_hint": "Yanlış olan bir kelimeyi veya zamanlamayı düzeltin."
 	},
@@ -1271,7 +1271,7 @@
 	"errors": {
 		"unreachable": "YouTube Music'e erişilemedi. Bağlantınızı kontrol edin.",
 		"offline_title": "Bağlantı yok",
-		"offline_body": "Limusic, YouTube Music'e erişemiyor. İnternet bağlantınızı kontrol ederek tekrar deneyin.",
+		"offline_body": "Topify, YouTube Music'e erişemiyor. İnternet bağlantınızı kontrol ederek tekrar deneyin.",
 		"generic_title": "Bir şeyler yanlış gitti"
 	},
 	"search": {
@@ -1326,7 +1326,7 @@
 		"matched": "{count} eşleşme bulundu",
 		"not_found": "{count} bulunamadı",
 		"keep_browsing_hint": "Bu sayfayı kapatabilirsiniz, çalışmaya devam eder. Kenar çubuğunda ilerleme durumu gösterilir.",
-		"pace_hint": "Limusic, YouTube Music’in normal kullanım olarak algılaması için bilerek yavaş ilerliyor; yaklaşık her iki saniyede bir istek gönderiyor.",
+		"pace_hint": "Topify, YouTube Music’in normal kullanım olarak algılaması için bilerek yavaş ilerliyor; yaklaşık her iki saniyede bir istek gönderiyor.",
 		"waiting": "YouTube Music’in sınırları içinde kalmak için ara verildi. {time} saatinde devam edecek.",
 		"keep_browsing": "Gezinmeye devam et",
 		"to_check": "{count} kontrol edilmesi gereken",
@@ -1374,13 +1374,13 @@
 		"updating": "Güncelleniyor…",
 		"errors": {
 			"nothing_read": "Önce bir çalma listesi seçin.",
-			"cooldown": "YouTube Music, Limusic’ten hızını azaltmasını istedi; bu nedenle içe aktarma işlemleri {time} tarihine kadar askıya alındı. Şu ana kadar bulunan tüm içerikler kaydedildi.",
+			"cooldown": "YouTube Music, Topify’ten hızını azaltmasını istedi; bu nedenle içe aktarma işlemleri {time} tarihine kadar askıya alındı. Şu ana kadar bulunan tüm içerikler kaydedildi.",
 			"not_spotify": "Bu bir Spotify çalma listesi ya da albüm bağlantısı değil.",
 			"private": "Bu çalma listesi gizlidir, bu nedenle bağlantı kullanılarak içe aktarılamaz. Çalma listesini aktarmak için aşağıdan Spotify verilerini talep edin.",
 			"unreadable": "Dosya okunamadı. Spotify'ın size e-posta ile gönderdiği zip dosyasını, içindeki JSON dosyalarından birini veya bir CSV dosyasını kullanın.",
 			"empty": "Listede hiçbir şarkı yok.",
 			"csv_columns": "Bu CSV dosyasında şarkı başlıklarını içeren bir sütun bulunmuyor.",
-			"spotify_changed": "Spotify, çalma listelerini paylaşma şeklini değiştirdi. Limusic’teki bir güncelleme bu sorunu çözecektir.",
+			"spotify_changed": "Spotify, çalma listelerini paylaşma şeklini değiştirdi. Topify’teki bir güncelleme bu sorunu çözecektir.",
 			"busy": "Bir içe aktarma işlemi hâla devam ediyor.",
 			"gone": "Bu içe aktarma artık açık değil.",
 			"not_found": "Youtube Music'te bulunamadı.",
@@ -1502,7 +1502,7 @@
 		"busiest_hour": "En yoğun saat",
 		"share": "Dinlemelerinizin {percent} kadarını oluşturuyor",
 		"when": "Dinlediğiniz zamanlar",
-		"on_device": "Bu cihazda, Limusic'te dinlediklerinizden hesaplanır. Herhangi bir yere bir şey gönderilmez."
+		"on_device": "Bu cihazda, Topify'te dinlediklerinizden hesaplanır. Herhangi bir yere bir şey gönderilmez."
 	},
 	"columns": {
 		"title": "Başlık",
@@ -1523,7 +1523,7 @@
 			"runtime_linux": "ONNX Runtime (resmi Github sürümü) ve ONNX Runtime WebGPU eklentisi (files.pythonhosted.org sitesinden) de indirilir.",
 			"credit": "Ultimate Vocal Remover'dan UVR-MDX-NET-Inst_HQ_3, UVR-MDX-NET-Inst_Main ve UVR_MDXNET_3_9662; Anjok07 ve aufr33 tarafından MIT Lisansıyla geliştirildi.",
 			"credit_link": "Ultimate Vocal Remover",
-			"redownload": "Bir şarkıyı hazırlamak için Limusic, şarkının ses dosyasını yeniden indirir.",
+			"redownload": "Bir şarkıyı hazırlamak için Topify, şarkının ses dosyasını yeniden indirir.",
 			"directml": "Bir grafik kartında karaoke, Microsoft DirectML aracılığıyla çalışır ve bu, kullanım verilerini Microsoft’a gönderebilir."
 		},
 		"button": {
@@ -1555,7 +1555,7 @@
 		},
 		"setup": {
 			"title": "Karaoke kurulumu",
-			"desc": "Limusic, şarkılardaki vokalleri doğrudan bu bilgisayarda çıkarır. İndirmek için bir kalite seçin, daha sonra bunu değiştirebilirsiniz.",
+			"desc": "Topify, şarkılardaki vokalleri doğrudan bu bilgisayarda çıkarır. İndirmek için bir kalite seçin, daha sonra bunu değiştirebilirsiniz.",
 			"local": "Şarkılar bu bilgisayarda hazırlanır ve hiçbirşey dışarıya yüklenmez.",
 			"download": "İndir {size}",
 			"downloaded": "İndirildi",
@@ -1565,9 +1565,9 @@
 		},
 		"unavailable": {
 			"load_failed": "Karaoke bu bilgisayarda başlatılamıyor.",
-			"stopped": "Karaoke beklenmedik şekilde durdu. Tekrar kullanmak için Limusic'i yeniden başlatın.",
-			"not_installed": "Limusic'in bu sürümünde karaoke özelliği yer almıyor.",
-			"corrupt": "Karaoke dosyaları bozuk. Karaokeyi tekrar açmayı deneyin, sorun çözülmezse Limusic'i yeniden yükleyin.",
+			"stopped": "Karaoke beklenmedik şekilde durdu. Tekrar kullanmak için Topify'i yeniden başlatın.",
+			"not_installed": "Topify'in bu sürümünde karaoke özelliği yer almıyor.",
+			"corrupt": "Karaoke dosyaları bozuk. Karaokeyi tekrar açmayı deneyin, sorun çözülmezse Topify'i yeniden yükleyin.",
 			"vc_runtime": "Karaoke için daha güncel bir Microsoft Visual C++ Redistributable (14.44 veya üzeri) gerekiyor.",
 			"proxy": "Proxy etkinken karaoke kullanılamaz."
 		},
@@ -1666,12 +1666,12 @@
 		"rejected": "Reddedildi.",
 		"taken_down": "Kaldırıldı.",
 		"err_gone": "Başka bir denetimci bunu çoktan değerlendirmiş. Listenizden çıkmıştır.",
-		"err_signed_out": "Limusic hesabınızdan çıkış yaptınız. İncelemeye devam etmek için hesabınıza yeniden giriş yapın.",
+		"err_signed_out": "Topify hesabınızdan çıkış yaptınız. İncelemeye devam etmek için hesabınıza yeniden giriş yapın.",
 		"err_forbidden": "Hesabınızın şarkı sözlerini denetleme izni yok.",
 		"err_banned": "Bu hesabın şarkı sözlerini denetleme izni yok.",
 		"err_rate_limited": "Çok fazla istek var. Daha sonra tekrar deneyin.",
 		"err_invalid": "Hizmet bu talebi reddetti.",
-		"err_unavailable": "Limusic Lyrics'e ulaşılamıyor.",
+		"err_unavailable": "Topify Lyrics'e ulaşılamıyor.",
 		"settings_waiting": "{count} denetleme bekliyor",
 		"settings_none": "Denetlenmeyi bekleyen hiçbir şey yok",
 		"settings_open": "Şarkı sözlerini denetle",
@@ -1805,7 +1805,7 @@
 		"err_copied": "{source} zaten bu şarkı sözlerine sözcük sözcük sahip, bu yüzden gönderilecek yeni bir şey yok.",
 		"err_rate_limited_title": "Bir saat için oldukça fazla istek",
 		"err_rate_limited": "Daha sonra tekrar deneyin. Taslak kaydedildi.",
-		"err_unavailable_title": "Limusic Lyrics'e ulaşılamıyor",
+		"err_unavailable_title": "Topify Lyrics'e ulaşılamıyor",
 		"err_unavailable": "Taslağınız kaydedildi. Biraz sonra tekrar deneyin.",
 		"rejected_title": "Bir değerlendirici son sürümünüzü reddetti",
 		"rejected_reason": "Sebebi: \"{reason}\". Bunu düzelttikten sonra yeniden gönderebilirsiniz.",
@@ -1852,7 +1852,7 @@
 		"say_timed": "Doğru gözüküyor mu? Devam edin.",
 		"say_timed_sub": "Ya da bir sözcüğün kenarını sürükleyerek düzeltin."
 	},
-	"limusic": {
+	"topify": {
 		"account": "Hesabınız",
 		"how_title": "Şarkı sözü nasıl eklenir",
 		"how_open": "Bir şarkının sözlerini açın",
@@ -1886,8 +1886,8 @@
 		"signin_banned": "Bu hesapla oturum açılamıyor.",
 		"signin_failed": "Giriş işlemi başarısız oldu. Tekrar deneyin.",
 		"signin_rate_limited": "Çok fazla giriş denemesi yapıldı. Daha sonra tekrar deneyin.",
-		"session_ended": "Limusic hesabınızdan çıkış yaptınız. Adınızı geri almak için hesabınıza yeniden giriş yapın.",
-		"unreachable": "Limusic Lyrics'e ulaşılamıyor.",
+		"session_ended": "Topify hesabınızdan çıkış yaptınız. Adınızı geri almak için hesabınıza yeniden giriş yapın.",
+		"unreachable": "Topify Lyrics'e ulaşılamıyor.",
 		"notes_toast_one": "Bir denetçi şarkı sözleriniz hakkında size bir not bıraktı",
 		"notes_toast": "Şarkı sözleriniz hakkında denetçilerden gelen {count} yeni not",
 		"notes_view": "Görüntüle",

@@ -25,7 +25,7 @@
 		Timer01Icon,
 		TranslateIcon
 	} from '@hugeicons/core-free-icons';
-	import LimusicLoader from './LimusicLoader.svelte';
+	import TopifyLoader from './TopifyLoader.svelte';
 	import * as Popover from '$lib/components/ui/popover';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -34,8 +34,8 @@
 	import { t, currentLocale } from '$lib/i18n.svelte';
 	import { KIND_CLASS, KIND_LABEL, lyricsKind } from '$lib/lyricsSources';
 	import { goto } from '$app/navigation';
-	import { limusic } from '$lib/limusic.svelte';
-	import { REPORT_REASONS, creditNames, feedbackErrorKey, nextVote, withVote } from '$lib/limusic';
+	import { topify } from '$lib/topify.svelte';
+	import { REPORT_REASONS, creditNames, feedbackErrorKey, nextVote, withVote } from '$lib/topify';
 	import { link } from '$lib/link.svelte';
 	import { draftKey, unpackDraft, wordsTimed } from '$lib/lyricsedit';
 
@@ -212,7 +212,7 @@
 	 *  the search this picker opens with. Navigating closes the player view and theater mode by
 	 *  themselves. */
 	const canEdit = $derived(
-		limusic.available &&
+		topify.available &&
 			!api.isLocalId(track.videoId) &&
 			!playback.now?.live &&
 			!link.remote
@@ -236,20 +236,20 @@
 	}
 
 	// --- Votes and reports ------------------------------------------------------------------------
-	// For the lyric Limusic has live, when that is the one on screen. No sign-in: the first vote or
+	// For the lyric Topify has live, when that is the one on screen. No sign-in: the first vote or
 	// report makes an anonymous account, silently, as the first submit does.
 	const rateable = $derived(
-		lyrics?.provider === 'limusic' && (limusic.available || limusic.signedIn) && !api.isLocalId(track.videoId)
+		lyrics?.provider === 'topify' && (topify.available || topify.signedIn) && !api.isLocalId(track.videoId)
 	);
 	/** The votes, mine among them. Null while they load, and when there is nothing to vote on. */
-	let rating = $state<api.LimusicLyricState | null>(null);
+	let rating = $state<api.TopifyLyricState | null>(null);
 	let ratingLoading = $state(false);
 	/** The song, revision and account `rating` belongs to. A late answer for another is dropped,
 	 *  and '' asks again on the next open. */
 	let ratingFor = '';
 	let voting = false;
 	let reportOpen = $state(false);
-	let reportReason = $state<api.LimusicReportReason | null>(null);
+	let reportReason = $state<api.TopifyReportReason | null>(null);
 	let reportNote = $state('');
 	let reported = $state(false);
 
@@ -258,14 +258,14 @@
 		const videoId = track.videoId;
 		const shown = lyrics?.revision;
 		// A link or a rename changes the handle; a sign-out is caught below.
-		const key = `${videoId} ${shown ?? ''} ${limusic.handle ?? ''}`;
+		const key = `${videoId} ${shown ?? ''} ${topify.handle ?? ''}`;
 		untrack(() => loadRating(key, videoId, shown));
 	});
 
 	// `my_vote` and `own` are the account's: after a sign-out they are someone else's. An
 	// anonymous account made by a first vote is no change, it has nothing yet.
 	$effect(() => {
-		if (!limusic.signedIn) untrack(() => (ratingFor = ''));
+		if (!topify.signedIn) untrack(() => (ratingFor = ''));
 	});
 
 	async function loadRating(key: string, videoId: string, shown: number | undefined) {
@@ -278,7 +278,7 @@
 		reportNote = '';
 		ratingLoading = true;
 		try {
-			const s = await api.limusicLyricState(videoId);
+			const s = await api.topifyLyricState(videoId);
 			if (ratingFor !== key) return;
 			// Votes and reports go to the live revision. When the lyric on screen is an older one (a
 			// pick kept by hand, or a cached copy the daily check hasn't caught up with), they would
@@ -303,7 +303,7 @@
 		rating = withVote(before, value);
 		voting = true;
 		try {
-			const r = await api.limusicVote(track.videoId, value);
+			const r = await api.topifyVote(track.videoId, value);
 			if (ratingFor === key) rating = { ...before, ...r };
 		} catch (e) {
 			// The service knows better than the picker whose lyric this is: then the row goes.
@@ -323,7 +323,7 @@
 		reported = true;
 		reportOpen = false;
 		try {
-			await api.limusicReport(track.videoId, reportReason, reportNote.trim());
+			await api.topifyReport(track.videoId, reportReason, reportNote.trim());
 		} catch (err) {
 			if (ratingFor === key) {
 				reported = false;
@@ -428,7 +428,7 @@
 						</span>
 					</span>
 					{#if busy === 'auto'}
-						<LimusicLoader class="size-4" />
+						<TopifyLoader class="size-4" />
 					{:else if !pinned}
 						<HugeiconsIcon icon={Tick02Icon} class="h-4 w-4 shrink-0 text-primary" />
 					{/if}
@@ -477,7 +477,7 @@
 								>{/if}
 						</span>
 						{#if busy === p.id}
-							<LimusicLoader class="size-4" />
+							<TopifyLoader class="size-4" />
 						{/if}
 						{#if r.status === 'loading'}
 							<span class="flex shrink-0 items-center gap-1.5">
@@ -563,7 +563,7 @@
 		{/if}
 
 		{#if rateable && (ratingLoading || (rating && !rating.own))}
-			<!-- Votes and reports on Limusic's lyric. The same row and pill as Timing above it. -->
+			<!-- Votes and reports on Topify's lyric. The same row and pill as Timing above it. -->
 			<div class="border-t">
 				<div class="flex items-center gap-3 px-4 py-3">
 					<HugeiconsIcon icon={StarIcon} class="h-4 w-4 shrink-0 text-muted-foreground" />

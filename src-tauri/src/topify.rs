@@ -1,4 +1,4 @@
-//! Limusic Lyrics accounts: the anonymous session, linking Discord or GitHub, renaming,
+//! Topify Lyrics accounts: the anonymous session, linking Discord or GitHub, renaming,
 //! submitting a lyric, and voting on or reporting the one that is live.
 //!
 //! The wire contract is the service's README ("Accounts and community lyrics"). Contributing is
@@ -6,7 +6,7 @@
 //! session. Linking an identity to it is optional, and is a handoff: the app makes a random verifier, opens the browser on `/start?challenge=<sha256>`,
 //! shows the user the challenge's first six characters, and polls `/token` with the verifier
 //! until they have confirmed in the browser. The session token is kept the way Last.fm's key is,
-//! in settings rows (`limusic_token`, `limusic_handle`, `limusic_anonymous`) the UI cannot read
+//! in settings rows (`topify_token`, `topify_handle`, `topify_anonymous`) the UI cannot read
 //! back.
 //!
 //! The HTTP half takes the server root and a token and knows nothing of `AppState`; the half
@@ -57,7 +57,7 @@ pub struct Account {
 // --- HTTP ---------------------------------------------------------------------------------------
 
 fn root() -> String {
-    crate::lyrics::limusic_root().trim_end_matches('/').to_owned()
+    crate::lyrics::topify_root().trim_end_matches('/').to_owned()
 }
 
 /// One request: the status and the JSON body (`Null` when there is none). `None` is a transport
@@ -206,8 +206,8 @@ pub async fn live(video_id: &str) -> Option<Live> {
         else {
             return None;
         };
-        let answer: crate::lyrics::LimusicAnswer = serde_json::from_value(body).ok()?;
-        crate::lyrics::limusic_to_lyrics(answer)
+        let answer: crate::lyrics::TopifyAnswer = serde_json::from_value(body).ok()?;
+        crate::lyrics::topify_to_lyrics(answer)
     }
     .await;
     Some(Live { revision, lyrics })
@@ -234,34 +234,34 @@ pub async fn live_revision(video_id: &str) -> Result<Option<i64>, String> {
 static GEN: AtomicU64 = AtomicU64::new(0);
 
 fn token(state: &AppState) -> Option<String> {
-    state.db.get_setting("limusic_token").filter(|t| !t.is_empty())
+    state.db.get_setting("topify_token").filter(|t| !t.is_empty())
 }
 
 fn is_anonymous(state: &AppState) -> bool {
-    state.db.get_setting("limusic_anonymous").is_some_and(|v| v == "1")
+    state.db.get_setting("topify_anonymous").is_some_and(|v| v == "1")
 }
 
 fn store(state: &AppState, token: &str, handle: Option<&str>, anonymous: bool) {
-    state.db.set_setting("limusic_token", token);
-    state.db.set_setting("limusic_handle", handle.unwrap_or(""));
-    state.db.set_setting("limusic_anonymous", if anonymous { "1" } else { "" });
+    state.db.set_setting("topify_token", token);
+    state.db.set_setting("topify_handle", handle.unwrap_or(""));
+    state.db.set_setting("topify_anonymous", if anonymous { "1" } else { "" });
 }
 
 fn clear(state: &AppState) {
     store(state, "", None, false);
 }
 
-/// `limusic-account`: the session changed (made, linked, signed in, or ended). The payload is
+/// `topify-account`: the session changed (made, linked, signed in, or ended). The payload is
 /// `status`, plus `error`, a code the UI words (`expired`, `banned`, `failed`, `session_ended`).
 fn emit(state: &AppState, error: Option<&str>) {
     let mut v = status(state);
     v["error"] = error.into();
-    let _ = state.app.emit("limusic-account", v);
+    let _ = state.app.emit("topify-account", v);
 }
 
 /// The stored session, without asking the service. Anonymous accounts have no handle.
 pub fn status(state: &AppState) -> Value {
-    let handle = state.db.get_setting("limusic_handle").filter(|h| !h.is_empty());
+    let handle = state.db.get_setting("topify_handle").filter(|h| !h.is_empty());
     json!({ "signed_in": token(state).is_some(), "handle": handle, "anonymous": is_anonymous(state) })
 }
 
@@ -303,7 +303,7 @@ async fn session_or_new(
 async fn new_anonymous(state: &AppState) -> Result<String, String> {
     let token = post_anonymous().await?;
     store(state, &token, None, true);
-    tracing::info!("limusic lyrics: anonymous account made");
+    tracing::info!("topify lyrics: anonymous account made");
     emit(state, None);
     Ok(token)
 }
@@ -315,7 +315,7 @@ async fn post_link(token: &str, challenge: &str) -> Option<(u16, Value)> {
     send(rb, Some(token)).await
 }
 
-/// Opens the browser and polls in the background; the answer arrives as `limusic-account`. Returns
+/// Opens the browser and polls in the background; the answer arrives as `topify-account`. Returns
 /// the code the user should see on the confirm page. With an anonymous session the identity is
 /// linked to that account (the service is told the challenge first); with none, signing in makes
 /// a linked account. A linked session has nothing to link.
@@ -357,7 +357,7 @@ pub async fn sign_in(state: std::sync::Arc<AppState>, provider: String) -> Resul
                 Polled::Waiting => continue,
                 Polled::Done(t, account) => {
                     store(&state, &t, account.handle.as_deref(), account.anonymous);
-                    tracing::info!("limusic lyrics: signed in");
+                    tracing::info!("topify lyrics: signed in");
                     emit(&state, None);
                 }
                 Polled::Expired => emit(&state, Some("expired")),
@@ -434,7 +434,7 @@ pub async fn rename(state: &AppState, handle: String) -> Result<Account, String>
     let t = token(state).filter(|_| !is_anonymous(state)).ok_or("unauthorized")?;
     match patch_handle(&t, &handle).await {
         Ok(account) => {
-            state.db.set_setting("limusic_handle", account.handle.as_deref().unwrap_or(""));
+            state.db.set_setting("topify_handle", account.handle.as_deref().unwrap_or(""));
             Ok(account)
         }
         Err(code) => {
@@ -541,16 +541,16 @@ pub async fn submit(state: &AppState, mut s: Submission) -> Submitted {
     }
     if let Submitted::Published { revision } = &result {
         // The lyric is live: the next look at this song shows it, not the old cached one.
-        let answer = crate::lyrics::LimusicAnswer {
+        let answer = crate::lyrics::TopifyAnswer {
             origin: "community".into(),
             revision: Some(*revision),
             authors: credit(&filed).await,
             lines: s.lines,
             ..Default::default()
         };
-        if let Some(mut l) = crate::lyrics::limusic_to_lyrics(answer) {
-            l.provider = "limusic".into();
-            l.limusic_id = Some(filed);
+        if let Some(mut l) = crate::lyrics::topify_to_lyrics(answer) {
+            l.provider = "topify".into();
+            l.topify_id = Some(filed);
             if let Ok(json) = serde_json::to_string(&l) {
                 state.db.put_lyrics(&shown, Some(&json), crate::db::now_secs());
             }
@@ -573,7 +573,7 @@ async fn credit(video_id: &str) -> Vec<String> {
 // On the song's live revision, mirrored ones included. Like a submit, the first one makes an
 // anonymous account silently.
 
-/// What the source picker shows for the lyric Limusic has live.
+/// What the source picker shows for the lyric Topify has live.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct LyricState {
     pub revision: i64,
@@ -635,7 +635,7 @@ pub async fn lyric_state(state: &AppState, video_id: &str) -> Result<Option<Lyri
     };
     if let Some(t) = session {
         let rb = crate::http::client().get(url(&format!("/v1/revisions/{}", found.revision)));
-        let handle = state.db.get_setting("limusic_handle").filter(|h| !h.is_empty());
+        let handle = state.db.get_setting("topify_handle").filter(|h| !h.is_empty());
         found.own = is_own(is_anonymous(state), handle.as_deref(), &send(rb, Some(&t)).await);
     }
     Ok(Some(found))
@@ -854,7 +854,7 @@ struct RawRevision {
 
 fn parse_revision(body: Value) -> Option<Revision> {
     let r: RawRevision = serde_json::from_value(body).ok()?;
-    let answer = crate::lyrics::LimusicAnswer {
+    let answer = crate::lyrics::TopifyAnswer {
         origin: "community".into(),
         revision: Some(r.revision),
         lines: r.lines,
@@ -873,7 +873,7 @@ fn parse_revision(body: Value) -> Option<Revision> {
         base_revision: r.base_revision,
         note: r.note,
         created_at: r.created_at,
-        lyrics: crate::lyrics::limusic_to_lyrics(answer),
+        lyrics: crate::lyrics::topify_to_lyrics(answer),
         author_record: r.author_record,
     })
 }
@@ -1020,7 +1020,7 @@ pub async fn review_verdict(
         // old one goes first, so a failed read of the revision leaves nothing stale behind.
         state.db.delete_lyrics(video_id);
         if let Some(mut l) = get_revision(&t, revision).await.ok().and_then(|r| r.lyrics) {
-            l.provider = "limusic".into();
+            l.provider = "topify".into();
             l.authors = credit(video_id).await;
             if let Ok(json) = serde_json::to_string(&l) {
                 state.db.put_lyrics(video_id, Some(&json), crate::db::now_secs());
@@ -1302,16 +1302,16 @@ mod tests {
     }
 
     /// Against a fresh local copy of the service with hand-inserted sessions, never the live one:
-    ///   LIMUSIC_LYRICS_URL=http://127.0.0.1:8099 LIMUSIC_TEST_USER=<token of a user>
-    ///   LIMUSIC_TEST_ADMIN=<token of an admin> cargo test -p limusic-app --lib \
+    ///   TOPIFY_LYRICS_URL=http://127.0.0.1:8099 TOPIFY_TEST_USER=<token of a user>
+    ///   TOPIFY_TEST_ADMIN=<token of an admin> cargo test -p topify-app --lib \
     ///   local_service -- --ignored --test-threads=1
     /// One at a time: each test has its own tokio runtime but they share the app's HTTP client, and
     /// a connection pooled by a test that has finished fails the next one ("unavailable").
     #[tokio::test]
     #[ignore = "needs a local lyrics server"]
     async fn local_service() {
-        let user = std::env::var("LIMUSIC_TEST_USER").unwrap();
-        let admin = std::env::var("LIMUSIC_TEST_ADMIN").unwrap();
+        let user = std::env::var("TOPIFY_TEST_USER").unwrap();
+        let admin = std::env::var("TOPIFY_TEST_ADMIN").unwrap();
         let offered = providers().await;
         assert_eq!(
             (offered.providers.as_slice(), offered.anonymous),
@@ -1441,13 +1441,13 @@ mod tests {
         assert_eq!(post_link("nope", &new_verifier()).await.map(|a| a.0), Some(401));
     }
 
-    /// Same local service: the reviewer's side. Needs LIMUSIC_TEST_USER (not a reviewer) and
-    /// LIMUSIC_TEST_ADMIN (can review), and the anonymous test to have run first on a fresh DB.
+    /// Same local service: the reviewer's side. Needs TOPIFY_TEST_USER (not a reviewer) and
+    /// TOPIFY_TEST_ADMIN (can review), and the anonymous test to have run first on a fresh DB.
     #[tokio::test]
     #[ignore = "needs a local lyrics server"]
     async fn local_service_review() {
-        let user = std::env::var("LIMUSIC_TEST_USER").unwrap();
-        let admin = std::env::var("LIMUSIC_TEST_ADMIN").unwrap();
+        let user = std::env::var("TOPIFY_TEST_USER").unwrap();
+        let admin = std::env::var("TOPIFY_TEST_ADMIN").unwrap();
         assert_eq!(get_queue(&user, None).await.unwrap_err(), "forbidden");
         assert_eq!(get_queue("nope", None).await.unwrap_err(), "unauthorized");
         let anon = post_anonymous().await.unwrap();
@@ -1558,8 +1558,8 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs a local lyrics server"]
     async fn local_service_votes() {
-        let user = std::env::var("LIMUSIC_TEST_USER").unwrap();
-        let admin = std::env::var("LIMUSIC_TEST_ADMIN").unwrap();
+        let user = std::env::var("TOPIFY_TEST_USER").unwrap();
+        let admin = std::env::var("TOPIFY_TEST_ADMIN").unwrap();
         let id = "EEEEEEEEEEE";
         publish_for_test(&admin, id).await;
         let admin_handle = fetch_me(&admin).await.unwrap().handle;
@@ -1671,7 +1671,7 @@ mod tests {
         assert_eq!(r.note.as_deref(), Some("fixed the second verse"));
         let l = r.lyrics.unwrap();
         assert!(l.synced && l.lines[0].words.as_ref().unwrap().len() == 2);
-        assert_eq!(l.source, "Limusic");
+        assert_eq!(l.source, "Topify");
         assert!(parse_revision(json!({"revision": 1})).is_none());
         // A revision whose lines are empty has no lyric to show, but still reads.
         let empty = json!({"revision": 1, "video_id": "AAAAAAAAAAA", "status": "pending",

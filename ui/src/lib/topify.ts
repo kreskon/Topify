@@ -1,6 +1,6 @@
-// What Limusic Lyrics' answers mean in the UI. Pure, so `limusic.check.ts` can run it. The state
-// and the calls are in `limusic.svelte.ts`.
-import type { LimusicLyricState, LimusicReportReason, LimusicSubmitted } from './api';
+// What Topify Lyrics' answers mean in the UI. Pure, so `topify.check.ts` can run it. The state
+// and the calls are in `topify.svelte.ts`.
+import type { TopifyLyricState, TopifyReportReason, TopifySubmitted } from './api';
 import type { TranslationKey } from './i18n.svelte';
 
 /** Where a sign-in provider's name is spelled. The service's ids are lower case. */
@@ -20,7 +20,7 @@ export interface Message {
 }
 
 /** Every answer the service documents for a submission, in words. */
-export function submitMessage(o: LimusicSubmitted): Message {
+export function submitMessage(o: TopifySubmitted): Message {
 	const E = 'lyrics_editor';
 	if (o.kind === 'published') return { title: `${E}.sent_published_title`, key: `${E}.sent_published`, kind: 'success', sent: true };
 	if (o.kind === 'pending') return { title: `${E}.sent_pending_title`, key: `${E}.sent_pending`, kind: 'success', sent: true };
@@ -54,14 +54,14 @@ export const creditNames = (authors: string[], locale: string) =>
 export const nextVote = (mine: -1 | 0 | 1, clicked: -1 | 1): -1 | 0 | 1 => (mine === clicked ? 0 : clicked);
 
 /** The counts as they will read once the service has the vote, shown before it answers. */
-export function withVote(s: LimusicLyricState, value: -1 | 0 | 1): LimusicLyricState {
+export function withVote(s: TopifyLyricState, value: -1 | 0 | 1): TopifyLyricState {
 	const up = s.up - (s.my_vote === 1 ? 1 : 0) + (value === 1 ? 1 : 0);
 	const down = s.down - (s.my_vote === -1 ? 1 : 0) + (value === -1 ? 1 : 0);
 	return { ...s, up: Math.max(0, up), down: Math.max(0, down), my_vote: value };
 }
 
 /** The reasons a lyric can be reported for, in the order the form lists them. */
-export const REPORT_REASONS: { id: LimusicReportReason; label: TranslationKey }[] = [
+export const REPORT_REASONS: { id: TopifyReportReason; label: TranslationKey }[] = [
 	{ id: 'timing', label: 'lyrics.report_timing' },
 	{ id: 'text', label: 'lyrics.report_text' },
 	{ id: 'wrong_song', label: 'lyrics.report_wrong_song' },
@@ -86,29 +86,29 @@ export function feedbackErrorKey(code: string): TranslationKey {
 
 /** Why starting a link or a sign-in failed, as a key. */
 export function signInErrorKey(code: string): TranslationKey {
-	if (code === 'rate_limited') return 'limusic.signin_rate_limited';
-	if (code === 'unavailable') return 'limusic.unreachable';
-	return 'limusic.signin_failed';
+	if (code === 'rate_limited') return 'topify.signin_rate_limited';
+	if (code === 'unavailable') return 'topify.unreachable';
+	return 'topify.signin_failed';
 }
 
 /** A rename's or a sign-in's error code, as a key. */
 export function accountErrorKey(code: string): TranslationKey {
 	switch (code) {
 		case 'taken':
-			return 'limusic.name_taken';
+			return 'topify.name_taken';
 		case 'invalid':
-			return 'limusic.name_invalid';
+			return 'topify.name_invalid';
 		case 'rate_limited':
-			return 'limusic.name_rate_limited';
+			return 'topify.name_rate_limited';
 		case 'expired':
-			return 'limusic.signin_expired';
+			return 'topify.signin_expired';
 		case 'banned':
-			return 'limusic.signin_banned';
+			return 'topify.signin_banned';
 		case 'session_ended':
-			return 'limusic.session_ended';
+			return 'topify.session_ended';
 		case 'failed':
-			return 'limusic.signin_failed';
+			return 'topify.signin_failed';
 		default:
-			return 'limusic.unreachable';
+			return 'topify.unreachable';
 	}
 }
