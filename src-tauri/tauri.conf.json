@@ -71,7 +71,7 @@
       "endpoints": [
         "https://github.com/kreskon/Topify/releases/latest/download/latest.json"
       ],
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk0MENDMzA1NUFGMDI0NTQKUldSVUpQQmFCY01NbENPbW9XOTRvVU9YQ2lCQytOU2RyeDhHNFhkWHlNc1dITkFmbkd1ZTBlM1gK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNFQ0REOEMwNjkxN0QzRDYKUldUVzB4ZHB3TmpOUHRMem1Ca2NFcTZsM1c4ZWtDUGRvcDlrdHhFRDFGb2pZNUlaNTk3NUhYS0cK",
       "windows": {
         "installMode": "passive"
       }

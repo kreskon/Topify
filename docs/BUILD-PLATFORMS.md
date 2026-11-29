@@ -17,6 +17,26 @@ auto-merges the platform file over the base for the current OS.
 - Build command everywhere: `cd ui && pnpm build` then `cargo tauri build` (the config's
   `beforeBuildCommand` also runs `pnpm build`, but running it first makes failures obvious).
 
+## Release signing
+
+Updates are signed with Topify's own minisign key; its public half is `plugins.updater.pubkey` in
+`tauri.conf.json`. The private key and its password live outside the repo, in
+`%USERPROFILE%\.tauri\topify.key` and `%USERPROFILE%\.tauri\topify.key.password.txt` (public key:
+`topify.key.pub`). **Never commit either file.** The release workflows read them from two GitHub
+secrets:
+
+- `TAURI_SIGNING_PRIVATE_KEY` — the contents of `topify.key`.
+- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` — the contents of `topify.key.password.txt`.
+
+```bash
+gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/topify.key
+gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD < ~/.tauri/topify.key.password.txt
+```
+
+A local bundled `cargo tauri build` fails without those two variables set ("A public key has been
+found, but no private key"); use `cargo tauri build --no-bundle` or export them. Losing the key or
+the password means installed copies can no longer verify updates, so back both up.
+
 ---
 
 ## Linux (Fedora / Debian / Ubuntu)
