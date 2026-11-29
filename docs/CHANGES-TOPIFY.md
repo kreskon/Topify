@@ -12,6 +12,7 @@
 - Continue here, both ways: moving what plays from the phone to this desktop, or from here to the phone.
 - The device picker ("Play on") in the player bar, and the player bar, queue panel and OS media widget showing and controlling the phone's playback while it plays.
 - Listen Together: off until a Topify server exists
+- Icons: the whole app uses Lucide instead of Hugeicons, with the same icons in the same places; the 15-second skip icons are kept.
 
 # Upstream fixes
 
