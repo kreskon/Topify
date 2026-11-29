@@ -6,6 +6,10 @@
 
 	// Takes a Lucide icon's props and draws like one: a stroke in the text colour, 2 wide by default.
 	let { size = 24, color = 'currentColor', strokeWidth = 2, class: cls, ...rest }: LucideProps = $props();
+	// Hidden from screen readers, as a Lucide icon is, until it is given a name or a role.
+	const named = $derived(
+		Object.entries(rest).some(([key, value]) => value != null && (key.startsWith('aria-') || key === 'role' || key === 'title'))
+	);
 </script>
 
 <svg
@@ -19,7 +23,7 @@
 	stroke-linecap="round"
 	stroke-linejoin="round"
 	class={cls}
-	aria-hidden="true"
+	aria-hidden={named ? undefined : 'true'}
 	{...rest}
 >
 	<path

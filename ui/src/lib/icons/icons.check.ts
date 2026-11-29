@@ -127,6 +127,11 @@ for (const name of locals) {
 	ok(plain.includes('stroke-width="2"'), `${name} has Lucide's stroke width by default`);
 	ok(plain.includes('aria-hidden="true"'), `${name} is decorative`);
 	ok(/<path d="M[^"]+"/.test(plain), `${name} carries its paths`);
+	// Like a Lucide icon, it stops hiding itself once it is given a name or a role.
+	for (const [attr, value] of [['aria-label', 'Skip'], ['title', 'Skip'], ['role', 'img']]) {
+		const named = render(Glyph, { props: { [attr]: value } }).body;
+		ok(named.includes(`${attr}="${value}"`) && !named.includes('aria-hidden'), `${name} is not hidden with ${attr}`);
+	}
 
 	const props = { icon: Glyph, size: 16, color: '#1db954', class: 'h-4 w-4', strokeWidth: 1.5 };
 	const sized = render(Icon, { props }).body;
