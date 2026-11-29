@@ -1,0 +1,84 @@
+name: Upstream sync
+
+# Brings upstream Limusic's bug fixes over, every six hours, as one pull request for a person to
+# review. The logic is in `scripts/upstream-sync.sh` so it can also run from a terminal; this file
+# is when it runs and with which rights.
+#
+# WHY THIS EXISTS: Topify is a rebranded copy of Limusic (SimoHypers/limusic, GPL-3.0) taken at
+# 1.5.0-rc.3 (843dda1c), so most of upstream's bugs are Topify's bugs too. Upstream fixes them
+# quickly, usually on `dev` first, and porting by hand only happened when somebody noticed. The
+# six fixes cherry-picked by hand before this workflow existed are recognised by their trailers.
+#
+# WHAT IS PICKED: commits on upstream `dev` or `master` that our master does not have, oldest
+# first, that are not merges, not already here (a `(cherry picked from commit ...)` trailer on
+# master or the sync branch, or an identical patch), not in `.github/upstream-skip.txt`, and typed
+# fix, perf or security. A revert of a fix we took is picked too, or we would keep upstream's
+# mistake. A fix that touches only what Topify removed (the author's lyrics service, device link,
+# upstream's website: REMOVED_AREAS in the script) is listed as not applicable instead.
+#
+# HOW: `git cherry-pick -x` onto `upstream/fixes-<date>` from master, keeping the upstream author
+# with a bot committer, then `scripts/rebrand.pl` over the files the pick touched, amending the
+# pick when that changed anything. A conflict is aborted and recorded. While the pull request is
+# open, later runs add to its branch instead of opening another. Conflicts and upstream's open
+# `bug` issues go to one tracking issue labelled `upstream`, whose body each run rewrites.
+#
+# RE-RUNNING IS SAFE: what is already on master or the branch is never picked twice, the pull
+# request and the issue are found again rather than recreated, and a body is only edited when its
+# content changed. Closing the pull request unmerged does not turn its fixes down: the next run
+# picks them again. To turn one down, add it to the skip list with the reason.
+#
+# THE CHECKS ARE DISPATCHED BY THE SCRIPT: a push or a pull request made with GITHUB_TOKEN starts
+# no other workflow (GitHub's guard against loops), so after each push it runs
+# `gh workflow run checks.yml` on the branch. That is why checks.yml has a `workflow_dispatch`.
+#
+# THE BOT NEEDS ONE REPOSITORY SETTING to open the pull request: Settings > Actions > General >
+# "Allow GitHub Actions to create and approve pull requests". Without it a run still pushes the
+# branch and updates the issue, then fails with a link to open the pull request by hand.
+#
+# NOTHING IS MERGED HERE. An upstream fix can lean on code Topify changed, and only the checks
+# and a review catch that.
+
+on:
+  schedule:
+    # Every six hours, off the hour: scheduled runs queued at :00 are the ones GitHub delays most.
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Cherry-pick and report only; push nothing, leave the pull request and issue alone
+        type: boolean
+        default: false
+
+permissions:
+  contents: write       # push upstream/fixes-* branches
+  pull-requests: write  # open the pull request and rewrite its description
+  issues: write         # the tracking issue and the `upstream` label
+  actions: write        # dispatch checks.yml on the branch
+
+# Two runs picking onto the same branch would race each other's pushes. A queued run waits.
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Full history: deciding what is already here reads every trailer since the copy was taken,
+      # and cherry-pick needs the trees. The script fetches upstream's half. The credential stays
+      # in .git/config because the script pushes with it; nothing here builds or runs repo code
+      # other than the two scripts.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Sync upstream fixes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Empty on a schedule, which means a real run.
+          DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+          # Only the committer: a cherry-pick keeps the upstream author.
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: bash scripts/upstream-sync.sh

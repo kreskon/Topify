@@ -12,3 +12,7 @@
 - Continue here, both ways: moving what plays from the phone to this desktop, or from here to the phone.
 - The device picker ("Play on") in the player bar, and the player bar, queue panel and OS media widget showing and controlling the phone's playback while it plays.
 - Listen Together: off until a Topify server exists
+
+# Upstream fixes
+
+`.github/workflows/upstream-sync.yml` cherry-picks Limusic's bug fixes every six hours into one pull request (`upstream/fixes-<date>`) and keeps one issue, labelled `upstream`, with the fixes that conflicted and upstream's open bugs. A fix that touches only something removed above is reported as not applicable: when another area goes, add its paths to `REMOVED_AREAS` in `scripts/upstream-sync.sh`. To turn a fix down for good, add it to `.github/upstream-skip.txt` with the reason.

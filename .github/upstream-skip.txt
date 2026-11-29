@@ -1,0 +1,27 @@
+# Upstream Limusic commits that .github/workflows/upstream-sync.yml must not cherry-pick.
+#
+# One entry per line, then `#` and the reason, which is required:
+#   <sha>      # reason   a commit, 7 to 40 hex characters, matched as a prefix
+#   /<regex>/  # reason   an extended regex matched against the commit subject (no `#` in it)
+#
+# Add a fix here when Topify does not want it, or when it was ported by hand without a
+# `(cherry picked from commit ...)` trailer. Delete a line and the next run tries it again.
+
+# Version bumps carry no fix, whatever type their subject claims.
+/^[a-z]+(\([^)]*\))?!?: bump (to|version)/  # version bump
+
+# Follow-ups to YouTube Music playlist collaboration (upstream #794: ef27ae95, 0adeb422,
+# 439f9274), which Topify has not taken. Each one conflicts without it; port them with the
+# feature if Topify ever wants it.
+71d22f244d05  # playlist collaboration follow-up: address collaboration review findings
+6ddbb2480558  # playlist collaboration follow-up: reconcile invite-link failure and lock collab marker
+d21c313909de  # playlist collaboration follow-up: rework the collaboration controls
+5f258991939e  # playlist collaboration follow-up: give the invite dialog's Join button the room it needs
+8738def655b2  # playlist collaboration follow-up: tell a closed invite from a collaborator already in
+fc3e6d5012a5  # playlist collaboration follow-up: never close a playlist to get another invite link
+
+# Follow-up to e6c3c30d (the album's release year in the player), which Topify has not taken.
+59395e9aedea  # album year follow-up: a playlist's video row takes its song's year
+
+# The lyric editor, which Topify removed; only its new en.json strings sit outside REMOVED_AREAS.
+8e3659d499a8  # lyric editor (removed): a failed instrumental mark never mentions a draft
