@@ -71,8 +71,9 @@ jobs:
         with:
           version: 10
 
-      # Node 22 is what the maintainers run locally, and `--experimental-strip-types` (which the
-      # self-checks below rely on) needs 22.6 or later.
+      # Node 22 is what the maintainers run locally, and the self-checks below need 22.15 or later:
+      # all of them run under `--experimental-strip-types`, and `icons.check.ts` uses
+      # `module.registerHooks`. `ui/package.json` `engines` says the same.
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -89,9 +90,9 @@ jobs:
         working-directory: ui
         run: pnpm check
 
-      # The hand-written invariant checks in `ui/src/lib/*.check.ts` (queue order, drag and drop,
-      # colour maths, link parsing and so on). `run-checks.mjs` finds them by glob, so a new one is
-      # picked up without touching this file.
+      # The hand-written invariant checks, every `*.check.ts` / `*.check.mjs` in `ui/src/lib` and its
+      # subfolders (queue order, drag and drop, colour maths, link parsing, icons and so on).
+      # `run-checks.mjs` finds them recursively, so a new one is picked up without touching this file.
       - name: UI self-checks
         working-directory: ui
         run: pnpm test
