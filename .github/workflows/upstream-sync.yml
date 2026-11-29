@@ -19,7 +19,8 @@ name: Upstream sync
 # HOW: `git cherry-pick -x` onto `upstream/fixes-<date>` from master, keeping the upstream author
 # with a bot committer, then `scripts/rebrand.pl` over the files the pick touched and closing
 # keywords in its message ("Closes #788", which merged here would close Topify's #788) turned
-# into "Upstream: SimoHypers/limusic#788", amending the pick once when either changed anything.
+# into plain "Upstream issue: limusic 788" (no link, so nothing shows on upstream's issue either),
+# amending the pick once when either changed anything.
 # A conflict is aborted and recorded. While the pull request is
 # open, later runs add to its branch instead of opening another. Conflicts and upstream's open
 # `bug` issues go to one tracking issue labelled `upstream`, whose body each run rewrites.

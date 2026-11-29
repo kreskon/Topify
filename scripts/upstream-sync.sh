@@ -61,10 +61,11 @@ trailers() { sed -n 's/^(cherry picked from commit \([0-9a-f]\{40\}\))$/\1/p'; }
 # A picked message with its closing keywords made harmless: upstream's "Closes #788" names
 # upstream's issue, but merged here it would close Topify's #788. GitHub's keywords are close,
 # fix and resolve in any tense and case, an optional colon, then the number. They become
-# "Upstream: SimoHypers/limusic#788", which still says which issue and closes nothing. A
-# reference already naming a repository ("Fixes owner/repo#9") is left alone.
+# "Upstream issue: limusic 788": plain text with no `#` and no `owner/repo`, so GitHub links it
+# nowhere, closes nothing, and puts no line on upstream's issue either. A reference already
+# naming a repository ("Fixes owner/repo#9") is left alone.
 upstream_refs() {
-	UP=$UPSTREAM perl -pe 's{\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s*#(\d+)\b}{Upstream: $ENV{UP}#$1}gi'
+	perl -pe 's{\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s*#(\d+)\b}{Upstream issue: limusic $1}gi'
 }
 
 # Fails the run before it touches anything if upstream_refs stops doing what it says.
@@ -79,10 +80,10 @@ Refs #779
 Fixes kreskon/Topify#9
 EOF
 )
-	want="Upstream: $UPSTREAM#788
-Upstream: $UPSTREAM#12 and Upstream: $UPSTREAM#5
-Upstream: $UPSTREAM#7.
-Upstream: $UPSTREAM#4, prefix#3, hotfix #2
+	want="Upstream issue: limusic 788
+Upstream issue: limusic 12 and Upstream issue: limusic 5
+Upstream issue: limusic 7.
+Upstream issue: limusic 4, prefix#3, hotfix #2
 Refs #779
 Fixes kreskon/Topify#9"
 	if [ "$got" != "$want" ]; then
@@ -228,7 +229,7 @@ pr_body() {
 	echo "<!-- upstream-sync -->"
 	echo "_Opened by [upstream-sync.yml]($SERVER/$REPO/blob/$BASE/.github/workflows/upstream-sync.yml), whose runs rewrite this description. $STAMP]($RUN_URL)._"
 	echo
-	echo "Bug fixes from upstream [Limusic](https://github.com/$UPSTREAM), cherry-picked with \`-x\` in upstream order and with their upstream authors. \`scripts/rebrand.pl\` went over the files each pick touched, closing keywords in the messages became \`Upstream: $UPSTREAM#N\` so merging closes no Topify issue, and a pick either changed was amended. An upstream fix can lean on code Topify changed or removed, so review and test it like any other change. Do not squash: the \`cherry picked from commit\` trailers are how the sync knows a fix is here."
+	echo "Bug fixes from upstream [Limusic](https://github.com/$UPSTREAM), cherry-picked with \`-x\` in upstream order and with their upstream authors. \`scripts/rebrand.pl\` went over the files each pick touched, closing keywords in the messages became plain \`Upstream issue: limusic N\` so merging closes no Topify issue, and a pick either changed was amended. An upstream fix can lean on code Topify changed or removed, so review and test it like any other change. Do not squash: the \`cherry picked from commit\` trailers are how the sync knows a fix is here."
 	echo
 	echo "Pushes by a workflow start no other workflow, so the sync dispatches \`checks.yml\` on this branch after each of its pushes; a push by a person runs the checks as usual."
 	echo
@@ -381,11 +382,12 @@ group "Open upstream bugs"
 gh issue list -R "$UPSTREAM" --label bug --state open --limit 500 --json number,title,createdAt >"$TMP/bugs.json"
 bug_count=$(jq length "$TMP/bugs.json")
 # Bugs a pick here already addresses, though upstream keeps them open until a release: a picked
-# commit's "Closes #N", "Refs #N" or (after upstream_refs) "Upstream: SimoHypers/limusic#N"
-# names upstream's issue N. As {"N": "<our short sha>"}.
+# commit's "Closes #N" or "Refs #N", or what upstream_refs writes ("Upstream issue: limusic N",
+# and "Upstream: SimoHypers/limusic#N" from before), names upstream's issue N. As
+# {"N": "<our short sha>"}.
 fixed_here=$(git log -z --format='%h %B' HEAD "origin/$BASE" ^limusic/dev ^limusic/master |
 	perl -0ne 'next unless /^\(cherry picked from commit /m; my ($h) = /^(\S+)/;
-		print "$1 $h\n" while /\b(?:(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?):?\s+|upstream:\s*[\w.-]+\/[\w.-]+)#(\d+)/gi' |
+		print "$1 $h\n" while /\b(?:(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?):?\s+#|upstream:\s*[\w.-]+\/[\w.-]+#|upstream issue:\s*limusic\s+)(\d+)/gi' |
 	jq -Rn '[inputs | split(" ") | {(.[0]): .[1]}] | add // {}')
 # redirect.github.com rather than github.com: a github.com link from here would put a "mentioned
 # this issue" line on every one of upstream's issues. GitHub keeps this host for exactly that.
