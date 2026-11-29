@@ -1,4 +1,5 @@
 // Invites for Listen Together rooms: `CODE` on the default server, `CODE@host` on any other.
+import { FEATURES } from './features.ts';
 
 // An invite bundles the server + code so a guest only pastes one thing: `<code>@<host>`.
 // `wss://` and the `/ws` path are implied, so the usual invite stays short and typable.
@@ -26,4 +27,19 @@ export function parseInvite(raw: string): { server: string; code: string } | nul
 	if (!/^wss?:\/\//.test(server)) server = 'wss://' + server;
 	if (!server.replace(/^wss?:\/\//, '').includes('/')) server += '/ws';
 	return { server, code: s.slice(0, at).toUpperCase() };
+}
+
+export type InviteOutcome = 'unavailable' | 'invalid' | 'joining';
+
+/** Where a pasted invite goes. While Listen Together is off it never reaches `join`. */
+export async function joinInvite(
+	raw: string,
+	join: (invite: { server: string; code: string }) => Promise<void>,
+	enabled: boolean = FEATURES.listenTogether
+): Promise<InviteOutcome> {
+	if (!enabled) return 'unavailable';
+	const parsed = parseInvite(raw);
+	if (!parsed || !parsed.code) return 'invalid';
+	await join(parsed);
+	return 'joining';
 }

@@ -23,7 +23,7 @@
 	import { ui, toast } from '$lib/player.svelte';
 	import { lt } from '$lib/lt.svelte';
 	import { t } from '$lib/i18n.svelte';
-	import { makeInvite, parseInvite } from '$lib/invite';
+	import { joinInvite, makeInvite } from '$lib/invite';
 
 	let mode = $state<'join' | 'host'>('join');
 	let name = $state('');
@@ -101,16 +101,19 @@
 	async function join(e?: Event) {
 		e?.preventDefault();
 		if (!name.trim()) return toast.error(t('dialogs.listen_together.err_enter_name'));
-		const parsed = parseInvite(inviteInput);
-		if (!parsed || !parsed.code) return toast.error(t('dialogs.listen_together.err_paste_code'));
-		// A bare code is what a host on the default server sends (`makeInvite`), so it means the
-		// default even for a guest who set their own: a self-hosted room's invite carries its address.
-		const server = parsed.server ? normalize(parsed.server) : '';
 		busy = true;
 		try {
-			if (server !== lt.serverUrl) await api.ltSetServerUrl(server);
-			rememberName();
-			await api.ltJoinRoom(parsed.code, name.trim());
+			const outcome = await joinInvite(inviteInput, async (parsed) => {
+				// A bare code is what a host on the default server sends (`makeInvite`), so it means
+				// the default even for a guest who set their own: a self-hosted room's invite carries
+				// its address.
+				const server = parsed.server ? normalize(parsed.server) : '';
+				if (server !== lt.serverUrl) await api.ltSetServerUrl(server);
+				rememberName();
+				await api.ltJoinRoom(parsed.code, name.trim());
+			});
+			if (outcome === 'unavailable') toast.error(t('toasts.listen_together_unavailable'));
+			if (outcome === 'invalid') toast.error(t('dialogs.listen_together.err_paste_code'));
 		} finally {
 			busy = false;
 		}
