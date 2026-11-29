@@ -2412,8 +2412,7 @@ mod tests {
         let (d, aside) = Db::open_or_quarantine(&path).unwrap();
         assert!(aside.is_some_and(|a| a.exists()), "the corrupt file is moved aside");
         for suffix in ["-wal", "-shm"] {
-            let now =
-                std::fs::read(dir.join(format!("topify.sqlite{suffix}"))).unwrap_or_default();
+            let now = std::fs::read(dir.join(format!("topify.sqlite{suffix}"))).unwrap_or_default();
             assert!(!now.starts_with(b"stale"), "the fresh db inherited the old {suffix}");
         }
         drop(d);

@@ -170,8 +170,8 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn a_corrupt_windows_runtime_is_discarded() {
-        let tmp = std::env::temp_dir()
-            .join(format!("topify-karaoke-test-win-{}", rand::random::<u64>()));
+        let tmp =
+            std::env::temp_dir().join(format!("topify-karaoke-test-win-{}", rand::random::<u64>()));
         let _ = std::fs::create_dir_all(&tmp);
         std::fs::write(tmp.join("onnxruntime.dll"), b"garbage bytes").unwrap();
         assert!(tmp.exists());
