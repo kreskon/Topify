@@ -29,8 +29,8 @@ const read = (...path: string[]) => readFileSync(join(...path), 'utf8');
 // --- HugeIcons stays gone -----------------------------------------------------------------------
 // Neither an import of `@hugeicons/*` anywhere in ui/src nor a dependency on it in package.json.
 // An import is the name in quotes after `from`, `import` or `import(`, in either quote style and
-// at the end of an import spread over several lines. The two 15-second skips name the package in
-// their attribution comment, unquoted, and that has to pass.
+// at the end of an import spread over several lines. The local icons drawn from HugeIcons name the
+// package in their attribution comment, unquoted, and that has to pass.
 const HUGEICONS = /\b(?:from|import)\s*\(?\s*['"]@hugeicons\//;
 const pkg = '@hugeicons/core-free-icons';
 for (const line of [`} from '${pkg}';`, `import { HugeiconsIcon } from "${pkg}"`, `import('${pkg}')`, `import '${pkg}';`]) {
@@ -121,7 +121,10 @@ for (const name of brands) {
 
 // --- so does a local icon, drawn with a stroke like Lucide's -------------------------------------
 const locals = targets(LOCAL);
-ok(locals.size === 2, 'the two 15-second skips are mapped');
+ok(
+	locals.size === 3 && ['GoBackward15', 'GoForward15', 'UserLove'].every((name) => locals.has(name)),
+	'the two 15-second skips and the follow icon are mapped'
+);
 for (const name of locals) {
 	const Glyph = await load(ownFile(LOCAL, name)!);
 	const plain = render(Glyph).body;

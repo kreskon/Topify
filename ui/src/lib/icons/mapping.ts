@@ -159,7 +159,7 @@ export const ICON_MAP: Record<string, string> = {
 	UserGroupIcon: 'UserGroup',
 	UserIcon: 'User',
 	UserListIcon: 'User', // "go to artist"
-	UserLove02Icon: 'UserStar', // the subscribe toggle on an artist card: Lucide has no person with a heart
+	UserLove02Icon: 'local:UserLove', // the follow toggle on an artist card: Lucide has no person with a heart, so this keeps HugeIcons' drawing
 	UserMinus01Icon: 'UserMinus',
 	UserMultiple02Icon: 'Users',
 	UserMultipleIcon: 'Users',
