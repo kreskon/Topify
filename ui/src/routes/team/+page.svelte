@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The lyrics team, for admins and review leads: who reviews Limusic Lyrics, how each one reviews,
+	// The lyrics team, for admins and review leads: who reviews Topify Lyrics, how each one reviews,
 	// who could, and bans. Staff first, then the contributors with points, best record first, so a
 	// reviewer is picked from their work. A lead only makes and removes reviewers. A change shows at
 	// once and goes back if the service refuses it.
@@ -14,11 +14,11 @@
 	import ErrorState from '$lib/components/ErrorState.svelte';
 	import * as api from '$lib/api';
 	import { toast } from '$lib/player.svelte';
-	import { limusic, refreshAccount } from '$lib/limusic.svelte';
+	import { topify, refreshAccount } from '$lib/topify.svelte';
 	import { ago } from '$lib/review';
 	import { currentLocale, t, type TranslationKey } from '$lib/i18n.svelte';
 
-	type Member = api.LimusicMember;
+	type Member = api.TopifyMember;
 	type Role = Member['role'];
 
 	let allowed = $state(true);
@@ -36,7 +36,7 @@
 		const mine = ++asked;
 		loadError = '';
 		try {
-			const found = await api.limusicAdminAccounts(q);
+			const found = await api.topifyAdminAccounts(q);
 			if (mine === asked) members = found;
 		} catch (e) {
 			if (mine !== asked) return;
@@ -50,15 +50,15 @@
 	async function start() {
 		loading = true;
 		loadError = '';
-		if (!limusic.account) await refreshAccount();
-		if (!limusic.account && limusic.signedIn) {
+		if (!topify.account) await refreshAccount();
+		if (!topify.account && topify.signedIn) {
 			// The service couldn't say who this is, which is not the same as not being an admin.
 			loadError = t('review.err_unavailable');
 			loading = false;
 			return;
 		}
-		const role = limusic.account?.role;
-		if ((role !== 'admin' && role !== 'lead') || limusic.anonymous) {
+		const role = topify.account?.role;
+		if ((role !== 'admin' && role !== 'lead') || topify.anonymous) {
 			allowed = false;
 			loading = false;
 			return;
@@ -80,7 +80,7 @@
 		const before = members.find((x) => x.handle === m.handle) ?? m;
 		members = members.map((x) => (x.handle === m.handle ? { ...x, ...to } : x));
 		try {
-			const now = await api.limusicAdminUpdate(m.handle, to);
+			const now = await api.topifyAdminUpdate(m.handle, to);
 			members = members.map((x) => (x.handle === m.handle ? now : x));
 			if (to.role) toast.success(t('team.role_set', { handle: m.handle, role: roleLabel(to.role) }));
 			else toast.success(t(to.banned ? 'team.banned_toast' : 'team.unbanned_toast', { handle: m.handle }));
@@ -94,7 +94,7 @@
 	let banning = $state<Member | null>(null);
 
 	/** A lead moves people between contributor and reviewer, nothing else: no bans, no other roles. */
-	const isAdmin = $derived(limusic.account?.role === 'admin');
+	const isAdmin = $derived(topify.account?.role === 'admin');
 	const ROLES = $derived<Role[]>(isAdmin ? ['user', 'reviewer', 'lead', 'admin'] : ['user', 'reviewer']);
 	const canChange = (m: Member) => !m.you && (isAdmin || m.role === 'user' || m.role === 'reviewer');
 	const roleLabel = (r: Role) =>
@@ -198,7 +198,7 @@
 	</div>
 {/snippet}
 
-{#snippet reviewStats(r: api.LimusicReviewStats)}
+{#snippet reviewStats(r: api.TopifyReviewStats)}
 	<!-- How this one reviews, from the service's review log. Under the name, the whole row wide. -->
 	<div class="flex w-full flex-wrap gap-x-7 gap-y-2 pl-[calc(2.25rem+0.875rem)]">
 		{@render stat(t('team.stat_reviewed'), r.total)}

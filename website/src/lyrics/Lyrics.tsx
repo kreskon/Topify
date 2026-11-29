@@ -190,7 +190,7 @@ function Header() {
       <nav className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4 sm:px-6">
         <a href="../" className="flex items-center gap-2.5 font-semibold tracking-wide">
           <img src={logo} alt="" className="size-6" />
-          Limusic
+          Topify
         </a>
         <span aria-hidden className="text-muted-foreground/60">/</span>
         <a href="./" className="text-muted-foreground transition-colors hover:text-foreground">
@@ -200,7 +200,7 @@ function Header() {
           href="../#download"
           className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-border px-3.5 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
-          Get Limusic
+          Get Topify
           <HugeiconsIcon icon={ArrowUpRight01Icon} size={15} strokeWidth={2} />
         </a>
       </nav>
@@ -212,7 +212,7 @@ function Footer() {
   return (
     <footer className="mt-28 border-t border-border">
       <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-8 text-sm text-muted-foreground sm:px-6">
-        <p>Limusic is free and open source. Its lyrics are synced by the people who use it.</p>
+        <p>Topify is free and open source. Its lyrics are synced by the people who use it.</p>
         <a
           href={REPO_URL}
           target="_blank"
@@ -326,7 +326,7 @@ function Row({ e }: { e: Entry }) {
 }
 
 const STEPS = [
-  'Play a song in Limusic for desktop and open its lyrics.',
+  'Play a song in Topify for desktop and open its lyrics.',
   'Click the source under the lyrics, choose Sync these lyrics, and tap along with each word.',
   'Link Discord or GitHub in Settings, Contributing, and your name goes up on this board.',
 ]
@@ -380,7 +380,7 @@ function TapAlong() {
   return (
     <div className="mx-auto mt-10 max-w-2xl rounded-2xl bg-background/60 p-5 sm:p-7">
       <p className="text-sm text-muted-foreground" aria-live="polite">
-        {done ? 'That’s syncing. Do it to a real song in Limusic and it counts.' : 'Try it here: tap once for each word, in time.'}
+        {done ? 'That’s syncing. Do it to a real song in Topify and it counts.' : 'Try it here: tap once for each word, in time.'}
       </p>
       <p className="mt-4 flex flex-wrap justify-center gap-x-2.5 gap-y-2 font-heading text-xl font-semibold tracking-tight sm:text-2xl">
         {DEMO.map((w, i) => (
@@ -519,7 +519,7 @@ function Board() {
           <SweepLine line={line} />
         </h1>
         <p className="mt-6 max-w-md leading-relaxed text-muted-foreground">
-          The word-by-word lyrics in Limusic are written and timed by its listeners. Every lyric that
+          The word-by-word lyrics in Topify are written and timed by its listeners. Every lyric that
           gets approved, and every vote it earns, counts here.
         </p>
         <a
@@ -759,7 +759,7 @@ function ProfilePage({ handle }: { handle: string }) {
   }, [found])
 
   useEffect(() => {
-    document.title = found ? `${found.handle} on Limusic Lyrics` : 'Limusic Lyrics'
+    document.title = found ? `${found.handle} on Topify Lyrics` : 'Topify Lyrics'
   }, [found])
 
   const back = (
@@ -801,7 +801,7 @@ function ProfilePage({ handle }: { handle: string }) {
         <div className="pt-16">
           <h1 className="font-heading text-4xl font-bold tracking-tight">No one by that name</h1>
           <p className="mt-4 max-w-xl leading-relaxed text-muted-foreground">
-            A contributor shows up here once they link Discord or GitHub in Limusic. Check the spelling, or find
+            A contributor shows up here once they link Discord or GitHub in Topify. Check the spelling, or find
             them on the <a href="./" className="text-foreground underline underline-offset-4">leaderboard</a>.
           </p>
         </div>

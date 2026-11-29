@@ -780,7 +780,7 @@ export async function unblockArtist(entry: api.BlockedArtist) {
 // `UI_SETTINGS` allowlist entry would buy nothing. Loaded at module scope (guarded like the layout's
 // `initTheme`) so the sidebar and home grid render sorted on the very first paint.
 // ponytail: move to db.rs if it ever needs to be account-scoped or readable outside the webview.
-const PERSONAL_KEY = 'limusic:personal';
+const PERSONAL_KEY = 'topify:personal';
 
 export const personal = $state<Personal>(pl.empty());
 
@@ -1617,7 +1617,7 @@ export const ui = $state({
 	toast: null as Toast | null,
 	settingsOpen: false, // the settings modal
 	tempoPitchOpen: false, // playback effects stay open when the current track menu is replaced
-	settingsFocus: null as 'lyrics' | 'limusic' | 'scrobbling' | 'devices' | 'karaoke' | null, // a section to open settings on, once
+	settingsFocus: null as 'lyrics' | 'topify' | 'scrobbling' | 'devices' | 'karaoke' | null, // a section to open settings on, once
 	scrobbleTrack: null as SongItem | null, // "Edit scrobble" from a track menu: the track to edit
 	ltOpen: false, // the Listen Together modal
 	linkOpen: false, // the "open a pasted link" modal

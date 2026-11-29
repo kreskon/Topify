@@ -53,7 +53,7 @@
 		UserMultiple02Icon,
 		ViewIcon
 	} from '@hugeicons/core-free-icons';
-	import LimusicLoader from '$lib/components/LimusicLoader.svelte';
+	import TopifyLoader from '$lib/components/TopifyLoader.svelte';
 	import { Button, buttonVariants } from '$lib/components/ui/button';
 	import { Slider } from '$lib/components/ui/slider';
 	import { Switch } from '$lib/components/ui/switch';
@@ -62,7 +62,7 @@
 	import * as AlertDialog from '$lib/components/ui/alert-dialog';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Popover from '$lib/components/ui/popover';
-	import LimusicNotice from '$lib/components/LimusicNotice.svelte';
+	import TopifyNotice from '$lib/components/TopifyNotice.svelte';
 	import LyricTimeline from '$lib/components/LyricTimeline.svelte';
 	import LyricsView, { prefs as lyricsPrefs, toggle as toggleLyricsPref } from '$lib/components/LyricsView.svelte';
 	import SongMap from '$lib/components/SongMap.svelte';
@@ -71,8 +71,8 @@
 	import { np, playAt, playback, seekTo, toast, ui } from '$lib/player.svelte';
 	import { inRoom } from '$lib/lt.svelte';
 	import { link } from '$lib/link.svelte';
-	import { limusic, liveRevision, refreshAccount, submitLyrics } from '$lib/limusic.svelte';
-	import { submitMessage, type Message } from '$lib/limusic';
+	import { topify, liveRevision, refreshAccount, submitLyrics } from '$lib/topify.svelte';
+	import { submitMessage, type Message } from '$lib/topify';
 	import { isGone, reviewErrorKey } from '$lib/review';
 	import { thumb } from '$lib/thumb';
 	import { t } from '$lib/i18n.svelte';
@@ -162,12 +162,12 @@
 			: null;
 	/** A reviewer fixing a submission before approving it (Fix before approving, on the review
 	 *  page): its lines are the start, and sending is the approval. Only for the song it is about. */
-	const fixing = limusic.fixing && track && limusic.fixing.videoId === track.videoId ? $state.snapshot(limusic.fixing) : null;
+	const fixing = topify.fixing && track && topify.fixing.videoId === track.videoId ? $state.snapshot(topify.fixing) : null;
 	/** What the reviewer tells the author about the fix, sent with the approval. */
 	let fixNote = $state('');
 	const NOTE_PRESETS = ['review.note_preset_timing', 'review.note_preset_bg', 'review.note_preset_spelling', 'review.note_preset_split'] as const;
 	/** Why a reviewer turned down my last version of this song, said once at the top. */
-	let rejection = $state<api.LimusicRejection | null>(null);
+	let rejection = $state<api.TopifyRejection | null>(null);
 
 	const onTrack = $derived(!!track && playback.now?.videoId === track.videoId);
 	/** The song's length in ms, 0 while unknown. mpv's while the song is the one playing. */
@@ -257,7 +257,7 @@
 		} catch {
 			start = { lyrics: null, base_revision: null };
 		}
-		// A new start may carry a newer live revision: Limusic's old answer would undo it.
+		// A new start may carry a newer live revision: Topify's old answer would undo it.
 		found = {};
 		load++;
 	}
@@ -326,7 +326,7 @@
 		if (!rejection || reopening) return;
 		reopening = true;
 		try {
-			const rev = await api.limusicReviewRevision(rejection.revision);
+			const rev = await api.topifyReviewRevision(rejection.revision);
 			// Started from something else, or left, while it was on its way.
 			if (alive && mode === 'start') begin(fromLyrics(rev.lyrics?.lines ?? []), false);
 		} catch {
@@ -757,17 +757,17 @@
 		commitField();
 		submitting = true;
 		try {
-			await api.limusicReview(fixing.revision, fixing.videoId, 'approve', fixNote.trim() || undefined, buildLines(lines));
+			await api.topifyReview(fixing.revision, fixing.videoId, 'approve', fixNote.trim() || undefined, buildLines(lines));
 			toast.success(t('review.approved_fixed'));
 			// Left while it was on its way: wherever the reviewer is now is not ours to move.
 			if (!alive) return;
-			limusic.fixing = null;
+			topify.fixing = null;
 			history.back();
 		} catch (e) {
 			const code = String(e);
 			toast.error(t(reviewErrorKey(code)));
 			if (isGone(code) && alive) {
-				limusic.fixing = null;
+				topify.fixing = null;
 				history.back();
 			}
 		} finally {
@@ -876,8 +876,8 @@
 			mode = 'start';
 			return;
 		}
-		if (!fixing && limusic.signedIn) {
-			api.limusicMyRejection(track.videoId)
+		if (!fixing && topify.signedIn) {
+			api.topifyMyRejection(track.videoId)
 				.then((r) => (rejection = r))
 				.catch(() => {});
 		}
@@ -924,7 +924,7 @@
 		alive = false;
 		if (saveTimer !== undefined) flush();
 		// Left without approving: the review page opens the same one again.
-		if (fixing) limusic.fixing = null;
+		if (fixing) topify.fixing = null;
 	});
 
 	const speedLabel = (s: number) => `${+s.toFixed(2)}x`;
@@ -1109,7 +1109,7 @@
 	{#if fixing}
 		<!-- Whose work this is, and what approving does with it. -->
 		<div class="px-6 pb-3">
-			<LimusicNotice
+			<TopifyNotice
 				icon={PencilEdit02Icon}
 				title={fixing.author ? t('review.fixing_title', { handle: fixing.author }) : t('review.fixing_title_anonymous')}
 				body={t('review.fixing_body')}
@@ -1142,7 +1142,7 @@
 		</div>
 	{:else if rejection && mode !== 'preview'}
 		<div class="px-6 pb-3">
-			<LimusicNotice
+			<TopifyNotice
 				icon={InformationCircleIcon}
 				title={t('lyrics_editor.rejected_title')}
 				body={rejection.reason ? t('lyrics_editor.rejected_reason', { reason: rejection.reason }) : t('lyrics_editor.rejected_no_reason')}
@@ -1153,7 +1153,7 @@
 						<Button size="sm" variant="outline" disabled={reopening} onclick={reopen}>{t('lyrics_editor.rejected_open')}</Button>
 					{/if}
 				{/snippet}
-			</LimusicNotice>
+			</TopifyNotice>
 		</div>
 	{/if}
 
@@ -1330,14 +1330,14 @@
 				{#if restored || saveFailed || blocked || !onTrack || miss.tooMany || miss.tooLong.length}
 					<div class="space-y-2 px-6 pt-4">
 						{#if saveFailed}
-							<LimusicNotice icon={Alert02Icon} tone="error" title={t('lyrics_editor.save_failed_title')} body={t('lyrics_editor.save_failed')} />
+							<TopifyNotice icon={Alert02Icon} tone="error" title={t('lyrics_editor.save_failed_title')} body={t('lyrics_editor.save_failed')} />
 						{/if}
 						{#if blocked === 'room'}
-							<LimusicNotice icon={UserMultiple02Icon} title={t('lyrics_editor.blocked_room_title')} body={t('lyrics_editor.blocked_room')} />
+							<TopifyNotice icon={UserMultiple02Icon} title={t('lyrics_editor.blocked_room_title')} body={t('lyrics_editor.blocked_room')} />
 						{:else if blocked === 'remote'}
-							<LimusicNotice icon={ComputerIcon} title={t('lyrics_editor.blocked_remote_title')} body={t('lyrics_editor.blocked_remote')} />
+							<TopifyNotice icon={ComputerIcon} title={t('lyrics_editor.blocked_remote_title')} body={t('lyrics_editor.blocked_remote')} />
 						{:else if !onTrack}
-							<LimusicNotice title={t('lyrics_editor.other_song_title', { title: track.title })} body={t('lyrics_editor.other_song')}>
+							<TopifyNotice title={t('lyrics_editor.other_song_title', { title: track.title })} body={t('lyrics_editor.other_song')}>
 								{#snippet lead()}
 									{#if cover}
 										<img src={thumb(cover, 120)} alt="" class="size-8 shrink-0 rounded-md object-cover" draggable="false" />
@@ -1348,20 +1348,20 @@
 										{t('lyrics_editor.other_song_play')}
 									</Button>
 								{/snippet}
-							</LimusicNotice>
+							</TopifyNotice>
 						{/if}
 						{#if miss.tooMany}
-							<LimusicNotice icon={Alert02Icon} tone="error" title={t('lyrics_editor.too_many_title')} body={t('lyrics_editor.too_many')} />
+							<TopifyNotice icon={Alert02Icon} tone="error" title={t('lyrics_editor.too_many_title')} body={t('lyrics_editor.too_many')} />
 						{:else if miss.tooLong.length}
 							{@const n = lineNo(miss.tooLong[0])}
-							<LimusicNotice icon={ScissorIcon} tone="error" title={t('lyrics_editor.too_long_title', { n })} body={t('lyrics_editor.too_long')}>
+							<TopifyNotice icon={ScissorIcon} tone="error" title={t('lyrics_editor.too_long_title', { n })} body={t('lyrics_editor.too_long')}>
 								{#snippet actions()}
 									<Button size="sm" variant="outline" onclick={() => select(n - 1)}>{t('lyrics_editor.too_long_go', { n })}</Button>
 								{/snippet}
-							</LimusicNotice>
+							</TopifyNotice>
 						{/if}
 						{#if restored}
-							<LimusicNotice
+							<TopifyNotice
 								icon={PencilEdit02Icon}
 								title={t('lyrics_editor.restored_title')}
 								body={t('lyrics_editor.restored_body', { done: timedCount, total: sung.length })}
@@ -1372,7 +1372,7 @@
 									</Button>
 									<Button size="sm" variant="outline" onclick={() => (restored = false)}>{t('lyrics_editor.restored_ok')}</Button>
 								{/snippet}
-							</LimusicNotice>
+							</TopifyNotice>
 						{/if}
 					</div>
 				{/if}
@@ -1842,10 +1842,10 @@
 				<dt class="text-muted-foreground">{t('lyrics_editor.send_lines')}</dt>
 				<dd>{t('lyrics_editor.send_lines_value', { count: sung.length })}</dd>
 				<dt class="text-muted-foreground">{t('lyrics_editor.send_as')}</dt>
-				<dd>{limusic.signedIn && !limusic.anonymous && limusic.handle ? limusic.handle : t('lyrics_editor.send_as_anonymous')}</dd>
+				<dd>{topify.signedIn && !topify.anonymous && topify.handle ? topify.handle : t('lyrics_editor.send_as_anonymous')}</dd>
 				<dt class="text-muted-foreground">{t('lyrics_editor.send_then')}</dt>
 				<dd>
-					{limusic.signedIn && !limusic.anonymous && limusic.account?.trusted
+					{topify.signedIn && !topify.anonymous && topify.account?.trusted
 						? t('lyrics_editor.send_then_live')
 						: t('lyrics_editor.send_then_review')}
 				</dd>
@@ -1854,7 +1854,7 @@
 				<Button variant="ghost" disabled={submitting} onclick={() => (sendOpen = false)}>{t('common.cancel')}</Button>
 				<Button disabled={submitting} onclick={submit}>
 					{#if submitting}
-						<LimusicLoader class="size-4 text-current" />
+						<TopifyLoader class="size-4 text-current" />
 					{:else}
 						<HugeiconsIcon icon={SentIcon} class="size-4" />
 					{/if}

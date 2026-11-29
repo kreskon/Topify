@@ -325,7 +325,7 @@ const UI_SETTINGS: [&str; 34] = [
     "locale",
 ];
 
-/// Resolve the music video for `video_id` and hand back a `limusicvideo://` URL the player view
+/// Resolve the music video for `video_id` and hand back a `topifyvideo://` URL the player view
 /// can put in a `<video src>`. `None` when YouTube has no usable video stream for it, which is the
 /// ordinary answer for a song and leaves the artwork in place. The real googlevideo URL never
 /// leaves Rust (context/11).
@@ -777,9 +777,9 @@ fn tally_data_dir(dir: &std::path::Path) -> StorageUsage {
             "audio-cache" => &mut u.audio,
             "karaoke-cache" => &mut u.karaoke,
             "models" | "runtime" => &mut u.models,
-            // Also a quarantined `limusic.corrupt-<stamp>.sqlite`.
-            n if n.starts_with("limusic.") && n.contains("sqlite") => &mut u.library,
-            n if n.starts_with("limusic.") => &mut u.other,
+            // Also a quarantined `topify.corrupt-<stamp>.sqlite`.
+            n if n.starts_with("topify.") && n.contains("sqlite") => &mut u.library,
+            n if n.starts_with("topify.") => &mut u.other,
             "cipher_cache" | "covers" | "app-icon.png" => &mut u.other,
             _ => &mut u.web,
         };
@@ -900,7 +900,7 @@ pub async fn open_mini(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 /// Swap back. Same path as the tray, so the widget and the tray can't disagree about what
-/// "show Limusic" means.
+/// "show Topify" means.
 #[tauri::command]
 pub async fn close_mini(app: tauri::AppHandle) -> Result<(), String> {
     crate::tray::show_main(&app);
@@ -1408,7 +1408,7 @@ pub async fn get_library_subscriptions(state: St<'_>) -> Result<Vec<BrowseItem>,
 }
 
 /// A playlist or album page. `id` is the browseId (`VL…` / `MPRE…`); Liked Songs is `VLLM`, and
-/// `LIMUSIC_ON_REPEAT` is the local auto-playlist rather than anything YouTube knows about.
+/// `TOPIFY_ON_REPEAT` is the local auto-playlist rather than anything YouTube knows about.
 ///
 /// `sort` asks YouTube for the tracks in a given order; `None` gets whatever order the account
 /// already has the list in, which is what a fresh visit wants (it matches YouTube Music).
@@ -2834,130 +2834,130 @@ pub fn lyrics_romanize(mut lyrics: crate::lyrics::Lyrics) -> crate::lyrics::Lyri
     lyrics
 }
 
-/// What Limusic Lyrics offers: `anonymous` gates contributing, `providers` are the identities that
+/// What Topify Lyrics offers: `anonymous` gates contributing, `providers` are the identities that
 /// can be linked.
 #[tauri::command]
-pub async fn limusic_providers() -> crate::limusic::Providers {
-    crate::limusic::providers().await
+pub async fn topify_providers() -> crate::topify::Providers {
+    crate::topify::providers().await
 }
 
 /// The stored session: `{signed_in, handle, anonymous}`. Doesn't ask the service.
 #[tauri::command]
-pub fn limusic_status(state: St<'_>) -> serde_json::Value {
-    crate::limusic::status(state.inner())
+pub fn topify_status(state: St<'_>) -> serde_json::Value {
+    crate::topify::status(state.inner())
 }
 
 /// Opens the browser for `provider` and returns the code to compare with its confirm page. The
-/// outcome arrives as the `limusic-account` event.
+/// outcome arrives as the `topify-account` event.
 #[tauri::command]
-pub async fn limusic_sign_in(state: St<'_>, provider: String) -> Result<String, String> {
-    crate::limusic::sign_in(state.inner().clone(), provider).await
+pub async fn topify_sign_in(state: St<'_>, provider: String) -> Result<String, String> {
+    crate::topify::sign_in(state.inner().clone(), provider).await
 }
 
 #[tauri::command]
-pub fn limusic_cancel() {
-    crate::limusic::cancel();
+pub fn topify_cancel() {
+    crate::topify::cancel();
 }
 
 #[tauri::command]
-pub fn limusic_sign_out(state: St<'_>) {
-    crate::limusic::sign_out(state.inner());
+pub fn topify_sign_out(state: St<'_>) {
+    crate::topify::sign_out(state.inner());
 }
 
 /// The signed-in account, fresh from the service. `None` when signed out.
 #[tauri::command]
-pub async fn limusic_me(state: St<'_>) -> Result<Option<crate::limusic::Account>, String> {
-    crate::limusic::me(state.inner()).await
+pub async fn topify_me(state: St<'_>) -> Result<Option<crate::topify::Account>, String> {
+    crate::topify::me(state.inner()).await
 }
 
 /// Rejects with the service's code: `taken`, `invalid`, `rate_limited`, `unauthorized`, ...
 #[tauri::command]
-pub async fn limusic_rename(
+pub async fn topify_rename(
     state: St<'_>,
     handle: String,
-) -> Result<crate::limusic::Account, String> {
-    crate::limusic::rename(state.inner(), handle).await
+) -> Result<crate::topify::Account, String> {
+    crate::topify::rename(state.inner(), handle).await
 }
 
 /// The song's live revision on the service now (`None`: no live lyric), for keeping a draft on top
 /// of a newer version.
 #[tauri::command]
-pub async fn limusic_live_revision(state: St<'_>, video_id: String) -> Result<Option<i64>, String> {
-    crate::limusic::live_revision(&crate::lyrics::filed_id(&state, &video_id)).await
+pub async fn topify_live_revision(state: St<'_>, video_id: String) -> Result<Option<i64>, String> {
+    crate::topify::live_revision(&crate::lyrics::filed_id(&state, &video_id)).await
 }
 
-/// The votes on the lyric Limusic has live for the song, this account's own, and whether the lyric
+/// The votes on the lyric Topify has live for the song, this account's own, and whether the lyric
 /// is its own work. `None` when there is no live lyric.
 #[tauri::command]
-pub async fn limusic_lyric_state(
+pub async fn topify_lyric_state(
     state: St<'_>,
     video_id: String,
-) -> Result<Option<crate::limusic::LyricState>, String> {
+) -> Result<Option<crate::topify::LyricState>, String> {
     let video_id = crate::lyrics::filed_id(&state, &video_id);
-    crate::limusic::lyric_state(state.inner(), &video_id).await
+    crate::topify::lyric_state(state.inner(), &video_id).await
 }
 
 /// Vote on the live lyric: 1, -1, or 0 to take it back. The first one makes an anonymous account.
 #[tauri::command]
-pub async fn limusic_vote(
+pub async fn topify_vote(
     state: St<'_>,
     video_id: String,
     value: i64,
-) -> Result<crate::limusic::Votes, String> {
+) -> Result<crate::topify::Votes, String> {
     let video_id = crate::lyrics::filed_id(&state, &video_id);
-    crate::limusic::vote(state.inner(), &video_id, value).await
+    crate::topify::vote(state.inner(), &video_id, value).await
 }
 
 /// Report the live lyric: `wrong_song`, `timing`, `text` or `abuse`, with an optional note.
 #[tauri::command]
-pub async fn limusic_report(
+pub async fn topify_report(
     state: St<'_>,
     video_id: String,
     reason: String,
     note: Option<String>,
 ) -> Result<(), String> {
     let video_id = crate::lyrics::filed_id(&state, &video_id);
-    crate::limusic::report(state.inner(), &video_id, &reason, note).await
+    crate::topify::report(state.inner(), &video_id, &reason, note).await
 }
 
 /// A page of the review queue (reviewers only), oldest first.
 #[tauri::command]
-pub async fn limusic_review_queue(
+pub async fn topify_review_queue(
     state: St<'_>,
     after: Option<i64>,
-) -> Result<crate::limusic::Queue, String> {
-    crate::limusic::review_queue(state.inner(), after).await
+) -> Result<crate::topify::Queue, String> {
+    crate::topify::review_queue(state.inner(), after).await
 }
 
 /// Mark the revision this reviewer has open (`None` lets go). `Some` is another reviewer who has it.
 #[tauri::command]
-pub async fn limusic_review_claim(
+pub async fn topify_review_claim(
     state: St<'_>,
     revision: Option<i64>,
-) -> Result<Option<crate::limusic::Claim>, String> {
-    crate::limusic::review_claim(state.inner(), revision).await
+) -> Result<Option<crate::topify::Claim>, String> {
+    crate::topify::review_claim(state.inner(), revision).await
 }
 
 /// One revision with its lines, for a reviewer or its author (the editor reopens a rejected one).
 #[tauri::command]
-pub async fn limusic_review_revision(
+pub async fn topify_review_revision(
     state: St<'_>,
     revision: i64,
-) -> Result<crate::limusic::Revision, String> {
-    crate::limusic::review_revision(state.inner(), revision).await
+) -> Result<crate::topify::Revision, String> {
+    crate::topify::review_revision(state.inner(), revision).await
 }
 
 /// The song's live community lyric, for comparing an edit with what it replaces. Asks the
 /// service only, never a lyrics provider.
 #[tauri::command]
-pub async fn limusic_live_lyrics(video_id: String) -> Option<crate::lyrics::Lyrics> {
-    crate::limusic::live_lyrics(&video_id).await
+pub async fn topify_live_lyrics(video_id: String) -> Option<crate::lyrics::Lyrics> {
+    crate::topify::live_lyrics(&video_id).await
 }
 
 /// `verdict` is `approve` or `reject`. Resolves with the service's status for the revision.
 /// `lines` with an approval is the reviewer's fix (Fix before approving).
 #[tauri::command]
-pub async fn limusic_review(
+pub async fn topify_review(
     state: St<'_>,
     revision: i64,
     video_id: String,
@@ -2965,70 +2965,70 @@ pub async fn limusic_review(
     reason: Option<String>,
     lines: Option<Vec<crate::lyrics::LyricLine>>,
 ) -> Result<String, String> {
-    crate::limusic::review_verdict(state.inner(), revision, &video_id, &verdict, reason, lines)
+    crate::topify::review_verdict(state.inner(), revision, &video_id, &verdict, reason, lines)
         .await
 }
 
 /// Why a reviewer rejected my latest version of the song, for the editor. `None` when there is
 /// nothing to say.
 #[tauri::command]
-pub async fn limusic_my_rejection(
+pub async fn topify_my_rejection(
     state: St<'_>,
     video_id: String,
-) -> Result<Option<crate::limusic::Rejection>, String> {
+) -> Result<Option<crate::topify::Rejection>, String> {
     let video_id = crate::lyrics::filed_id(&state, &video_id);
-    Ok(crate::limusic::my_rejection(state.inner(), &video_id).await)
+    Ok(crate::topify::my_rejection(state.inner(), &video_id).await)
 }
 
 /// Reviewers' notes on my lyrics, newest first.
 #[tauri::command]
-pub async fn limusic_notes(state: St<'_>) -> Result<Vec<crate::limusic::Note>, String> {
-    crate::limusic::notes(state.inner()).await
+pub async fn topify_notes(state: St<'_>) -> Result<Vec<crate::topify::Note>, String> {
+    crate::topify::notes(state.inner()).await
 }
 
 /// The notes up to `last` are read.
 #[tauri::command]
-pub async fn limusic_notes_seen(state: St<'_>, last: i64) -> Result<(), String> {
-    crate::limusic::notes_seen(state.inner(), last).await
+pub async fn topify_notes_seen(state: St<'_>, last: i64) -> Result<(), String> {
+    crate::topify::notes_seen(state.inner(), last).await
 }
 
 /// The lyrics team (admins and leads): staff and contributors, or the handles holding `q`.
 #[tauri::command]
-pub async fn limusic_admin_accounts(
+pub async fn topify_admin_accounts(
     state: St<'_>,
     q: String,
-) -> Result<Vec<crate::limusic::Member>, String> {
-    crate::limusic::admin_accounts(state.inner(), &q).await
+) -> Result<Vec<crate::topify::Member>, String> {
+    crate::topify::admin_accounts(state.inner(), &q).await
 }
 
 /// Set a role, ban or unban (admins; a lead only moves people between user and reviewer).
 #[tauri::command]
-pub async fn limusic_admin_update(
+pub async fn topify_admin_update(
     state: St<'_>,
     handle: String,
     role: Option<String>,
     banned: Option<bool>,
-) -> Result<crate::limusic::Member, String> {
-    crate::limusic::admin_update(state.inner(), &handle, role, banned).await
+) -> Result<crate::topify::Member, String> {
+    crate::topify::admin_update(state.inner(), &handle, role, banned).await
 }
 
 /// Put an earlier revision back, or `null` for no lyric. Resolves with the live revision.
 #[tauri::command]
-pub async fn limusic_revert(
+pub async fn topify_revert(
     state: St<'_>,
     video_id: String,
     to_revision: Option<i64>,
     reason: Option<String>,
 ) -> Result<Option<i64>, String> {
-    crate::limusic::revert(state.inner(), &video_id, to_revision, reason).await
+    crate::topify::revert(state.inner(), &video_id, to_revision, reason).await
 }
 
 #[tauri::command]
-pub async fn limusic_submit(
+pub async fn topify_submit(
     state: St<'_>,
-    submission: crate::limusic::Submission,
-) -> Result<crate::limusic::Submitted, String> {
-    Ok(crate::limusic::submit(state.inner(), submission).await)
+    submission: crate::topify::Submission,
+) -> Result<crate::topify::Submitted, String> {
+    Ok(crate::topify::submit(state.inner(), submission).await)
 }
 
 /// A pasted or imported lyric file (TTML, eLRC, LRC, the JSON shapes) as lines. Empty for plain
@@ -3040,7 +3040,7 @@ pub async fn lyrics_parse(text: String) -> Result<Vec<crate::lyrics::LyricLine>,
 
 /// Word-synced lines as an Enhanced LRC file, wherever the user picks in a save dialog. `false`
 /// when the dialog was cancelled and nothing was written. The lyrics footer offers it on the
-/// user's own Limusic lyric only (`LyricsFileButton.svelte`).
+/// user's own Topify lyric only (`LyricsFileButton.svelte`).
 #[tauri::command]
 pub async fn save_synced_lyrics(
     app: tauri::AppHandle,
@@ -3095,8 +3095,8 @@ pub async fn release_notes() -> Result<Vec<ReleaseNote>, String> {
         prerelease: bool,
     }
     let releases: Vec<GhRelease> = crate::http::client()
-        .get("https://api.github.com/repos/SimoHypers/limusic/releases?per_page=20")
-        .header("User-Agent", concat!("Limusic/", env!("CARGO_PKG_VERSION")))
+        .get("https://api.github.com/repos/kreskon/Topify/releases?per_page=20")
+        .header("User-Agent", concat!("Topify/", env!("CARGO_PKG_VERSION")))
         .header("Accept", "application/vnd.github+json")
         .timeout(std::time::Duration::from_secs(15))
         .send()
@@ -3127,7 +3127,7 @@ pub async fn release_notes() -> Result<Vec<ReleaseNote>, String> {
 /// Tauri's Linux updater knows one trick: rewrite an AppImage in place. It takes the path from
 /// `Env::appimage` and, when that is unset, falls back to `current_exe()` and writes the downloaded
 /// AppImage bytes over whatever it finds there. On the `.rpm` and on distro packages (the AUR's
-/// `limusic-bin`) that is a package-manager-owned `/usr/bin/limusic-app`: it fails on permissions
+/// `topify-bin`) that is a package-manager-owned `/usr/bin/topify-app`: it fails on permissions
 /// rather than doing damage, but offering the button at all is a lie. Those users update through
 /// their package manager, so the UI shows them a download link instead.
 ///
@@ -3152,7 +3152,7 @@ pub fn can_self_update(app: tauri::AppHandle) -> bool {
 /// the release workflows move it to the newest release candidate, or to the newest release once that
 /// is ahead, so the URL never changes.
 const BETA_MANIFEST: &str =
-    "https://github.com/SimoHypers/limusic/releases/download/beta/latest.json";
+    "https://github.com/kreskon/Topify/releases/download/beta/latest.json";
 
 /// What the updater plugin's own `check` command returns, so the UI can wrap it in the plugin's
 /// `Update` class and install it the usual way.
@@ -3222,7 +3222,7 @@ pub fn quit_app(app: tauri::AppHandle) {
 // --- Diagnostics ----------------------------------------------------------------------------
 
 /// The bug-report blob for Settings ▸ About: environment header plus the redacted tail of
-/// `limusic.log`. See `crate::diagnostics`.
+/// `topify.log`. See `crate::diagnostics`.
 #[tauri::command]
 pub fn diagnostics(app: tauri::AppHandle, state: St<'_>) -> String {
     crate::diagnostics::report(&app, &state.db)
@@ -3717,17 +3717,17 @@ mod tests {
 
     #[test]
     fn storage_tally_sorts_the_data_dir() {
-        let dir = std::env::temp_dir().join(format!("limusic-storage-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("topify-storage-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let put = |rel: &str, n: usize| {
             let p = dir.join(rel);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, vec![0u8; n]).unwrap();
         };
-        put("limusic.sqlite", 100);
-        put("limusic.sqlite-wal", 10);
-        put("limusic.corrupt-1.sqlite", 1);
-        put("limusic.log", 5);
+        put("topify.sqlite", 100);
+        put("topify.sqlite-wal", 10);
+        put("topify.corrupt-1.sqlite", 1);
+        put("topify.log", 5);
         put("audio-cache/a", 20);
         put("karaoke-cache/x/y.flac", 300);
         put("models/m.onnx", 40);
@@ -3791,7 +3791,7 @@ mod tests {
             video_id: "abc".into(),
             title: "Grace".into(),
             queued: true,
-            queued_by: Some("simohypers".into()),
+            queued_by: Some("tester".into()),
             autoplay: true,
             set_video_id: Some("SVI".into()),
             ..Default::default()

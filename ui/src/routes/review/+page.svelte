@@ -14,7 +14,7 @@
 		while (wanted) {
 			const w: { id: number | null; done: (held: Held) => void } = wanted;
 			wanted = null;
-			w.done(await api.limusicReviewClaim(w.id).catch(() => undefined));
+			w.done(await api.topifyReviewClaim(w.id).catch(() => undefined));
 		}
 		sending = false;
 	}
@@ -52,10 +52,10 @@
 	import { Switch } from '$lib/components/ui/switch';
 	import * as Tabs from '$lib/components/ui/tabs';
 	import ErrorState from '$lib/components/ErrorState.svelte';
-	import LimusicNotice from '$lib/components/LimusicNotice.svelte';
+	import TopifyNotice from '$lib/components/TopifyNotice.svelte';
 	import LyricsView, { prefs as lyricsPrefs, toggle as toggleLyricsPref } from '$lib/components/LyricsView.svelte';
 	import { playback, seekTo, toast } from '$lib/player.svelte';
-	import { limusic, refreshAccount } from '$lib/limusic.svelte';
+	import { topify, refreshAccount } from '$lib/topify.svelte';
 	import { currentLocale, t } from '$lib/i18n.svelte';
 	import { keyOf, typing } from '$lib/shortcuts';
 	import {
@@ -74,18 +74,18 @@
 	} from '$lib/review';
 
 	let allowed = $state(true);
-	let items = $state.raw<api.LimusicQueueItem[]>([]);
+	let items = $state.raw<api.TopifyQueueItem[]>([]);
 	let next = $state<number | null>(null);
 	let loading = $state(true);
 	let loadError = $state('');
 	/** What the service said to the last decision that didn't go through, until the next one. */
 	let notice = $state('');
-	const admin = $derived(limusic.account?.role === 'admin' && !limusic.anonymous);
+	const admin = $derived(topify.account?.role === 'admin' && !topify.anonymous);
 
 	async function load(more = false) {
 		loadError = '';
 		try {
-			const q = await api.limusicReviewQueue(more ? (next ?? undefined) : undefined);
+			const q = await api.topifyReviewQueue(more ? (next ?? undefined) : undefined);
 			const seen = new Set(items.map((i) => i.revision));
 			items = more ? [...items, ...q.items.filter((i) => !seen.has(i.revision))] : q.items;
 			next = q.next;
@@ -98,7 +98,7 @@
 		}
 	}
 	/** The card in Settings shows the same number. */
-	const count = () => (limusic.waiting = { count: items.length, more: next !== null });
+	const count = () => (topify.waiting = { count: items.length, more: next !== null });
 
 	/** The first page again, every few seconds while the page is in front, when the window comes
 	 *  back to the front and after each verdict, so another reviewer's claim, verdict or a new
@@ -113,7 +113,7 @@
 		const before = decided;
 		// Only what was open when this left: one opened since may be newer than the answer.
 		const was = open;
-		const q = await api.limusicReviewQueue().catch(() => null);
+		const q = await api.topifyReviewQueue().catch(() => null);
 		polling = false;
 		// A decision made or settled meanwhile: this answer may still list its row.
 		if (!q || left || before !== decided) return;
@@ -132,21 +132,21 @@
 	async function start() {
 		loadError = '';
 		loading = true;
-		if (!limusic.account) await refreshAccount();
-		if (!limusic.account && limusic.signedIn) {
+		if (!topify.account) await refreshAccount();
+		if (!topify.account && topify.signedIn) {
 			// The service couldn't say who this is, which is not the same as not being a reviewer.
 			loadError = t(reviewErrorKey('unavailable'));
 			loading = false;
 			return;
 		}
-		if (!limusic.account?.can_review) {
+		if (!topify.account?.can_review) {
 			allowed = false;
 			loading = false;
 			return;
 		}
 		await load();
-		const at = limusic.reviewAt;
-		limusic.reviewAt = null;
+		const at = topify.reviewAt;
+		topify.reviewAt = null;
 		if (at !== null && at >= 0 && items.length) openItem(items[Math.min(at, items.length - 1)]);
 	}
 	onMount(() => {
@@ -165,7 +165,7 @@
 			window.removeEventListener('focus', refresh);
 			clearInterval(poll);
 			// Into the editor to fix it, the submission is still this reviewer's.
-			if (limusic.reviewAt === null) claim(null);
+			if (topify.reviewAt === null) claim(null);
 		};
 	});
 
@@ -181,8 +181,8 @@
 
 	// --- One submission ---------------------------------------------------------------------------
 	type View = 'lines' | 'player' | 'changes' | 'current';
-	let open = $state<api.LimusicQueueItem | null>(null);
-	let detail = $state.raw<api.LimusicRevision | null>(null);
+	let open = $state<api.TopifyQueueItem | null>(null);
+	let detail = $state.raw<api.TopifyRevision | null>(null);
 	let detailError = $state('');
 	/** What is live now, for an edit. `undefined` while it loads, null when there is nothing. */
 	let current = $state.raw<api.Lyrics | null | undefined>(undefined);
@@ -245,13 +245,13 @@
 	/** The song plays from the start; one already playing is taken back to it. It starts as a song
 	 *  radio, like a timecode link does, because that is what fetches its cover and album: a bare
 	 *  id has neither. The player view is not opened, this page stays in front. */
-	function play(item: api.LimusicQueueItem) {
+	function play(item: api.TopifyQueueItem) {
 		if (playback.now?.videoId === item.video_id) return seekTo(0);
 		api.startRadio('song', item.video_id, item.title, 0).catch((e) => toast.error(String(e)));
 	}
 	const onSong = $derived(!!open && playback.now?.videoId === open.video_id);
 
-	async function openItem(item: api.LimusicQueueItem) {
+	async function openItem(item: api.TopifyQueueItem) {
 		open = item;
 		detail = null;
 		detailError = '';
@@ -266,12 +266,12 @@
 		const id = item.revision;
 		claim(id);
 		if (item.kind === 'edit') {
-			api.limusicLiveLyrics(item.video_id)
+			api.topifyLiveLyrics(item.video_id)
 				.then((l) => open?.revision === id && (current = l))
 				.catch(() => open?.revision === id && (current = null));
 		}
 		try {
-			const r = await api.limusicReviewRevision(id);
+			const r = await api.topifyReviewRevision(id);
 			// Moved on, or a refresh found it gone while this was on its way.
 			if (open?.revision !== id || detailError) return;
 			// The list was a few seconds old and another reviewer got there first.
@@ -314,12 +314,12 @@
 		items = without(items, row.revision);
 		count();
 		// The next one nobody else has open, else the one before.
-		const free = (i: api.LimusicQueueItem) => !i.reviewing;
+		const free = (i: api.TopifyQueueItem) => !i.reviewing;
 		const following = items.slice(at).find(free) ?? items.slice(0, at).findLast(free);
 		if (following) openItem(following);
 		else close();
 		try {
-			const status = await api.limusicReview(row.revision, row.video_id, verdict, why || undefined);
+			const status = await api.topifyReview(row.revision, row.video_id, verdict, why || undefined);
 			toast.success(t(verdict === 'approve' ? 'review.approved' : status === 'reverted' ? 'review.taken_down' : 'review.rejected'));
 		} catch (e) {
 			const code = String(e);
@@ -341,8 +341,8 @@
 	const canFix = $derived(!!open && !!detail?.lyrics && onSong && !busy);
 	function fix() {
 		if (!open || !detail?.lyrics || !canFix) return;
-		limusic.reviewAt = items.findIndex((i) => i.revision === open!.revision);
-		limusic.fixing =
+		topify.reviewAt = items.findIndex((i) => i.revision === open!.revision);
+		topify.fixing =
 			open.kind === 'reported'
 				? null
 				: { revision: open.revision, videoId: open.video_id, author: open.author, lines: detail.lyrics.lines };
@@ -439,7 +439,7 @@
 	const wide = $derived(pageW === 0 || pageW >= 860);
 	/** Covers that did not load: the row shows a note instead. */
 	let noCover = $state<Record<string, true>>({});
-	const when = (item: api.LimusicQueueItem) => ago(item.created_at, Date.now() / 1000, currentLocale.id);
+	const when = (item: api.TopifyQueueItem) => ago(item.created_at, Date.now() / 1000, currentLocale.id);
 	const length = (secs: number | null) =>
 		secs ? `${Math.floor(secs / 60)}:${String(Math.round(secs % 60)).padStart(2, '0')}` : '';
 	const shift = (ms: number) =>
@@ -450,7 +450,7 @@
 		'inline-flex h-5 min-w-[22px] items-center justify-center rounded-[6px] border border-b-[3px] bg-muted px-1.5 text-[11px] font-semibold text-foreground';
 </script>
 
-{#snippet cover(item: api.LimusicQueueItem, size: string, radius = 'rounded-lg')}
+{#snippet cover(item: api.TopifyQueueItem, size: string, radius = 'rounded-lg')}
 	{@const src = coverOf(item.video_id)}
 	<span class="flex shrink-0 items-center justify-center overflow-hidden bg-muted text-muted-foreground/20 {radius}" style="width:{size};height:{size}">
 		{#if src && !noCover[item.video_id]}
@@ -461,7 +461,7 @@
 	</span>
 {/snippet}
 
-{#snippet kind(item: api.LimusicQueueItem)}
+{#snippet kind(item: api.TopifyQueueItem)}
 	<!-- A shape as well as a word: three blocks keyed on the kind, so each icon is fixed. -->
 	{#if item.kind === 'new'}
 		<span class="flex h-5 shrink-0 items-center gap-1 rounded-full bg-primary/16 px-2 text-[11px] font-semibold text-foreground">
@@ -478,7 +478,7 @@
 	{/if}
 {/snippet}
 
-{#snippet reviewing(item: api.LimusicQueueItem)}
+{#snippet reviewing(item: api.TopifyQueueItem)}
 	{#if item.reviewing}
 		<span class="mt-0.5 flex items-center gap-1 truncate text-[12px] font-medium text-primary">
 			<HugeiconsIcon icon={ViewIcon} class="size-3.5 shrink-0" />{t('review.reviewing', { name: item.reviewing })}
@@ -567,11 +567,11 @@
 
 	{#if notice}
 		<div class="px-6 pb-3">
-			<LimusicNotice icon={InformationCircleIcon} title={notice}>
+			<TopifyNotice icon={InformationCircleIcon} title={notice}>
 				{#snippet actions()}
 					<Button size="sm" variant="ghost" onclick={() => (notice = '')}>{t('common.close')}</Button>
 				{/snippet}
-			</LimusicNotice>
+			</TopifyNotice>
 		</div>
 	{/if}
 
@@ -704,7 +704,7 @@
 				</div>
 				{#if taken}
 					<div class="px-6 pb-2.5">
-						<LimusicNotice
+						<TopifyNotice
 							icon={ViewIcon}
 							title={t('review.taken', { name: taken.by, when: ago(taken.since, Date.now() / 1000, currentLocale.id) })}
 						/>
@@ -725,7 +725,7 @@
 
 				<div class="mx-6 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card">
 					{#if detailError}
-						<div class="p-4"><LimusicNotice icon={InformationCircleIcon} title={detailError} class="border-0 bg-transparent p-0" /></div>
+						<div class="p-4"><TopifyNotice icon={InformationCircleIcon} title={detailError} class="border-0 bg-transparent p-0" /></div>
 					{:else if !detail || (view === 'current' && current === undefined) || (view === 'changes' && current === undefined)}
 						<div class="space-y-3.5 p-6">
 							{#each [60, 78, 52, 70] as w (w)}<Skeleton class="h-6 rounded" style="width:{w}%" />{/each}

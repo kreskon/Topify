@@ -3,7 +3,7 @@
 //! Every provider sits in one list the user orders and switches off in Settings (`lyrics_providers`,
 //! read by `provider_order`). A fresh install asks them in `PROVIDERS` order:
 //!
-//! 0. **Limusic** (`lyrics.limusic.app`, our own): word-timed lyrics filed by video id. It fills
+//! 0. **Topify** (`lyrics.limusic.app`, our own): word-timed lyrics filed by video id. It fills
 //!    itself from Boidu, Unison and LyricsPlus (`send_hint`), so it answers for those songs first.
 //! 1. **Boidu** (`lyrics-api.boidu.dev`, the Better Lyrics API): Apple's TTML with word timings,
 //!    only for songs its cache already holds.
@@ -23,13 +23,13 @@
 //! the same way, at the cost of waiting on every provider for a song nobody has word-timed.
 //!
 //! Results are cached in SQLite (`lyrics_cache`): hits forever, "no lyrics" verdicts for 24h.
-//! A cached hit is shown as it is and brought up to date behind it (`refresh_stale`): Limusic's
-//! own lyric is checked for a newer revision once a day, any other one asks Limusic once a week
+//! A cached hit is shown as it is and brought up to date behind it (`refresh_stale`): Topify's
+//! own lyric is checked for a newer revision once a day, any other one asks Topify once a week
 //! whether it has the song by now.
 //! A run where every provider merely *errored* (offline) caches nothing, so lyrics come back
 //! when the network does. A song's source picked by hand in the lyrics footer (`choose_source`),
 //! or its timing nudged (`set_offset`), is `pinned` and outlives a change to the order. A pinned
-//! Limusic lyric still follows its revisions: picking Limusic picks its lyric, not one version of it
+//! Topify lyric still follows its revisions: picking Topify picks its lyric, not one version of it
 //! (#722).
 //! Everything is best-effort: a lyrics failure is never a user error.
 
@@ -47,11 +47,11 @@ use crate::state::AppState;
 /// How long a cached "no lyrics found" verdict suppresses refetching.
 const MISS_TTL_SECS: i64 = 24 * 3600;
 
-/// How old a cached Limusic lyric gets before its revision is looked at again: an edit approved
+/// How old a cached Topify lyric gets before its revision is looked at again: an edit approved
 /// since should reach the people who already have the song.
-const RECHECK_LIMUSIC_SECS: i64 = 24 * 3600;
+const RECHECK_TOPIFY_SECS: i64 = 24 * 3600;
 
-/// How old any other cached lyric gets before Limusic is asked whether it has the song by now.
+/// How old any other cached lyric gets before Topify is asked whether it has the song by now.
 const RECHECK_OTHER_SECS: i64 = 7 * 24 * 3600;
 
 /// How far apart `fetch` starts the providers. A first answer takes ~0.4-0.7s (timed 2026-10-16),
@@ -68,12 +68,12 @@ const LRCLIB_ROOT: &str = "https://lrclib.net/api";
 /// Every provider, in the order a fresh install asks them. The user's order lives in the
 /// `lyrics_providers` setting; this is the default and the list of what exists.
 pub const PROVIDERS: [&str; 9] =
-    ["limusic", "boidu", "unison", "lyricsplus", "lrclib", "youtube", "netease", "qq", "kugou"];
+    ["topify", "boidu", "unison", "lyricsplus", "lrclib", "youtube", "netease", "qq", "kugou"];
 
 /// The attribution a provider's lyrics carry (`Lyrics::source`), also its name in Settings.
 pub fn provider_name(id: &str) -> &'static str {
     match id {
-        "limusic" => "Limusic",
+        "topify" => "Topify",
         "boidu" => "Boidu",
         "unison" => "Unison",
         "lyricsplus" => "LyricsPlus",
@@ -89,7 +89,7 @@ pub fn provider_name(id: &str) -> &'static str {
 /// The `lyrics_providers` setting as `(id, on)` in the user's order: ids top to bottom, `-id` for
 /// one switched off. Whatever it doesn't name (all of them on a fresh install, or a provider a
 /// later release adds) follows in the default order, switched on, unless every source it names is
-/// off: someone who wanted no lyrics doesn't get a new provider asked behind their back. Limusic
+/// off: someone who wanted no lyrics doesn't get a new provider asked behind their back. Topify
 /// is the exception to "follows": a saved order that doesn't name it gets it first, where it
 /// belongs, since it answers for the songs the sources below it would. Named, it stays put.
 pub fn provider_order(setting: Option<&str>) -> Vec<(&'static str, bool)> {
@@ -105,7 +105,7 @@ pub fn provider_order(setting: Option<&str>) -> Vec<(&'static str, bool)> {
     let all_off = !out.is_empty() && out.iter().all(|(_, on)| !on);
     for p in PROVIDERS {
         if !out.iter().any(|(q, _)| *q == p) {
-            let at = if p == "limusic" { 0 } else { out.len() };
+            let at = if p == "topify" { 0 } else { out.len() };
             out.insert(at, (p, !all_off));
         }
     }
@@ -132,7 +132,7 @@ pub struct LyricWord {
     pub text: String,
     pub start_ms: u64,
     pub end_ms: u64,
-    /// Background vocals: Limusic's `bg`, Apple's `x-bg` (TTML) and `isBackground` (KPOE). The
+    /// Background vocals: Topify's `bg`, Apple's `x-bg` (TTML) and `isBackground` (KPOE). The
     /// lyrics view draws them smaller, under the lead.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub bg: bool,
@@ -159,7 +159,7 @@ pub struct LyricLine {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub romanized_words: Option<Vec<LyricWord>>,
     /// Which singer the line belongs to: `v1`, `v2`, ... and `v1000` for everyone together. Only
-    /// Limusic Lyrics sends it; the lyrics view puts a second singer on the opposite side.
+    /// Topify Lyrics sends it; the lyrics view puts a second singer on the opposite side.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
 }
@@ -188,23 +188,23 @@ pub struct Lyrics {
     /// Timing nudge for this song in ms, positive = lyrics later.
     #[serde(default)]
     pub offset_ms: i64,
-    /// Limusic's revision of the lyric, which is what `refresh_stale` asks about. `None` from any
+    /// Topify's revision of the lyric, which is what `refresh_stale` asks about. `None` from any
     /// other source, and in a row cached before it was kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revision: Option<i64>,
-    /// Who synced a community lyric on Limusic, oldest first, for the footer's credit. Empty for
+    /// Who synced a community lyric on Topify, oldest first, for the footer's credit. Empty for
     /// everything else, an anonymous contributor's lyric included.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub authors: Vec<String>,
-    /// The provider Limusic mirrored the lyric from ("Boidu"), named in the source picker while
-    /// the footer says Limusic alone. `None` from every other source.
+    /// The provider Topify mirrored the lyric from ("Boidu"), named in the source picker while
+    /// the footer says Topify alone. `None` from every other source.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via: Option<String>,
-    /// The video id Limusic files this lyric under: the song's own, or another upload of the same
+    /// The video id Topify files this lyric under: the song's own, or another upload of the same
     /// song (YouTube Music has one per album, single, compilation). Votes, reports and edits go
     /// there (`filed_id`). `None` from every other source.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub limusic_id: Option<String>,
+    pub topify_id: Option<String>,
 }
 
 pub struct LyricsRequest {
@@ -279,13 +279,13 @@ pub struct EditorStart {
 /// shows (cached, or down the provider list).
 pub async fn editor_start(state: &AppState, req: LyricsRequest) -> EditorStart {
     let id = req.video_id.clone();
-    let mut live = crate::limusic::live(&filed_id(state, &id)).await;
+    let mut live = crate::topify::live(&filed_id(state, &id)).await;
     let mut lyrics = live.as_mut().and_then(|l| l.lyrics.take());
     if lyrics.is_none() {
         lyrics = cached_or_fetched(state, req).await;
         // That walk can find the lyric on another upload of the song: an edit is to that one.
         if live.is_none() && filed_id(state, &id) != id {
-            live = crate::limusic::live(&filed_id(state, &id)).await;
+            live = crate::topify::live(&filed_id(state, &id)).await;
             lyrics = live.as_mut().and_then(|l| l.lyrics.take()).or(lyrics);
         }
     }
@@ -471,17 +471,17 @@ async fn cached_or_fetched(state: &AppState, req: LyricsRequest) -> Option<Lyric
 /// What a cached lyric is due.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Recheck {
-    /// Limusic's own lyric: has its revision moved?
+    /// Topify's own lyric: has its revision moved?
     Revision,
-    /// Another source's lyric: does Limusic have the song by now?
+    /// Another source's lyric: does Topify have the song by now?
     Ask,
 }
 
-/// Whether a cached lyric of this age is due a look at Limusic. Never with the Limusic source
+/// Whether a cached lyric of this age is due a look at Topify. Never with the Topify source
 /// switched off, and never a pinned one from another source (picked by hand or nudged: the user's,
-/// not a cache). Limusic's own is rechecked pinned or not, since an edit is the same lyric, fixed.
-/// Another source's lyric asks only where a fresh walk down the list would pick Limusic's
-/// word-timed answer over it: Limusic sits above that source, or the lyric is one `fetch` would
+/// not a cache). Topify's own is rechecked pinned or not, since an edit is the same lyric, fixed.
+/// Another source's lyric asks only where a fresh walk down the list would pick Topify's
+/// word-timed answer over it: Topify sits above that source, or the lyric is one `fetch` would
 /// not have stopped at.
 fn recheck_due(
     l: &Lyrics,
@@ -490,21 +490,21 @@ fn recheck_due(
     prefer_words: bool,
 ) -> Option<Recheck> {
     let at = |id: &str| order.iter().position(|(p, on)| *p == id && *on);
-    let limusic = at("limusic")?;
-    if l.provider == "limusic" {
-        return (age_secs > RECHECK_LIMUSIC_SECS).then_some(Recheck::Revision);
+    let topify = at("topify")?;
+    if l.provider == "topify" {
+        return (age_secs > RECHECK_TOPIFY_SECS).then_some(Recheck::Revision);
     }
     if l.pinned {
         return None;
     }
-    let wins = !settles(l, prefer_words) || at(&l.provider).map_or(true, |p| limusic < p);
+    let wins = !settles(l, prefer_words) || at(&l.provider).map_or(true, |p| topify < p);
     (wins && age_secs > RECHECK_OTHER_SECS).then_some(Recheck::Ask)
 }
 
 /// Bring a cached lyric up to date behind the answer that just went to the screen: one request
-/// to Limusic, in the background, and `lyrics-updated` when what it holds differs.
+/// to Topify, in the background, and `lyrics-updated` when what it holds differs.
 fn refresh_stale(state: &AppState, req: &LyricsRequest, cached: &Lyrics, age_secs: i64) {
-    if req.searched || !limusic_has_ids_like(&req.video_id) {
+    if req.searched || !topify_has_ids_like(&req.video_id) {
         return;
     }
     let order = provider_order(state.db.get_setting("lyrics_providers").as_deref());
@@ -514,18 +514,18 @@ fn refresh_stale(state: &AppState, req: &LyricsRequest, cached: &Lyrics, age_sec
     // on its own, and the second one must find nothing due. It also makes this one request per
     // song per day at most, whatever the answer.
     state.db.touch_lyrics(&req.video_id, now_secs());
-    // Limusic's own lyric is asked about where it is filed, which needs no name; anything else
-    // asks whether Limusic has the song now, under this id or another upload of it.
-    let (ask_id, name) = match (kind, &cached.limusic_id) {
+    // Topify's own lyric is asked about where it is filed, which needs no name; anything else
+    // asks whether Topify has the song now, under this id or another upload of it.
+    let (ask_id, name) = match (kind, &cached.topify_id) {
         (Recheck::Revision, Some(filed)) => (filed.clone(), Vec::new()),
-        _ => (req.video_id.clone(), limusic_name(req)),
+        _ => (req.video_id.clone(), topify_name(req)),
     };
     let (app, id, old) = (state.app.clone(), req.video_id.clone(), cached.clone());
     tauri::async_runtime::spawn(async move {
         let known = old.revision.filter(|_| kind == Recheck::Revision);
-        let answer = limusic_fetch(&ask_id, &name, known).await.map_err(|e| e.to_string());
+        let answer = topify_fetch(&ask_id, &name, known).await.map_err(|e| e.to_string());
         if let Err(e) = &answer {
-            tracing::debug!(error = %e, "lyrics: Limusic recheck failed");
+            tracing::debug!(error = %e, "lyrics: Topify recheck failed");
         }
         let state = app.state::<Arc<AppState>>();
         if apply_recheck(&state.db, &id, kind, &old, answer, now_secs()) {
@@ -558,14 +558,14 @@ fn apply_recheck(
     }
     match answer {
         Err(_) => {
-            // Offline is not "Limusic doesn't have it": a week is too long to wait on that.
+            // Offline is not "Topify doesn't have it": a week is too long to wait on that.
             if kind == Recheck::Ask {
-                db.touch_lyrics(video_id, now - RECHECK_OTHER_SECS + RECHECK_LIMUSIC_SECS);
+                db.touch_lyrics(video_id, now - RECHECK_OTHER_SECS + RECHECK_TOPIFY_SECS);
             }
             false
         }
         Ok(Fresh::Same) => false,
-        // A reviewer took Limusic's lyric down: the next look walks the list again.
+        // A reviewer took Topify's lyric down: the next look walks the list again.
         Ok(Fresh::Gone) if kind == Recheck::Revision => {
             db.delete_lyrics(video_id);
             true
@@ -573,7 +573,7 @@ fn apply_recheck(
         Ok(Fresh::Gone) => false,
         Ok(Fresh::New(new)) => {
             let mut new =
-                Lyrics { provider: "limusic".into(), pinned: old.pinned, ..unsync_flat(new) };
+                Lyrics { provider: "topify".into(), pinned: old.pinned, ..unsync_flat(new) };
             // A nudge was against the old timing: re-timed lines drop it.
             if new.lines == old.lines {
                 new.offset_ms = old.offset_ms;
@@ -596,7 +596,7 @@ async fn preview(state: &AppState, req: LyricsRequest, id: &str) -> Result<Optio
         return preview_as(state, req, id).await;
     };
     // What `on_video` shows from this source, or the video's own when the song has none.
-    if id == "limusic" {
+    if id == "topify" {
         if let Some(own) = video_own(&req).await {
             return Ok(Some(own));
         }
@@ -655,7 +655,7 @@ async fn ask(
 ) -> Result<Option<Lyrics>, String> {
     let e = |e: reqwest::Error| e.to_string();
     let hit = match id {
-        "limusic" => limusic_get(req).await.map_err(e),
+        "topify" => topify_get(req).await.map_err(e),
         "boidu" => boidu_get(req).await.map_err(e),
         "unison" => unison_get(req).await.map_err(e),
         "lyricsplus" => lyricsplus_get(req).await.map_err(e),
@@ -715,8 +715,8 @@ fn unsync_flat(mut l: Lyrics) -> Lyrics {
     l
 }
 
-/// A music video paired with a song (#767): a Limusic lyric synced on the video itself, else the
-/// song's lyrics moved onto the video's timing. Limusic can't match the two by name, their lengths
+/// A music video paired with a song (#767): a Topify lyric synced on the video itself, else the
+/// song's lyrics moved onto the video's timing. Topify can't match the two by name, their lengths
 /// differ, and any other source's lines are the song's, early by the video's intro. Only the
 /// video's own lyric is kept under it: the song's is moved again every time, so it follows the
 /// song's cache, its daily check, picks and nudges.
@@ -726,7 +726,7 @@ async fn on_video(
     song: LyricsRequest,
     segments: &[innertube::Segment],
 ) -> (Option<Lyrics>, bool) {
-    if limusic_on(state) {
+    if topify_on(state) {
         if let Some(own) = video_own(req).await {
             return (Some(own), true);
         }
@@ -738,19 +738,19 @@ async fn on_video(
     (song.map(|l| onto_video(l, segments)), cache)
 }
 
-/// A Limusic lyric synced on this video itself, asked for by id alone: by name the service could
+/// A Topify lyric synced on this video itself, asked for by id alone: by name the service could
 /// answer with the song, which is timed to the song.
 async fn video_own(req: &LyricsRequest) -> Option<Lyrics> {
-    match limusic_fetch(&req.video_id, &[], None).await {
-        Ok(Fresh::New(l)) => Some(Lyrics { provider: "limusic".into(), ..unsync_flat(l) }),
+    match topify_fetch(&req.video_id, &[], None).await {
+        Ok(Fresh::New(l)) => Some(Lyrics { provider: "topify".into(), ..unsync_flat(l) }),
         _ => None,
     }
 }
 
-/// What a music video's cache row may hold and still be shown: its own Limusic lyric, or a source
+/// What a music video's cache row may hold and still be shown: its own Topify lyric, or a source
 /// picked or nudged for it. Anything else was found for the video alone, before its song was known.
 fn kept_on_video(l: &Lyrics) -> bool {
-    l.pinned || l.limusic_id.is_some()
+    l.pinned || l.topify_id.is_some()
 }
 
 /// The song a queued music video is the other version of, asked for by the video's name with its
@@ -788,7 +788,7 @@ fn onto_video(mut l: Lyrics, segments: &[innertube::Segment]) -> Lyrics {
             (w.start_ms, w.end_ms) = (at(w.start_ms), at(w.end_ms));
         }
     }
-    Lyrics { limusic_id: None, revision: None, ..l }
+    Lyrics { topify_id: None, revision: None, ..l }
 }
 
 /// Down the user's list. Second value: cache the outcome. A hit only when the track's length was
@@ -802,7 +802,7 @@ async fn fetch(state: &AppState, mut req: LyricsRequest) -> (Option<Lyrics>, boo
     }
     let (req, next) = (&req, &next);
     let cacheable =
-        |id: &str| req.duration.is_some() || matches!(id, "youtube" | "unison" | "limusic");
+        |id: &str| req.duration.is_some() || matches!(id, "youtube" | "unison" | "topify");
     let prefer_words = state.db.get_setting("lyrics_prefer_words").as_deref() == Some("true");
 
     // Provider i starts at i × STAGGER instead of after provider i-1 answers (#482): a song with no
@@ -857,9 +857,9 @@ async fn fetch(state: &AppState, mut req: LyricsRequest) -> (Option<Lyrics>, boo
     }
 }
 
-/// The switched-on providers with the `STAGGER` slot each starts in. Limusic takes none: the source
-/// after it starts alongside it, or every song Limusic doesn't hold yet would reach the others
-/// 300 ms later than it did before Limusic was first in the list.
+/// The switched-on providers with the `STAGGER` slot each starts in. Topify takes none: the source
+/// after it starts alongside it, or every song Topify doesn't hold yet would reach the others
+/// 300 ms later than it did before Topify was first in the list.
 fn start_slots(order: Vec<(&'static str, bool)>) -> Vec<(&'static str, u32)> {
     let mut slot = 0;
     order
@@ -867,7 +867,7 @@ fn start_slots(order: Vec<(&'static str, bool)>) -> Vec<(&'static str, u32)> {
         .filter(|(_, on)| *on)
         .map(|(id, _)| {
             let at = slot;
-            if id != "limusic" {
+            if id != "topify" {
                 slot += 1;
             }
             (id, at)
@@ -945,7 +945,7 @@ impl LrclibTrack {
 
 /// LRCLIB asks integrations to identify themselves via User-Agent.
 pub(crate) const LRCLIB_UA: &str =
-    concat!("Limusic v", env!("CARGO_PKG_VERSION"), " (https://github.com/SimoHypers/limusic)");
+    concat!("Topify v", env!("CARGO_PKG_VERSION"), " (https://github.com/kreskon/Topify)");
 
 /// A GET to LRCLIB, carrying the two things this API wants from us: who we are, and a bound on how
 /// long we will wait. Both used to be baked into a client of our own.
@@ -1276,24 +1276,24 @@ async fn boidu_get(req: &LyricsRequest) -> Result<Option<Lyrics>, reqwest::Error
     Ok(hit)
 }
 
-/// Limusic Lyrics (`lyrics.limusic.app`): our own word-timed lyrics, filed by video id. `origin`
+/// Topify Lyrics (`lyrics.limusic.app`): our own word-timed lyrics, filed by video id. `origin`
 /// says where a lyric came from; the ones mirrored from another provider keep its name in `via`,
 /// shown in the source picker, since Unison's licence (ODbL) asks for attribution. Its lines carry
 /// the singer (`agent`) and background vocals (`bg`), which the lyrics view draws (`lyricvoices.ts`).
-const LIMUSIC_URL: &str = "https://lyrics.limusic.app";
+const TOPIFY_URL: &str = "https://lyrics.limusic.app";
 
-/// Answers are read in the user's order, so while Limusic is first a stalled request holds back
+/// Answers are read in the user's order, so while Topify is first a stalled request holds back
 /// lyrics another source already has. A hit or a miss comes off Cloudflare's edge in well under a
 /// second; past this the walk moves on, which costs nothing but this one answer.
-const LIMUSIC_TIMEOUT: Duration = Duration::from_secs(2);
+const TOPIFY_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// `LIMUSIC_LYRICS_URL` points a dev build at a local or staging server.
-pub(crate) fn limusic_root() -> String {
-    std::env::var("LIMUSIC_LYRICS_URL").unwrap_or_else(|_| LIMUSIC_URL.into())
+/// `TOPIFY_LYRICS_URL` points a dev build at a local or staging server.
+pub(crate) fn topify_root() -> String {
+    std::env::var("TOPIFY_LYRICS_URL").unwrap_or_else(|_| TOPIFY_URL.into())
 }
 
 #[derive(Debug, Default, Deserialize)]
-pub(crate) struct LimusicAnswer {
+pub(crate) struct TopifyAnswer {
     /// Kept a string: a value a newer server adds must not fail the parse.
     #[serde(default)]
     pub origin: String,
@@ -1308,7 +1308,7 @@ pub(crate) struct LimusicAnswer {
     pub video_id: String,
 }
 
-/// What Limusic says about a song.
+/// What Topify says about a song.
 #[derive(Debug)]
 enum Fresh {
     /// Still the revision that was named (a 304).
@@ -1319,16 +1319,16 @@ enum Fresh {
 }
 
 /// A song the server can know: not a local file, and an id that can go into the path as it is.
-fn limusic_has_ids_like(id: &str) -> bool {
+fn topify_has_ids_like(id: &str) -> bool {
     !id.is_empty()
         && id.chars().all(|c| c.is_ascii_alphanumeric() || "-_".contains(c))
         && !crate::local::is_local_song(id)
 }
 
-/// The song's name, which lets Limusic answer with another upload's lyric when this id has none:
+/// The song's name, which lets Topify answer with another upload's lyric when this id has none:
 /// title, artist and length, or nothing while the length is unknown (it could be any version).
 /// The length is whole seconds, so every listener's request is the same edge-cached URL.
-fn limusic_name(req: &LyricsRequest) -> Vec<(&'static str, String)> {
+fn topify_name(req: &LyricsRequest) -> Vec<(&'static str, String)> {
     match req.duration.filter(|d| d.is_finite() && *d > 0.0) {
         Some(d) => vec![
             ("title", req.title.trim().to_owned()),
@@ -1339,7 +1339,7 @@ fn limusic_name(req: &LyricsRequest) -> Vec<(&'static str, String)> {
     }
 }
 
-/// The id Limusic files the song's lyric under (`Lyrics::limusic_id`), from the cached lyric, or the
+/// The id Topify files the song's lyric under (`Lyrics::topify_id`), from the cached lyric, or the
 /// song's own. What votes, reports and the editor send, so they reach the lyric on screen.
 pub(crate) fn filed_id(state: &AppState, video_id: &str) -> String {
     state
@@ -1347,17 +1347,17 @@ pub(crate) fn filed_id(state: &AppState, video_id: &str) -> String {
         .get_lyrics(video_id, now_secs(), MISS_TTL_SECS)
         .flatten()
         .and_then(|json| serde_json::from_str::<Lyrics>(&json).ok())
-        .and_then(|l| l.limusic_id)
+        .and_then(|l| l.topify_id)
         .unwrap_or_else(|| video_id.to_owned())
 }
 
 /// By video id, falling back to the song's name: a typed search or a local file has neither that
 /// the server knows.
-async fn limusic_get(req: &LyricsRequest) -> Result<Option<Lyrics>, reqwest::Error> {
-    if req.searched || !limusic_has_ids_like(&req.video_id) {
+async fn topify_get(req: &LyricsRequest) -> Result<Option<Lyrics>, reqwest::Error> {
+    if req.searched || !topify_has_ids_like(&req.video_id) {
         return Ok(None);
     }
-    Ok(match limusic_fetch(&req.video_id, &limusic_name(req), None).await? {
+    Ok(match topify_fetch(&req.video_id, &topify_name(req), None).await? {
         Fresh::New(l) => Some(l),
         Fresh::Same | Fresh::Gone => None,
     })
@@ -1365,16 +1365,16 @@ async fn limusic_get(req: &LyricsRequest) -> Result<Option<Lyrics>, reqwest::Err
 
 /// The song's lyric, or with `known` (the revision the cache holds) only whether it moved: the
 /// revision is the answer's ETag, so an unchanged lyric costs a 304 off Cloudflare's edge.
-async fn limusic_fetch(
+async fn topify_fetch(
     id: &str,
     name: &[(&str, String)],
     known: Option<i64>,
 ) -> Result<Fresh, reqwest::Error> {
     let mut rb = crate::http::client()
-        .get(format!("{}/v1/lyrics/{id}", limusic_root().trim_end_matches('/')))
+        .get(format!("{}/v1/lyrics/{id}", topify_root().trim_end_matches('/')))
         .query(name)
         .header("User-Agent", LRCLIB_UA)
-        .timeout(LIMUSIC_TIMEOUT);
+        .timeout(TOPIFY_TIMEOUT);
     if let Some(revision) = known {
         rb = rb.header("If-None-Match", format!("\"{revision}\""));
     }
@@ -1383,39 +1383,39 @@ async fn limusic_fetch(
         reqwest::StatusCode::NOT_FOUND => Ok(Fresh::Gone),
         reqwest::StatusCode::NOT_MODIFIED => Ok(Fresh::Same),
         _ => {
-            let mut answer: LimusicAnswer = resp.error_for_status()?.json().await?;
+            let mut answer: TopifyAnswer = resp.error_for_status()?.json().await?;
             // A server from before the fallback doesn't name it: then it is the id asked.
             let filed = match std::mem::take(&mut answer.video_id) {
                 v if v.is_empty() => id.to_owned(),
                 v => v,
             };
-            let lyrics = limusic_to_lyrics(answer).map(|l| Lyrics { limusic_id: Some(filed), ..l });
+            let lyrics = topify_to_lyrics(answer).map(|l| Lyrics { topify_id: Some(filed), ..l });
             Ok(lyrics.map_or(Fresh::Gone, Fresh::New))
         }
     }
 }
 
-pub(crate) fn limusic_to_lyrics(a: LimusicAnswer) -> Option<Lyrics> {
+pub(crate) fn topify_to_lyrics(a: TopifyAnswer) -> Option<Lyrics> {
     let via = matches!(a.origin.as_str(), "unison" | "boidu" | "lyricsplus")
         .then(|| provider_name(&a.origin).to_string());
     // The service sends five at most; no more than that is ever kept or shown.
     let authors = a.authors.into_iter().filter(|h| !h.trim().is_empty()).take(5).collect();
-    Some(Lyrics { revision: a.revision, authors, via, ..from_parsed("Limusic", a.lines)? })
+    Some(Lyrics { revision: a.revision, authors, via, ..from_parsed("Topify", a.lines)? })
 }
 
-/// The Limusic source is switched on in Settings.
-fn limusic_on(state: &AppState) -> bool {
+/// The Topify source is switched on in Settings.
+fn topify_on(state: &AppState) -> bool {
     let order = provider_order(state.db.get_setting("lyrics_providers").as_deref());
-    order.iter().any(|(id, on)| *id == "limusic" && *on)
+    order.iter().any(|(id, on)| *id == "topify" && *on)
 }
 
-/// Whether to tell Limusic about lyrics we just got from a provider it mirrors. Word-timed only,
+/// Whether to tell Topify about lyrics we just got from a provider it mirrors. Word-timed only,
 /// which is all it stores; never for a search (not the video's own lyrics) or a local file; and
-/// not when the user has switched the Limusic source off, which is the off switch.
-fn hint_due(l: &Lyrics, limusic_on: bool, req: &LyricsRequest) -> bool {
+/// not when the user has switched the Topify source off, which is the off switch.
+fn hint_due(l: &Lyrics, topify_on: bool, req: &LyricsRequest) -> bool {
     matches!(l.provider.as_str(), "boidu" | "unison" | "lyricsplus")
         && word_timed(l)
-        && limusic_on
+        && topify_on
         && !req.searched
         && !crate::local::is_local_song(&req.video_id)
 }
@@ -1423,7 +1423,7 @@ fn hint_due(l: &Lyrics, limusic_on: bool, req: &LyricsRequest) -> bool {
 /// Fire and forget: one small POST per song per install (the hit is cached after), the answer is
 /// ignored and a failure is only logged. It never holds up the lyrics.
 fn send_hint(state: &AppState, req: &LyricsRequest, l: &Lyrics) {
-    if !hint_due(l, limusic_on(state), req) {
+    if !hint_due(l, topify_on(state), req) {
         return;
     }
     let mut body = serde_json::json!({
@@ -1438,7 +1438,7 @@ fn send_hint(state: &AppState, req: &LyricsRequest, l: &Lyrics) {
     if let Some(d) = req.duration.filter(|d| *d > 0.0) {
         body["duration"] = d.into();
     }
-    let url = format!("{}/v1/hints", limusic_root().trim_end_matches('/'));
+    let url = format!("{}/v1/hints", topify_root().trim_end_matches('/'));
     tauri::async_runtime::spawn(async move {
         let sent = crate::http::client()
             .post(url)
@@ -1448,7 +1448,7 @@ fn send_hint(state: &AppState, req: &LyricsRequest, l: &Lyrics) {
             .send()
             .await;
         if let Err(e) = sent {
-            tracing::debug!(error = %e, "lyrics: Limusic hint failed");
+            tracing::debug!(error = %e, "lyrics: Topify hint failed");
         }
     });
 }
@@ -2511,7 +2511,7 @@ mod tests {
         let song = Lyrics {
             synced: true,
             lines: vec![line, LyricLine::simple(Some(15_000), "cut".into())],
-            limusic_id: Some("song".into()),
+            topify_id: Some("song".into()),
             revision: Some(7),
             ..Default::default()
         };
@@ -2525,7 +2525,7 @@ mod tests {
         // A line the video cut waits for where the song picks up again.
         assert_eq!(v.lines[1].time_ms, Some(15_477));
         // Votes and edits on the video are the video's, not the song's lyric's.
-        assert_eq!((v.limusic_id, v.revision), (None, None));
+        assert_eq!((v.topify_id, v.revision), (None, None));
     }
 
     #[test]
@@ -2559,28 +2559,28 @@ mod tests {
         // Unknown and repeated ids are dropped; the ones it doesn't name follow, switched on.
         assert_eq!(
             ids(provider_order(Some("lrclib, -boidu,gone,lrclib"))),
-            "limusic,lrclib,-boidu,unison,lyricsplus,youtube,netease,qq,kugou"
+            "topify,lrclib,-boidu,unison,lyricsplus,youtube,netease,qq,kugou"
         );
-        // Named, Limusic stays where the user put it, on or off.
+        // Named, Topify stays where the user put it, on or off.
         assert_eq!(
-            ids(provider_order(Some("lrclib,limusic,boidu"))),
-            "lrclib,limusic,boidu,unison,lyricsplus,youtube,netease,qq,kugou"
+            ids(provider_order(Some("lrclib,topify,boidu"))),
+            "lrclib,topify,boidu,unison,lyricsplus,youtube,netease,qq,kugou"
         );
         assert_eq!(
-            ids(provider_order(Some("boidu,-limusic"))),
-            "boidu,-limusic,unison,lyricsplus,lrclib,youtube,netease,qq,kugou"
+            ids(provider_order(Some("boidu,-topify"))),
+            "boidu,-topify,unison,lyricsplus,lrclib,youtube,netease,qq,kugou"
         );
-        // Every source off stays every source off when a release adds one, Limusic included.
+        // Every source off stays every source off when a release adds one, Topify included.
         assert_eq!(
             ids(provider_order(Some("-boidu,-lyricsplus,-lrclib,-youtube,-netease,-qq,-kugou"))),
-            "-limusic,-boidu,-lyricsplus,-lrclib,-youtube,-netease,-qq,-kugou,-unison"
+            "-topify,-boidu,-lyricsplus,-lrclib,-youtube,-netease,-qq,-kugou,-unison"
         );
     }
 
     /// The server's answer with singers (`agent`), background vocals (`bg`) and an `origin` this
     /// app has never heard of: all must parse. Attribution names the mirrored provider.
     #[test]
-    fn limusic_answer_keeps_singers_and_ignores_what_it_does_not_know() {
+    fn topify_answer_keeps_singers_and_ignores_what_it_does_not_know() {
         let json = |origin: &str| {
             format!(
                 r#"{{"video_id":"FkxEE7wZ83c","origin":"{origin}","revision":3,"lines":[
@@ -2591,12 +2591,12 @@ mod tests {
             )
         };
         let read = |origin: &str| {
-            let a = serde_json::from_str::<LimusicAnswer>(&json(origin)).unwrap();
-            limusic_to_lyrics(a).unwrap()
+            let a = serde_json::from_str::<TopifyAnswer>(&json(origin)).unwrap();
+            topify_to_lyrics(a).unwrap()
         };
         let l = read("community");
         assert!(l.synced);
-        assert_eq!(l.source, "Limusic");
+        assert_eq!(l.source, "Topify");
         assert_eq!(l.lines.len(), 2);
         assert_eq!(l.lines[0].words.as_ref().unwrap()[1].end_ms, 2500);
         assert_eq!(l.lines[1].romanized.as_deref(), Some("oh"));
@@ -2605,23 +2605,23 @@ mod tests {
         assert!(!words[0].bg && words[1].bg);
         assert_eq!(l.via, None);
         let boidu = read("boidu");
-        assert_eq!((boidu.source.as_str(), boidu.via.as_deref()), ("Limusic", Some("Boidu")));
+        assert_eq!((boidu.source.as_str(), boidu.via.as_deref()), ("Topify", Some("Boidu")));
         assert_eq!(read("unison").via.as_deref(), Some("Unison"));
         assert_eq!(read("lyricsplus").via.as_deref(), Some("LyricsPlus"));
         assert_eq!(read("something-new").via, None);
         assert_eq!(l.revision, Some(3));
         assert!(l.authors.is_empty(), "no authors in the answer, none kept");
-        let credited: LimusicAnswer = serde_json::from_str(
+        let credited: TopifyAnswer = serde_json::from_str(
             r#"{"origin":"community","revision":4,"authors":["carla","","moss_fern","a","b","c","d"],
             "lines":[{"time_ms":1,"text":"x","words":[{"text":"x","start_ms":1,"end_ms":9}]}]}"#,
         )
         .unwrap();
-        let l = limusic_to_lyrics(credited).unwrap();
+        let l = topify_to_lyrics(credited).unwrap();
         assert_eq!(l.authors, ["carla", "moss_fern", "a", "b", "c"], "five at most, no blanks");
         let json = serde_json::to_string(&l).unwrap();
         assert_eq!(serde_json::from_str::<Lyrics>(&json).unwrap().authors, l.authors, "cached");
-        let empty = LimusicAnswer { origin: "community".into(), ..Default::default() };
-        assert!(limusic_to_lyrics(empty).is_none());
+        let empty = TopifyAnswer { origin: "community".into(), ..Default::default() };
+        assert!(topify_to_lyrics(empty).is_none());
     }
 
     /// `agent` and `bg` came later than the lyrics cache: what is stored without them still reads,
@@ -2718,12 +2718,12 @@ mod tests {
     }
 
     #[test]
-    fn a_cached_lyric_is_rechecked_when_it_is_old_enough_and_limusic_could_win() {
+    fn a_cached_lyric_is_rechecked_when_it_is_old_enough_and_topify_could_win() {
         const DAY: i64 = 24 * 3600;
         let order = provider_order(None);
         let due = |l: &Lyrics, age| recheck_due(l, age, &order, false);
-        // Limusic's own: by revision, after a day.
-        let ours = cached("limusic", true);
+        // Topify's own: by revision, after a day.
+        let ours = cached("topify", true);
         assert_eq!(due(&ours, DAY - 1), None);
         assert_eq!(due(&ours, DAY + 1), Some(Recheck::Revision));
         // Anything else: after a week.
@@ -2733,16 +2733,16 @@ mod tests {
         // Another source pinned (picked by hand, or nudged) is never touched, whatever its age.
         let pinned = Lyrics { pinned: true, ..cached("lrclib", true) };
         assert_eq!(due(&pinned, 400 * DAY), None);
-        // Limusic pinned still follows its revisions (#722).
+        // Topify pinned still follows its revisions (#722).
         let pinned = Lyrics { pinned: true, ..ours.clone() };
         assert_eq!(due(&pinned, DAY - 1), None);
         assert_eq!(due(&pinned, DAY + 1), Some(Recheck::Revision));
-        // The Limusic source switched off is the off switch for this too.
-        let off = provider_order(Some("-limusic"));
+        // The Topify source switched off is the off switch for this too.
+        let off = provider_order(Some("-topify"));
         assert_eq!(recheck_due(&ours, 9 * DAY, &off, false), None);
         assert_eq!(recheck_due(&theirs, 9 * DAY, &off, false), None);
-        // Below a source whose synced lyric a fresh walk would stop at, Limusic can't win.
-        let below = provider_order(Some("lrclib,limusic"));
+        // Below a source whose synced lyric a fresh walk would stop at, Topify can't win.
+        let below = provider_order(Some("lrclib,topify"));
         assert_eq!(recheck_due(&theirs, 9 * DAY, &below, false), None);
         // Unless that lyric is one the walk would not have stopped at: line-synced with word
         // timing preferred, or plain.
@@ -2756,7 +2756,7 @@ mod tests {
     #[test]
     fn a_recheck_replaces_the_cache_only_for_a_newer_or_new_answer() {
         const NOW: i64 = 1_000_000;
-        let path = std::env::temp_dir().join("limusic-lyrics-recheck-test.sqlite");
+        let path = std::env::temp_dir().join("topify-lyrics-recheck-test.sqlite");
         std::fs::remove_file(&path).ok();
         let db = Db::open(&path).unwrap();
         let put = |id: &str, l: &Lyrics| {
@@ -2766,14 +2766,14 @@ mod tests {
             db.get_lyrics_row(id, NOW, MISS_TTL_SECS)
                 .map(|(json, at)| (serde_json::from_str::<Lyrics>(&json.unwrap()).unwrap(), at))
         };
-        let ours = Lyrics { revision: Some(3), ..cached("limusic", true) };
+        let ours = Lyrics { revision: Some(3), ..cached("topify", true) };
         let newer = || Lyrics {
             revision: Some(4),
             lines: vec![
                 LyricLine::simple(Some(7), "b".into()),
                 LyricLine::simple(Some(9), "c".into()),
             ],
-            ..cached("Limusic", true)
+            ..cached("Topify", true)
         };
 
         // Unchanged (a 304), or no answer: the row stays as it is.
@@ -2787,7 +2787,7 @@ mod tests {
         let (l, at) = row("same").unwrap();
         assert_eq!(
             (l.revision, l.provider.as_str(), l.lines[0].text.as_str(), at),
-            (Some(4), "limusic", "b", NOW)
+            (Some(4), "topify", "b", NOW)
         );
 
         // The same lines, credited to a new name: the footer is redrawn.
@@ -2799,7 +2799,7 @@ mod tests {
         // The same lines under a revision the old row didn't know: kept, nothing to redraw.
         let unnumbered = Lyrics { revision: None, ..ours.clone() };
         put("old-row", &unnumbered);
-        let again = Lyrics { source: "limusic".into(), ..ours.clone() };
+        let again = Lyrics { source: "topify".into(), ..ours.clone() };
         assert!(!apply_recheck(
             &db,
             "old-row",
@@ -2821,9 +2821,9 @@ mod tests {
         assert!(!apply_recheck(&db, "other", Recheck::Ask, &theirs, Ok(Fresh::Gone), NOW));
         assert_eq!(row("other").unwrap().0.provider, "lrclib");
         assert!(!apply_recheck(&db, "other", Recheck::Ask, &theirs, Err("offline".into()), NOW));
-        assert_eq!(row("other").unwrap().1, NOW - RECHECK_OTHER_SECS + RECHECK_LIMUSIC_SECS);
+        assert_eq!(row("other").unwrap().1, NOW - RECHECK_OTHER_SECS + RECHECK_TOPIFY_SECS);
         assert!(apply_recheck(&db, "other", Recheck::Ask, &theirs, Ok(Fresh::New(newer())), NOW));
-        assert_eq!(row("other").unwrap().0.provider, "limusic");
+        assert_eq!(row("other").unwrap().0.provider, "topify");
 
         // Pinned or nudged while the request was away: the answer is dropped.
         put("pinned", &Lyrics { pinned: true, offset_ms: 120, ..ours.clone() });
@@ -2880,18 +2880,18 @@ mod tests {
     }
 
     /// Against a local copy of the service, on a song of its own (the environment of
-    /// `limusic::tests::local_service`).
+    /// `topify::tests::local_service`).
     #[tokio::test]
     #[ignore = "needs a local lyrics server"]
     async fn local_service_recheck() {
-        let admin = std::env::var("LIMUSIC_TEST_ADMIN").unwrap();
-        let published = crate::limusic::publish_for_test(&admin, "DDDDDDDDDDD").await;
-        let Fresh::New(l) = limusic_fetch("DDDDDDDDDDD", &[], None).await.unwrap() else {
+        let admin = std::env::var("TOPIFY_TEST_ADMIN").unwrap();
+        let published = crate::topify::publish_for_test(&admin, "DDDDDDDDDDD").await;
+        let Fresh::New(l) = topify_fetch("DDDDDDDDDDD", &[], None).await.unwrap() else {
             panic!("the song has a lyric");
         };
         let revision = l.revision.expect("the answer names its revision");
         assert_eq!(revision, published);
-        assert_eq!(l.limusic_id.as_deref(), Some("DDDDDDDDDDD"));
+        assert_eq!(l.topify_id.as_deref(), Some("DDDDDDDDDDD"));
         // Another upload of the song, which has no lyric of its own: found by name, and the
         // answer says where the lyric is filed. No length, no name: it could be any version.
         let name = |d: &str| {
@@ -2901,34 +2901,34 @@ mod tests {
                 ("duration", d.into()),
             ]
         };
-        let Ok(Fresh::New(twin)) = limusic_fetch("TTTTTTTTTTT", &name("201"), None).await else {
+        let Ok(Fresh::New(twin)) = topify_fetch("TTTTTTTTTTT", &name("201"), None).await else {
             panic!("another upload of the song has its lyric");
         };
         assert_eq!(
-            (twin.limusic_id.as_deref(), twin.revision),
+            (twin.topify_id.as_deref(), twin.revision),
             (Some("DDDDDDDDDDD"), Some(revision))
         );
-        assert!(matches!(limusic_fetch("TTTTTTTTTTT", &name("205"), None).await, Ok(Fresh::Gone)));
-        assert!(matches!(limusic_fetch("TTTTTTTTTTT", &[], None).await, Ok(Fresh::Gone)));
-        assert!(matches!(limusic_fetch("DDDDDDDDDDD", &[], Some(revision)).await, Ok(Fresh::Same)));
+        assert!(matches!(topify_fetch("TTTTTTTTTTT", &name("205"), None).await, Ok(Fresh::Gone)));
+        assert!(matches!(topify_fetch("TTTTTTTTTTT", &[], None).await, Ok(Fresh::Gone)));
+        assert!(matches!(topify_fetch("DDDDDDDDDDD", &[], Some(revision)).await, Ok(Fresh::Same)));
         assert!(matches!(
-            limusic_fetch("DDDDDDDDDDD", &[], Some(revision - 1)).await,
+            topify_fetch("DDDDDDDDDDD", &[], Some(revision - 1)).await,
             Ok(Fresh::New(_))
         ));
-        assert!(matches!(limusic_fetch("ZZZZZZZZZZZ", &[], None).await, Ok(Fresh::Gone)));
-        assert!(matches!(limusic_fetch("ZZZZZZZZZZZ", &[], Some(1)).await, Ok(Fresh::Gone)));
+        assert!(matches!(topify_fetch("ZZZZZZZZZZZ", &[], None).await, Ok(Fresh::Gone)));
+        assert!(matches!(topify_fetch("ZZZZZZZZZZZ", &[], Some(1)).await, Ok(Fresh::Gone)));
     }
 
     #[test]
-    fn limusic_holds_no_source_back() {
+    fn topify_holds_no_source_back() {
         let slots = |s| start_slots(provider_order(s));
-        assert_eq!(slots(None)[..3], [("limusic", 0), ("boidu", 0), ("unison", 1)]);
+        assert_eq!(slots(None)[..3], [("topify", 0), ("boidu", 0), ("unison", 1)]);
         // Lower down it shares the slot of the source after it; switched off it isn't asked.
         assert_eq!(
-            slots(Some("boidu,limusic,unison"))[..3],
-            [("boidu", 0), ("limusic", 1), ("unison", 1)]
+            slots(Some("boidu,topify,unison"))[..3],
+            [("boidu", 0), ("topify", 1), ("unison", 1)]
         );
-        assert_eq!(slots(Some("-limusic,boidu,unison"))[..2], [("boidu", 0), ("unison", 1)]);
+        assert_eq!(slots(Some("-topify,boidu,unison"))[..2], [("boidu", 0), ("unison", 1)]);
     }
 
     #[test]
@@ -2957,9 +2957,9 @@ mod tests {
             assert!(hint_due(&lyrics(p, true), true, &plain), "{p}");
         }
         assert!(!hint_due(&lyrics("lrclib", true), true, &plain));
-        assert!(!hint_due(&lyrics("limusic", true), true, &plain), "its own answer");
+        assert!(!hint_due(&lyrics("topify", true), true, &plain), "its own answer");
         assert!(!hint_due(&lyrics("unison", false), true, &plain), "no words");
-        assert!(!hint_due(&lyrics("unison", true), false, &plain), "Limusic switched off");
+        assert!(!hint_due(&lyrics("unison", true), false, &plain), "Topify switched off");
         assert!(!hint_due(&lyrics("unison", true), true, &req("FkxEE7wZ83c", true)), "search");
         let local = req(&format!("{}/music/a.flac", crate::local::SONG_PREFIX), false);
         assert!(!hint_due(&lyrics("unison", true), true, &local), "local file");
@@ -3108,7 +3108,7 @@ mod tests {
 
     /// Are the external providers still alive? Hits them all for real, so it is NOT in the default
     /// run (context/17: network tests are opt-in, or `cargo test` fails offline):
-    ///   cargo test -p limusic-app --lib -- --ignored --nocapture
+    ///   cargo test -p topify-app --lib -- --ignored --nocapture
     ///
     /// This exists because a provider that is *broken* and a provider that simply *has no lyrics
     /// for this track* both return `Ok(None)`, and nothing else in the chain can tell them apart:

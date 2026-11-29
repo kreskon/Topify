@@ -62,9 +62,9 @@
 	import { match } from '$lib/localsearch';
 	import { HOTKEY_ACTIONS } from '$lib/hotkeys.svelte';
 	import GlobalHotkeysSettings from '$lib/components/GlobalHotkeysSettings.svelte';
-	import LimusicAccountSettings from './LimusicAccountSettings.svelte';
-	import LimusicNotes from './LimusicNotes.svelte';
-	import { limusic } from '$lib/limusic.svelte';
+	import TopifyAccountSettings from './TopifyAccountSettings.svelte';
+	import TopifyNotes from './TopifyNotes.svelte';
+	import { topify } from '$lib/topify.svelte';
 	import LyricsSourcesSettings from '$lib/components/LyricsSourcesSettings.svelte';
 	import EnhancedLyricsSettings from '$lib/components/EnhancedLyricsSettings.svelte';
 	import LanguagePicker from '$lib/components/LanguagePicker.svelte';
@@ -74,8 +74,8 @@
 		{ id: 'general', label: t('settings.tabs.general'), hint: t('settings.tabs.general_hint'), icon: Settings02Icon },
 		{ id: 'themes', label: t('settings.tabs.themes'), hint: t('settings.tabs.themes_hint'), icon: PaintBoardIcon },
 		{ id: 'playback', label: t('settings.tabs.playback'), hint: t('settings.tabs.playback_hint'), icon: PlayCircleIcon },
-		// Only once the service has said it takes contributions (`limusic.available`).
-		...(limusic.available
+		// Only once the service has said it takes contributions (`topify.available`).
+		...(topify.available
 			? [{ id: 'contributing' as const, label: t('settings.tabs.contributing'), hint: t('settings.tabs.contributing_hint'), icon: PencilEdit02Icon }]
 			: []),
 		{ id: 'hotkeys', label: t('settings.tabs.hotkeys'), hint: t('settings.tabs.hotkeys_hint'), icon: KeyboardIcon },
@@ -142,7 +142,7 @@
 				ui.settingsFocus = null;
 				load();
 				loadKaraoke();
-			} else if (ui.settingsFocus === 'limusic') {
+			} else if (ui.settingsFocus === 'topify') {
 				tab = 'contributing';
 				ui.settingsFocus = null;
 				load();
@@ -192,7 +192,7 @@
 		diagError = '';
 		try {
 			const path = await save({
-				defaultPath: `limusic-diagnostics-${new Date().toISOString().slice(0, 10)}.txt`,
+				defaultPath: `topify-diagnostics-${new Date().toISOString().slice(0, 10)}.txt`,
 				filters: [{ name: 'Text', extensions: ['txt'] }]
 			});
 			if (!path) return;
@@ -216,7 +216,7 @@
 				version,
 				system
 			});
-			await api.openExternal(`https://github.com/SimoHypers/limusic/issues/new?${q}`);
+			await api.openExternal(`https://github.com/kreskon/Topify/issues/new?${q}`);
 		} catch (e) {
 			diagError = String(e);
 		}
@@ -852,8 +852,8 @@
 								class={active ? 'text-primary' : ''}
 							/>
 							<span class="truncate">{tb.label}</span>
-							{#if tb.id === 'contributing' && limusic.unreadNotes > 0}
-								<span class="ml-auto size-2 shrink-0 rounded-full bg-primary" aria-label={t('limusic.notes_unread')}></span>
+							{#if tb.id === 'contributing' && topify.unreadNotes > 0}
+								<span class="ml-auto size-2 shrink-0 rounded-full bg-primary" aria-label={t('topify.notes_unread')}></span>
 							{/if}
 						</button>
 					{/each}
@@ -1202,17 +1202,17 @@
 							</div>
 						</section>
 					{:else if tab === 'contributing'}
-						<!-- Limusic Lyrics: who you are there, and how lyrics get added. Its own tab: as a
+						<!-- Topify Lyrics: who you are there, and how lyrics get added. Its own tab: as a
 						     section at the bottom of Playback nobody found it. -->
 						<section class={GROUP}>
-							<h3 class={LABEL}>{t('limusic.account')}</h3>
-							<LimusicAccountSettings />
+							<h3 class={LABEL}>{t('topify.account')}</h3>
+							<TopifyAccountSettings />
 						</section>
-						<LimusicNotes group={GROUP} label={LABEL} />
+						<TopifyNotes group={GROUP} label={LABEL} />
 						<section class={GROUP}>
-							<h3 class={LABEL}>{t('limusic.how_title')}</h3>
+							<h3 class={LABEL}>{t('topify.how_title')}</h3>
 							<div data-settings-card class={CARD}>
-								{#each [{ title: t('limusic.how_open'), hint: t('limusic.how_open_hint'), icon: MusicNote01Icon }, { title: t('lyrics_editor.how_tap'), hint: t('lyrics_editor.how_tap_hint'), icon: Tap01Icon }, { title: t('lyrics_editor.how_send'), hint: t('lyrics_editor.how_send_hint'), icon: SentIcon }] as h (h.title)}
+								{#each [{ title: t('topify.how_open'), hint: t('topify.how_open_hint'), icon: MusicNote01Icon }, { title: t('lyrics_editor.how_tap'), hint: t('lyrics_editor.how_tap_hint'), icon: Tap01Icon }, { title: t('lyrics_editor.how_send'), hint: t('lyrics_editor.how_send_hint'), icon: SentIcon }] as h (h.title)}
 									<div class="flex items-center gap-3.5 px-4 py-3">
 										<span class="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-muted">
 											<HugeiconsIcon icon={h.icon} class="size-[18px]" />
@@ -1224,7 +1224,7 @@
 									</div>
 								{/each}
 								<div class="flex flex-wrap items-center gap-3 px-4 py-3">
-									<p class="min-w-40 flex-1 text-xs text-muted-foreground">{t('limusic.open_editor_hint')}</p>
+									<p class="min-w-40 flex-1 text-xs text-muted-foreground">{t('topify.open_editor_hint')}</p>
 									<Button
 										size="sm"
 										onclick={() => {
@@ -1232,7 +1232,7 @@
 											goto('/lyrics-editor');
 										}}
 									>
-										{t('limusic.open_editor')}
+										{t('topify.open_editor')}
 									</Button>
 								</div>
 							</div>
@@ -1293,7 +1293,7 @@
 							class="mb-7 rounded-xl border bg-gradient-to-br from-primary/8 to-transparent px-4 py-4"
 						>
 							<div class="flex items-center gap-2">
-								<span class="font-heading text-lg font-bold">Limusic</span>
+								<span class="font-heading text-lg font-bold">Topify</span>
 								{#if version}
 									<span
 										class="rounded-full bg-primary/12 px-2 py-0.5 text-[11px] font-semibold text-primary"
@@ -1545,7 +1545,7 @@
 
 {#snippet clientList()}
 	<p class="mb-3 max-w-prose text-xs leading-relaxed text-muted-foreground">
-		{t('settings.general.stream_clients_hint', { var: 'LIMUSIC_DISABLED_CLIENTS' })}
+		{t('settings.general.stream_clients_hint', { var: 'TOPIFY_DISABLED_CLIENTS' })}
 	</p>
 	<div class="flex flex-col gap-2">
 		{#each clients as name (name)}
