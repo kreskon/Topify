@@ -10,10 +10,6 @@
   <a href="https://github.com/kreskon/Topify/releases/latest"><img alt="GitHub Downloads" src="https://img.shields.io/github/downloads/kreskon/Topify/total?style=for-the-badge&label=DOWNLOADS&color=a4c400"></a>
   <a href="https://github.com/kreskon/Topify/releases/latest"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/kreskon/Topify?display_name=release&style=for-the-badge&color=a10935"></a>
   <img alt="License" src="https://img.shields.io/github/license/kreskon/Topify?style=for-the-badge&color=1881cc">
-  <a href="https://hosted.weblate.org/engage/limusic/"><img alt="Translation status" src="https://img.shields.io/weblate/progress/topify?server=https%3A%2F%2Fhosted.weblate.org&style=for-the-badge&label=TRANSLATED&color=6a3fb5"></a>
-  <a href="https://limusic.app"><img alt="Website" src="https://img.shields.io/badge/WEBSITE-topify-e5486e?style=for-the-badge"></a>
-  <a href="https://discord.gg/jWWydPV3FF"><img alt="Discord" src="https://img.shields.io/badge/DISCORD-join-5865F2?style=for-the-badge&logo=discord&logoColor=white"></a>
-  <a href="https://ko-fi.com/simohypers"><img alt="Support on Ko-fi" src="https://img.shields.io/badge/KO--FI-support-ff5e5b?style=for-the-badge&logo=kofi&logoColor=white"></a>
   <br>
   <img alt="Linux" src="https://img.shields.io/badge/Linux-FCC624?style=for-the-badge&logo=linux&logoColor=black">
   <img alt="Windows" src="https://img.shields.io/badge/Windows-0078D6?style=for-the-badge&logoColor=white">
@@ -28,15 +24,6 @@ playback engine behind [Metrolist](https://github.com/mostafaalagamy/Metrolist),
 YouTube Music client, and grew from there.
 
 </div>
-
----
-
-## Community
-
-Help, ideas, bug hunting and the first word on new versions and betas all happen on the Topify
-Discord.
-
-<a href="https://discord.gg/jWWydPV3FF"><img alt="Join the Discord" src="https://img.shields.io/badge/Join_the_Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" height="40"></a>
 
 ---
 
@@ -112,7 +99,7 @@ Discord.
 - Adaptive colors from the playing cover
 - Material You, or your wallpaper's colors through Matugen, wallust or pywal
 - A custom app icon
-- Twenty-six languages, more on [Weblate](https://hosted.weblate.org/projects/limusic/)
+- Twenty-six languages
 
 </td>
 </tr>
@@ -285,27 +272,9 @@ Tunnel), then paste the `wss://` URL into the Listen Together panel in the app.
 
 ## Translations
 
-Topify is translated on [Weblate](https://hosted.weblate.org/engage/limusic/),
-who host it free for libre projects.
-
-<a href="https://hosted.weblate.org/engage/limusic/">
-  <img src="https://hosted.weblate.org/widget/limusic/ui/multi-auto.svg" alt="Translation status">
-</a>
-
-Twenty-six languages ship in the app today, and the badge above shows everything
-else in flight.
-
-**Translate on Weblate, not in a pull request.** Weblate keeps its own copy of
-the catalogs, so a hand-edited `fr.json` merged here puts the two out of sync
-and the next batch of real translations arrives as a merge conflict. Weblate
-also shows you the English original beside each string, flags translations that
-went stale when the English changed, checks that placeholders like `{count}`
-survived, and opens the pull request for you. Anything untranslated falls back
-to English in the app, so partial work is safe to submit.
-
-`en.json` is the exception: it changes by hand, in whichever pull request
-changes the UI. Switching a finished language on in the picker takes a small
-code change too, see [CONTRIBUTING.md](CONTRIBUTING.md#translations).
+Translations live in `ui/src/lib/locales/`, one JSON file per language, with `en.json`
+as the source of truth. Anything untranslated falls back to English. See
+[CONTRIBUTING.md](CONTRIBUTING.md#translations).
 
 ---
 
@@ -348,13 +317,6 @@ Windows and macOS instructions live in [docs/BUILD-PLATFORMS.md](docs/BUILD-PLAT
    <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=kreskon/Topify&type=date&legend=top-left" />
  </picture>
 </a>
-
----
-
-## Support
-
-Topify is free and stays free. If it earned a coffee,
-[ko-fi.com/simohypers](https://ko-fi.com/simohypers) is where to leave one.
 
 ---
 
