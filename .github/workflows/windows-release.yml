@@ -12,7 +12,7 @@ name: Windows release binaries
 #
 # Requires repo secrets (Settings ▸ Secrets and variables ▸ Actions):
 #   TAURI_SIGNING_PRIVATE_KEY           contents of ~/.tauri/topify.key
-#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  empty string (the key has no password)
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  contents of ~/.tauri/topify.key.password.txt (the key is password-protected)
 #   LASTFM_API_KEY / LASTFM_API_SECRET  Last.fm credentials (optional — warn-only if absent)
 # Without the signing pair the bundler emits no .sig and this job fails loudly rather than
 # shipping an unsignable update.
@@ -339,6 +339,10 @@ jobs:
           set -euo pipefail
           if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
             echo "::error::TAURI_SIGNING_PRIVATE_KEY secret is not set — the build would produce unsignable installers"
+            exit 1
+          fi
+          if [ -z "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" ]; then
+            echo "::error::TAURI_SIGNING_PRIVATE_KEY_PASSWORD secret is not set — the signing key is password-protected"
             exit 1
           fi
 

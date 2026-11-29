@@ -257,6 +257,10 @@ jobs:
             echo "::error::TAURI_SIGNING_PRIVATE_KEY secret is not set — the build would produce an unsignable AppImage"
             exit 1
           fi
+          if [ -z "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" ]; then
+            echo "::error::TAURI_SIGNING_PRIVATE_KEY_PASSWORD secret is not set — the signing key is password-protected"
+            exit 1
+          fi
           (cd ui && pnpm build)
           # beforeBuildCommand is emptied because we just ran it, deterministically. Left on, tauri
           # runs `pnpm build` from the repo root — which has no package.json, so which of the two
