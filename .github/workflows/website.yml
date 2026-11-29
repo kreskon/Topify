@@ -1,9 +1,7 @@
 name: Deploy website
 
 on:
-  push:
-    branches: [master]
-    paths: ['website/**', '.github/workflows/website.yml']
+  # Manual only until the screenshots are retaken: they still show the old brand and account.
   workflow_dispatch:
 
 permissions:
