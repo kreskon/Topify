@@ -111,11 +111,7 @@ setup.
 Translations live in `ui/src/lib/locales/` as nested JSON, one file per language,
 with `en.json` as the source of truth.
 
-**Use [Weblate](https://hosted.weblate.org/projects/limusic/) rather than editing
-the JSON by hand.** It shows you the English original beside each string, flags
-translations that went stale when the English changed, and opens the pull request
-for you. Hand-edited JSON tends to drift out of sync with `en.json` within a
-release or two.
+Edit the JSON in a pull request and keep the keys in sync with `en.json`.
 
 Two things to know:
 
