@@ -127,10 +127,13 @@ Adding a new language: Weblate creates the JSON file, then import it in
 
 ## House conventions
 
-- **Icons: [HugeIcons](https://hugeicons.com) only** (`@hugeicons/svelte` plus
-  `@hugeicons/core-free-icons`). Not Lucide, not a second icon set, not inline
-  SVGs. Every icon draws at stroke 2 (one rule in `layout.css`); don't pass
-  `strokeWidth` unless an icon really needs a different weight.
+- **Icons: [Lucide](https://lucide.dev) only** (`@lucide/svelte`). Brand logos
+  and the few custom icons come only from `$lib/icons` (`brands/`, `local/`),
+  never as inline SVGs in components. An icon held in data is typed `AppIcon`
+  and drawn with `Icon.svelte`. Stroke 2 is Lucide's default; don't pass
+  `strokeWidth` unless an icon really needs a different weight. Don't bring
+  Hugeicons back: `icons.check.ts` fails on any `@hugeicons/*` import or
+  dependency.
 - **UI primitives: shadcn-svelte** before hand-rolling a component.
 - **The frontend never talks to YouTube.** Everything YouTube-shaped stays
   behind the Rust command boundary; the UI goes through Tauri commands and
