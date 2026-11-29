@@ -7,3 +7,7 @@
 - Account linking (Discord/GitHub) for lyrics, the anonymous contributor account and the Contributing tab in Settings.
 - Notes from reviewers on your lyrics.
 - Team and leaderboard pages, in the app and on the website.
+- Device link (pairing with the original author's phone app over their sync server): the Devices tab in Settings; a saved pairing is deleted at startup.
+- The phone as a remote for this desktop: its play/pause, skips, seeks, volume and queue edits.
+- Continue here, both ways: moving what plays from the phone to this desktop, or from here to the phone.
+- The device picker ("Play on") in the player bar, and the player bar, queue panel and OS media widget showing and controlling the phone's playback while it plays.

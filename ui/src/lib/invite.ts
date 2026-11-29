@@ -1,5 +1,4 @@
-// Invites for Listen Together rooms and device-link pairing codes: `CODE` on the default server,
-// `CODE@host` on any other. Shared by the Listen Together dialog and the Devices tab.
+// Invites for Listen Together rooms: `CODE` on the default server, `CODE@host` on any other.
 
 // An invite bundles the server + code so a guest only pastes one thing: `<code>@<host>`.
 // `wss://` and the `/ws` path are implied, so the usual invite stays short and typable.
