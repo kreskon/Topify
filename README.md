@@ -69,7 +69,7 @@ YouTube Music client, and grew from there.
 
 **Together**
 
-- Listen Together rooms with friends
+- Listen Together rooms (off until Topify has its own server)
 - Last.fm and ListenBrainz scrobbling
 - Discord Rich Presence
 
@@ -120,14 +120,6 @@ YouTube Music client, and grew from there.
 | Linux (Fedora/RHEL) | `.rpm` | Needs `mpv-libs` installed (`sudo dnf install mpv-libs`). No updates, redownload each release |
 | macOS 15+ (Apple Silicon) | `.dmg` | Self-updating. Unsigned, so the first launch needs `xattr -dr com.apple.quarantine /Applications/topify.app` |
 | macOS (Intel) | none | Build from source, see [docs/BUILD-PLATFORMS.md](docs/BUILD-PLATFORMS.md) |
-
-Community-maintained repositories, packaged and updated by their maintainers rather than by this project:
-
-| Platform | Source | Notes |
-|---|---|---|
-| Linux (Arch) | [AUR](https://aur.archlinux.org/packages/topify-bin) | `yay -S topify-bin`, or `yay -S topify-bin-prerelease` for release candidates. Maintained by [@xiryuudev](https://github.com/xiryuudev), updates through pacman |
-| Linux (Fedora COPR) | [COPR](https://copr.fedorainfracloud.org/coprs/oguzkarayemis/topify/) | `sudo dnf copr enable oguzkarayemis/topify` then `sudo dnf install topify`. Maintained by [@oguzkarayemis](https://github.com/oguzkarayemis), updates through dnf |
-| Linux (openSUSE Tumbleweed) | [OBS](https://build.opensuse.org/package/show/home:itachi_re/topify) | `sudo zypper ar -p 100 https://download.opensuse.org/repositories/home:/itachi_re/openSUSE_Tumbleweed/home:itachi_re.repo` then `sudo zypper install topify`. Maintained by [@itachi-re](https://github.com/itachi-re), updates through zypper. The repo carries the maintainer's other packages too, so `-p 100` keeps it below the distro repos |
 
 ---
 
@@ -214,18 +206,8 @@ minutes keep their vocals, and karaoke is off while a proxy is set.
 
 ## Listen Together
 
-Synced listening with friends. Everyone streams their own audio from YouTube;
-the room only relays play/pause, seeks, track changes and the queue. Rooms have
-join codes and the host approves every join and every track suggestion.
-
-Rooms run on the project's server by default. To host your own relay:
-
-```bash
-cargo run -p sync-server        # plain WebSocket on 0.0.0.0:8080
-```
-
-Front it with something that terminates TLS (Tailscale Funnel, Cloudflare
-Tunnel), then paste the `wss://` URL into the Listen Together panel in the app.
+Synced listening with friends is switched off until Topify has its own server.
+Self-hosting a relay with `crates/sync-server` is planned.
 
 ---
 
@@ -245,10 +227,12 @@ Fedora:
 sudo dnf install mpv-libs mpv-libs-devel webkit2gtk4.1-devel \
   gcc gcc-c++ make openssl-devel librsvg2-devel
 cd ui && pnpm install && cd ..
-cargo tauri build
+cargo tauri build --no-bundle
 ```
 
-Windows and macOS instructions live in [docs/BUILD-PLATFORMS.md](docs/BUILD-PLATFORMS.md).
+Signed installers need the updater key, see
+[Release signing](docs/BUILD-PLATFORMS.md#release-signing). Windows and macOS instructions live in
+[docs/BUILD-PLATFORMS.md](docs/BUILD-PLATFORMS.md).
 
 ---
 

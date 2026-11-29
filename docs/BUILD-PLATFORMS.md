@@ -14,8 +14,9 @@ auto-merges the platform file over the base for the current OS.
 
 - **Rust** (stable, via rustup) and the Tauri CLI: `cargo install tauri-cli --version "^2"`.
 - **Node + pnpm**, then install the UI deps once: `cd ui && pnpm install`.
-- Build command everywhere: `cd ui && pnpm build` then `cargo tauri build` (the config's
-  `beforeBuildCommand` also runs `pnpm build`, but running it first makes failures obvious).
+- Build command everywhere: `cd ui && pnpm build` then `cargo tauri build --no-bundle` (the
+  config's `beforeBuildCommand` also runs `pnpm build`, but running it first makes failures
+  obvious). Signed bundles need the updater key, see [Release signing](#release-signing).
 
 ## Release signing
 

@@ -40,11 +40,9 @@ import screenPlaylist from '@/assets/screen-playlist.webp'
 import screenLyrics from '@/assets/screen-lyrics.webp'
 import screenAlbum from '@/assets/screen-album.webp'
 import screenVideo from '@/assets/screen-video.webp'
-import screenTogether from '@/assets/screen-listen-together.webp'
 import screenMini from '@/assets/screen-mini.webp'
 
 const SPOTLIGHT = 'rgba(229, 72, 110, 0.16)' as const
-const AUR_URL = 'https://aur.archlinux.org/packages/topify-bin'
 const BUILD_DOCS_URL = `${REPO_URL}/blob/master/docs/BUILD-PLATFORMS.md`
 
 const FEATURES = [
@@ -71,7 +69,7 @@ const FEATURES = [
   {
     icon: UserMultiple02Icon,
     title: 'Listen Together',
-    body: 'Host a session, share an invite code, and play music in perfect sync with friends.',
+    body: 'Synced listening with friends, switched off until Topify has its own server.',
   },
   {
     icon: LibraryIcon,
@@ -128,13 +126,6 @@ const SCREENS = [
     body: 'Turn music videos on and the video plays where the artwork usually sits, with the same gapless audio leading. One click in the corner puts the cover back for the rest of the session.',
     img: screenVideo,
     alt: 'A music video playing in Topify with lyrics alongside it',
-  },
-  {
-    eyebrow: 'Together',
-    title: 'Press play with friends',
-    body: 'Start a Listen Together session and send one invite code. Every play, skip and queue change stays in sync, and everyone streams their own audio, so the room only relays the controls.',
-    img: screenTogether,
-    alt: 'The Listen Together dialog in Topify',
   },
   {
     eyebrow: 'Mini player',
@@ -218,8 +209,8 @@ function Hero({
         <FadeContent duration={900} delay={400}>
           <p className="mx-auto mt-6 max-w-2xl text-base text-muted-foreground sm:text-lg">
             Topify is a lightweight YouTube Music player for Linux, Windows and macOS.{' '}
-            Search anything, hit play, and listen without ads, with your playlists, your library,
-            synced lyrics and friends listening along.
+            Search anything, hit play, and listen without ads, with your playlists, your library
+            and synced lyrics.
           </p>
         </FadeContent>
 
@@ -355,7 +346,6 @@ function Download({ info, os }: { info: ReturnType<typeof useGitHub>; os: string
         { label: '.AppImage, any distro', href: info.appimage },
         { label: '.deb, Ubuntu and Debian', href: info.deb },
         { label: '.rpm, Fedora and RHEL', href: info.rpm },
-        { label: 'AUR, Arch Linux', href: AUR_URL },
       ],
       note: 'Only the AppImage updates itself. All builds need glibc 2.39 or newer (Ubuntu 24.04+, Debian 13+, Fedora 40+), and the rpm needs mpv-libs installed.',
     },
