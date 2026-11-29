@@ -89,8 +89,7 @@
 		"remove_account_desc": "{name} hanya dihapus dari daftar ini. Akun Google itu sendiri tidak terpengaruh, dan Anda dapat masuk kembali kapan saja.",
 		"saved_accounts_hint": "Pilih akun tersimpan untuk beralih ke akun tersebut.",
 		"no_channels": "YouTube tidak mengembalikan saluran yang dapat dipilih.",
-		"stats": "Statistik",
-		"discord": "Ikuti Topify di Discord"
+		"stats": "Statistik"
 	},
 	"player": {
 		"play": "Putar",
@@ -372,7 +371,6 @@
 			"system_titlebar": "Gunakan bilah judul sistem",
 			"system_titlebar_hint": "Biarkan desktop Anda menggambar bingkai jendela beserta tombol-tombolnya. Topify tetap menggunakan bilah alatnya sendiri di bawahnya.",
 			"language_search": "Cari bahasa",
-			"language_contribute": "Bantu menerjemahkan Topify",
 			"track_notifications": "Notifikasi lagu",
 			"track_notifications_hint": "Tampilkan notifikasi saat lagu baru dimulai saat Topify berada di latar belakang.",
 			"start_minimized": "Mulai di baki sistem saat komputer menyala",
@@ -572,9 +570,6 @@
 			"report_issue_button": "Laporkan",
 			"update_check_failed": "Pemeriksaan pembaruan gagal: {error}",
 			"update_packaged": "Versi ini dipasang menggunakan pengelola paket, perbarui dengan cara yang sama.",
-			"kofi": "Belikan saya kopi",
-			"kofi_hint": "Topify gratis dan akan selalu gratis. Ko-fi tersedia jika Anda ingin memberikan dukungan donasi.",
-			"kofi_button": "Buka Ko-fi",
 			"rollback_available": "Versi ini dikembalikan ke {version}, versi stabil terakhir yang diketahui.",
 			"beta": "Versi beta",
 			"beta_hint": "Dapatkan versi baru beberapa hari lebih awal sebelum pengguna lain. Versi ini melewati pengujian yang lebih sedikit. Mematikan opsi ini akan mempertahankan versi yang Anda miliki hingga rilis reguler berikutnya melampauinya."

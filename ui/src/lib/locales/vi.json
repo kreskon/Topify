@@ -139,8 +139,7 @@
 		"saved_accounts_hint": "Chọn một tài khoản đã lưu để chuyển đổi.",
 		"history": "Lịch sử",
 		"no_channels": "YouTube không trả về kênh nào có thể chọn.",
-		"stats": "Thống kê",
-		"discord": "Tham gia Discord của Topify"
+		"stats": "Thống kê"
 	},
 	"player": {
 		"play": "Phát",
@@ -415,7 +414,6 @@
 			"language": "Ngôn ngữ giao diện",
 			"language_hint": "Chọn ngôn ngữ hiển thị giao diện.",
 			"language_search": "Tìm ngôn ngữ",
-			"language_contribute": "Hỗ trợ dịch Topify",
 			"shortcuts_hint": "Mở danh sách phím tắt bằng {key}",
 			"autostart": "Khởi động cùng hệ thống",
 			"autostart_hint": "Tự động khởi chạy Topify khi bạn khởi động máy tính.",
@@ -660,13 +658,7 @@
 			"diagnostics_saved": "Đã lưu",
 			"report_issue": "Mở biểu mẫu báo cáo lỗi",
 			"report_issue_hint": "Mở GitHub trên trình duyệt của bạn với thông tin phiên bản và hệ thống được điền sẵn.",
-			"report_issue_button": "Báo cáo",
-			"kofi": "Mời tôi một ly cà phê",
-			"kofi_hint": "Topify hoàn toàn miễn phí và sẽ luôn như vậy. Bạn có thể ủng hộ dự án qua Ko-fi nếu muốn.",
-			"kofi_button": "Mở Ko-fi",
-			"discord_button": "Mở Discord",
-			"discord": "Tham gia máy chủ Discord",
-			"discord_hint": "Nhận hỗ trợ, chia sẻ ý tưởng và là người đầu tiên biết về các phiên bản mới và bản beta."
+			"report_issue_button": "Báo cáo"
 		},
 		"discord": {
 			"enable": "Rich Presence",

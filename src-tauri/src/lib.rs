@@ -1146,8 +1146,8 @@ pub fn run() {
 
             // Listen Together session (context/19). Server URL is a DB setting so "home PC → VPS" is
             // config, not a rebuild. The sync channel feeds the guest-playback bridge below.
-            // Empty means the built-in default, which `LtSession` resolves when it connects. The
-            // URL does not live here so that nothing ever has to hand it to the UI.
+            // Empty means the user has set none; there is no built-in server yet, so `LtSession`
+            // then answers create and join with "unavailable".
             let lt_url = db.get_setting("lt_server_url").unwrap_or_default();
             let lt_auto_admit = db.get_setting("lt_auto_admit").as_deref() == Some("1");
             let (lt, lt_sync_rx) =

@@ -357,7 +357,6 @@
 			"language": "界面语言",
 			"language_hint": "选择界面显示语言。",
 			"language_search": "搜索语言",
-			"language_contribute": "帮助翻译 Topify",
 			"shortcuts_hint": "按 {key} 打开键盘快捷键",
 			"autostart": "启动时运行",
 			"autostart_hint": "系统启动时自动启动 Topify。",
@@ -536,10 +535,7 @@
 			"diagnostics_saved": "已保存",
 			"report_issue": "打开错误报告表单",
 			"report_issue_hint": "在浏览器中打开 GitHub，并已填写版本和系统信息。",
-			"report_issue_button": "报告",
-			"kofi": "请我喝杯咖啡",
-			"kofi_hint": "Topify 免费且会一直免费。如果你想支持一下，可以使用 Ko-fi。",
-			"kofi_button": "打开 Ko-fi"
+			"report_issue_button": "报告"
 		},
 		"discord": {
 			"enable": "Rich Presence",

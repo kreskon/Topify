@@ -1,6 +1,6 @@
-// Singers and background vocals as the lyrics view lays them out: `agent` on a line (Topify's
-// lyrics only), `bg` on a word (Topify's, and Apple's through Boidu, LyricsPlus and Unison). Pure,
-// so `lyricvoices.check.ts` can run it.
+// Singers and background vocals as the lyrics view lays them out: `agent` on a line (no current
+// source sends it), `bg` on a word (Apple's, through Boidu, LyricsPlus and Unison). Pure, so
+// `lyricvoices.check.ts` can run it.
 import type { LyricLine, LyricWord } from './api';
 
 /** A stretch of a line's words that are all lead vocals, or all background ones. */
@@ -40,9 +40,8 @@ function runsOf(words: LyricWord[] | undefined): VoiceRun[] | null {
  *  view then draws exactly what it drew before either existed, and pays nothing for them.
  *
  *  Sides go by the singer's number, not by who sings first: the lowest is on the near side, the
- *  next on the far side, and so on in turn, so "Singer 2" in the editor is always the other side.
- *  Lines for everyone together, and lines nobody is named on, stay on the near side. One singer
- *  alone is not a duet and moves nothing. */
+ *  next on the far side, and so on in turn. Lines for everyone together, and lines nobody is
+ *  named on, stay on the near side. One singer alone is not a duet and moves nothing. */
 export function voices(lines: LyricLine[]): Voice[] | null {
 	const singers = [...new Set(lines.map((l) => singer(l.agent)).filter((n) => n !== null))].sort(
 		(a, b) => a - b

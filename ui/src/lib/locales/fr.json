@@ -369,7 +369,6 @@
 			"system_titlebar": "Utiliser la barre de titre du système",
 			"system_titlebar_hint": "Laisser votre environnement de bureau gérer le cadre de la fenêtre et ses boutons. Topify conserve sa propre barre d'outils en dessous.",
 			"language_search": "Rechercher une langue",
-			"language_contribute": "Aider à traduire Topify",
 			"track_notifications": "Notifications de titre",
 			"track_notifications_hint": "Afficher une notification lorsqu'un nouveau titre démarre et que Topify est en arrière-plan.",
 			"start_minimized": "Démarrer réduit dans la zone de notification",
@@ -541,9 +540,6 @@
 			"report_issue_button": "Signaler",
 			"update_check_failed": "Échec de la recherche de mise à jour : {error}",
 			"update_packaged": "Cette version a été installée via un gestionnaire de paquets, mettez-la à jour par ce même biais.",
-			"kofi": "Offrez-moi un café",
-			"kofi_hint": "Topify est gratuit et le restera. Ko-fi permet de soutenir le projet financièrement si vous le souhaitez.",
-			"kofi_button": "Ouvrir Ko-fi",
 			"rollback_available": "Cette version fait l'objet d'un retour arrière vers la version {version}, dernière version fonctionnelle connue.",
 			"beta": "Versions bêta",
 			"beta_hint": "Recevez les nouvelles versions en avant-première. Elles ont fait l'objet de moins de tests. Désactiver cette option vous maintient sur la version actuelle jusqu'à la prochaine sortie stable officielle."

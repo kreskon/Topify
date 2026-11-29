@@ -367,7 +367,6 @@
 			"system_titlebar": "Folosește bara de titlu a sistemului",
 			"system_titlebar_hint": "Permite sistemului să deseneze cadrul ferestrei și butoanele acesteia. Topify își păstrează propria bară dedesubt.",
 			"language_search": "Caută limbi",
-			"language_contribute": "Ajută la traducerea Topify",
 			"track_notifications": "Notificări melodie",
 			"track_notifications_hint": "Afișează o notificare când începe o nouă melodie dacă Topify este în fundal.",
 			"start_minimized": "Pornește minimizat în bara de sistem",
@@ -509,9 +508,6 @@
 			"report_issue": "Deschide formularul de raportare",
 			"report_issue_hint": "Deschide GitHub în browser, cu versiunea și datele sistemului deja completate.",
 			"report_issue_button": "Raportează",
-			"kofi": "Cumpără-mi o cafea",
-			"kofi_hint": "Topify este gratuit și va rămâne gratuit. Ko-fi este disponibil dacă dorești să susții proiectul.",
-			"kofi_button": "Deschide Ko-fi",
 			"rollback_available": "Se revine la versiunea {version}, ultima versiune stabilă cunoscută.",
 			"beta": "Versiuni Beta",
 			"beta_hint": "Primește versiuni noi cu câteva zile mai devreme decât ceilalți utilizatori. Acestea sunt mai puțin testate. Dezactivarea opțiunii păstrează versiunea curentă până la lansarea unei versiuni stabile mai noi."

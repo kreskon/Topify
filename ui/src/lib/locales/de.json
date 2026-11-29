@@ -397,7 +397,6 @@
 			"stream_clients": "Stream-Clients",
 			"stream_clients_hint": "Einen Client deaktivieren, um ihn beim Abrufen von Streams zu überspringen. Wird durch die Umgebungsvariable {var} überschrieben.",
 			"language_search": "Sprachen durchsuchen",
-			"language_contribute": "Hilf mit, Topify zu übersetzen",
 			"track_notifications": "Titelbenachrichtigungen",
 			"track_notifications_hint": "Eine Benachrichtigung anzeigen, wenn ein neuer Titel startet und Topify im Hintergrund läuft.",
 			"start_minimized": "Minimiert im Infobereich starten",
@@ -543,9 +542,6 @@
 			"report_issue": "Fehler melden",
 			"report_issue_hint": "Öffnet GitHub im Browser mit vorausgefüllten System- und Versionsdaten.",
 			"report_issue_button": "Melden",
-			"kofi": "Projekt unterstützen",
-			"kofi_hint": "Topify ist und bleibt kostenlos. Wenn du möchtest, kannst du die Entwicklung über Ko-fi unterstützen.",
-			"kofi_button": "Ko-fi öffnen",
 			"rollback_available": "Diese Version wird auf {version} (die letzte als stabil bekannte Version) zurückgesetzt.",
 			"beta": "Beta-Versionen",
 			"beta_hint": "Erhalte Vorabversionen einige Tage früher. Diese sind möglicherweise weniger gründlich getestet."

@@ -1,8 +1,7 @@
 <script module lang="ts">
 	// Romanization (#202) and translations (#329) are one switch each: on stays on across every song
 	// until it is turned off. Shared by every lyrics view, and the `storage` event carries a change
-	// over to the mini player window. Translations start on, the
-	// way they always showed.
+	// over to the mini player window. Translations start on, the way they always showed.
 	const KEYS = { romanized: 'lyrics_romanized', translated: 'lyrics_translated' } as const;
 	type Pref = keyof typeof KEYS;
 	const DEFAULTS: Record<Pref, boolean> = { romanized: false, translated: true };

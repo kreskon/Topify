@@ -897,7 +897,7 @@ impl Player {
     }
 
     /// Where the audio being heard is right now, in seconds, for a caller that has to stamp an
-    /// instant (the lyric editor's taps). `None` with nothing loaded.
+    /// instant. `None` with nothing loaded.
     ///
     /// `audio-pts`, not `time-pos`: mpv works `audio-pts` out from the output's buffer on every
     /// read, while `time-pos` is whatever the last pass of its play loop left, up to a buffer

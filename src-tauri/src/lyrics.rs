@@ -138,8 +138,8 @@ pub struct LyricLine {
     /// `romanize::fill` times any other on a word-synced line.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub romanized_words: Option<Vec<LyricWord>>,
-    /// Which singer the line belongs to: `v1`, `v2`, ... and `v1000` for everyone together. The
-    /// lyrics view puts a second singer on the opposite side.
+    /// Which singer the line belongs to: `v1`, `v2`, ... and `v1000` for everyone together. No
+    /// current source fills it; only the removed lyrics service did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
 }
