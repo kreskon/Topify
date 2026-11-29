@@ -1,7 +1,8 @@
 <script lang="ts">
 	// Skip forward 15 seconds. Lucide has no numbered skip, so this keeps the icon the app had before
 	// Lucide. Path data: `GoForward15SecIcon` from @hugeicons/core-free-icons 4.3.5,
-	// MIT License, © 2025 Hugeicons, https://github.com/hugeicons/hugeicons
+	// MIT License, © 2025 Hugeicons, https://github.com/hugeicons/hugeicons; the licence text is
+	// in THIRD-PARTY-NOTICES.md at the repo root.
 	import type { LucideProps } from '@lucide/svelte';
 
 	// Takes a Lucide icon's props and draws like one: a stroke in the text colour, 2 wide by default.
