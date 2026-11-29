@@ -382,7 +382,6 @@
 			"language": "Език на интерфейса",
 			"language_hint": "Изберете езика на интерфейса.",
 			"language_search": "Търсене на езици",
-			"language_contribute": "Помогнете за превода на Topify",
 			"shortcuts_hint": "Отворете клавишните комбинации с {key}",
 			"autostart": "Стартиране с операционната система",
 			"autostart_hint": "Автоматично стартиране на Topify при включване на компютъра.",
@@ -573,10 +572,7 @@
 			"diagnostics_saved": "Запазено",
 			"report_issue": "Отвори формата за докладване",
 			"report_issue_hint": "Отваря GitHub в браузъра ви с предварително попълнена версия и системна информация.",
-			"report_issue_button": "Докладвай",
-			"kofi": "Почерпете ме с кафе",
-			"kofi_hint": "Topify е безплатен и ще остане такъв. Ko-fi е мястото, ако желаете да подкрепите проекта.",
-			"kofi_button": "Отвори Ko-fi"
+			"report_issue_button": "Докладвай"
 		},
 		"discord": {
 			"enable": "Rich Presence",

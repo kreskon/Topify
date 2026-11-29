@@ -113,8 +113,7 @@
 		"saved_accounts_hint": "전환할 저장된 계정을 선택하세요.",
 		"history": "재생 기록",
 		"no_channels": "선택할 수 있는 YouTube 채널이 없습니다.",
-		"stats": "통계",
-		"discord": "Topify Discord 참여하기"
+		"stats": "통계"
 	},
 	"player": {
 		"play": "재생",
@@ -405,7 +404,6 @@
 			"stream_clients": "스트리밍 클라이언트",
 			"stream_clients_hint": "스트림 주소를 분석할 때 제외할 클라이언트는 비활성화하세요. {var} 환경 변수가 설정되어 있으면 이 옵션보다 우선 적용됩니다.",
 			"language_search": "언어 검색",
-			"language_contribute": "Topify 번역 기여하기",
 			"start_minimized": "시스템 시작 시 트레이로 최소화하여 실행",
 			"start_minimized_hint": "컴퓨터가 켜질 때 자동으로 실행되지만, 직접 열기 전까지는 시스템 트레이에 숨겨진 상태를 유지합니다.",
 			"track_notifications": "곡 재생 알림",
@@ -606,15 +604,9 @@
 			"report_issue": "오류 제보하기",
 			"report_issue_hint": "브라우저로 GitHub를 열어 앱 버전과 시스템 정보가 자동으로 입력된 제보 양식을 띄웁니다.",
 			"report_issue_button": "제보하기",
-			"kofi": "개발자에게 커피 후원하기",
-			"kofi_hint": "Topify은 언제나 무료이며 앞으로도 무료로 유지됩니다. 개발자에게 힘을 보태고 싶으시다면 Ko-fi를 통해 후원하실 수 있습니다.",
-			"kofi_button": "Ko-fi 열기",
 			"rollback_available": "이 버전은 마지막으로 정상 작동이 확인된 {version} 버전으로 롤백(이전 버전 복구) 중입니다.",
 			"beta": "베타 버전",
-			"beta_hint": "정식 출시 전, 새로운 버전을 며칠 더 일찍 경험해 보세요. 다만 안정성 테스트가 완벽하지 않을 수 있습니다. 이 옵션을 끄면 다음 정식 버전이 나올 때까지 현재 버전이 유지됩니다.",
-			"discord": "Discord 참여하기",
-			"discord_hint": "도움을 받거나 아이디어를 공유하고, 새 버전과 베타 출시 소식을 가장 먼저 받아보세요.",
-			"discord_button": "Discord 열기"
+			"beta_hint": "정식 출시 전, 새로운 버전을 며칠 더 일찍 경험해 보세요. 다만 안정성 테스트가 완벽하지 않을 수 있습니다. 이 옵션을 끄면 다음 정식 버전이 나올 때까지 현재 버전이 유지됩니다."
 		},
 		"discord": {
 			"enable": "Discord 내 상태 표시 연동",

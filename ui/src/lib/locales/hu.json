@@ -587,7 +587,6 @@
 			"language": "Felület nyelve",
 			"language_hint": "Válaszd ki a felület megjelenítési nyelvét.",
 			"language_search": "Nyelvek keresése",
-			"language_contribute": "Segíts lefordítani a Topifyot",
 			"shortcuts_hint": "A billentyűparancsok megnyitása ezzel: {key}",
 			"play_on_start": "Lejátszás folytatása megnyitáskor",
 			"play_on_start_hint": "Az utolsó sor lejátszásának indítása a Topify megnyitásakor.",
@@ -825,10 +824,7 @@
 			"diagnostics_saved": "Mentve",
 			"report_issue": "Hibajelentés űrlap megnyitása",
 			"report_issue_hint": "Megnyitja a GitHubot a böngésződben, a verzióval és a rendszerrel kitöltve.",
-			"report_issue_button": "Bejelentés",
-			"kofi": "Hívj meg egy kávéra",
-			"kofi_hint": "A Topify ingyenes és az is marad. A Ko-fi ott van, ha úgy érzed, beszállnál.",
-			"kofi_button": "Ko-fi megnyitása"
+			"report_issue_button": "Bejelentés"
 		},
 		"discord": {
 			"enable": "Rich Presence",

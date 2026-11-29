@@ -236,7 +236,6 @@
 		"search": "",
 		"library": "",
 		"settings": "",
-		"discord": "",
 		"listen_together": "",
 		"new_playlist": "",
 		"account": "",
@@ -596,7 +595,6 @@
 			"language": "",
 			"language_hint": "Piliin ang wika para sa pagpapakita ng interface.",
 			"language_search": "",
-			"language_contribute": "",
 			"shortcuts_hint": "",
 			"play_on_start": "",
 			"play_on_start_hint": "",
@@ -854,13 +852,7 @@
 			"diagnostics_saved": "Na-save",
 			"report_issue": "",
 			"report_issue_hint": "",
-			"report_issue_button": "",
-			"discord": "",
-			"discord_hint": "",
-			"discord_button": "",
-			"kofi": "",
-			"kofi_hint": "",
-			"kofi_button": ""
+			"report_issue_button": ""
 		},
 		"discord": {
 			"enable": "",

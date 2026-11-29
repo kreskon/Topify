@@ -253,8 +253,7 @@
 		"saved_accounts_hint": "Escolhe uma conta guardada para mudar para ela.",
 		"history": "Histórico",
 		"stats": "Estatísticas",
-		"no_channels": "O YouTube não devolveu nenhum canal selecionável.",
-		"discord": "Entrar no Discord do Topify"
+		"no_channels": "O YouTube não devolveu nenhum canal selecionável."
 	},
 	"player": {
 		"play": "Reproduzir",
@@ -589,7 +588,6 @@
 			"language": "Idioma da interface",
 			"language_hint": "Seleciona o idioma de apresentação da interface.",
 			"language_search": "Pesquisar idiomas",
-			"language_contribute": "Ajuda a traduzir o Topify",
 			"shortcuts_hint": "Abre os atalhos de teclado com {key}",
 			"play_on_start": "Retomar a reprodução ao abrir",
 			"play_on_start_hint": "Começa a reproduzir a tua última fila quando o Topify abre.",
@@ -847,13 +845,7 @@
 			"diagnostics_saved": "Guardado",
 			"report_issue": "Abrir o formulário de erros",
 			"report_issue_hint": "Abre o GitHub no teu navegador, com a versão e o sistema já preenchidos.",
-			"report_issue_button": "Comunicar",
-			"kofi": "Paga-me um café",
-			"kofi_hint": "O Topify é gratuito e continua a ser. O Ko-fi está lá para quem quiser contribuir.",
-			"kofi_button": "Abrir o Ko-fi",
-			"discord": "Entrar no Discord",
-			"discord_hint": "Obtém ajuda, partilha ideias e fica a saber das novas versões e das betas em primeira mão.",
-			"discord_button": "Abrir o Discord"
+			"report_issue_button": "Comunicar"
 		},
 		"discord": {
 			"enable": "Rich Presence",

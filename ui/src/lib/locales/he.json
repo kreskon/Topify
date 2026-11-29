@@ -470,7 +470,6 @@
 			"language": "שפת ממשק",
 			"language_hint": "בחר את שפת התצוגה של הממשק.",
 			"language_search": "חיפוש שפות",
-			"language_contribute": "עזור בתרגום Topify",
 			"shortcuts_hint": "פתח את קיצורי המקשים באמצעות {key}",
 			"play_on_start": "המשך השמעה בעת הפתיחה",
 			"play_on_start_hint": "התחל לנגן את התור האחרון בעת פתיחת Topify.",
@@ -699,10 +698,7 @@
 			"diagnostics_saved": "נשמר",
 			"report_issue": "פתיחת טופס דיווח על באג",
 			"report_issue_hint": "פותח את GitHub בדפדפן שלך, עם הגרסה והמערכת ממולאות מראש.",
-			"report_issue_button": "דווח",
-			"kofi": "קנה לי קפה",
-			"kofi_hint": "Topify הוא חינמי ויישאר חינמי. עמוד ה-Ko-fi קיים אם מתחשק לך לתרום.",
-			"kofi_button": "פתח את Ko-fi"
+			"report_issue_button": "דווח"
 		},
 		"discord": {
 			"enable": "Rich Presence",

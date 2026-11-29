@@ -113,8 +113,7 @@
 		"saved_accounts_hint": "Wybierz zapisane konto, aby na nie przełączyć.",
 		"history": "Historia",
 		"no_channels": "YouTube nie zwrócił żadnych kanałów do wyboru.",
-		"stats": "Statystyki",
-		"discord": "Dołącz do serwera Discord Topify"
+		"stats": "Statystyki"
 	},
 	"player": {
 		"play": "Odtwórz",
@@ -405,7 +404,6 @@
 			"stream_clients": "Klienci strumieni",
 			"stream_clients_hint": "Wyłącz klienta, aby go pominąć przy rozwiązywaniu strumieni. Nadpisywane przez zmienną środowiskową {var}.",
 			"language_search": "Szukaj języków",
-			"language_contribute": "Pomóż tłumaczyć Topify",
 			"track_notifications": "Powiadomienia o utworach",
 			"track_notifications_hint": "Pokazuj powiadomienie o nowym utworze, gdy Topify działa w tle.",
 			"start_minimized": "Uruchamiaj do zasobnika przy starcie",
@@ -606,15 +604,9 @@
 			"report_issue": "Otwórz formularz błędu",
 			"report_issue_hint": "Otwiera GitHub w przeglądarce, z wypełnioną wersją i systemem.",
 			"report_issue_button": "Zgłoś",
-			"kofi": "Postaw mi kawę",
-			"kofi_hint": "Topify jest darmowy i taki pozostanie. Ko-fi jest tu, jeśli chcesz się dołożyć.",
-			"kofi_button": "Otwórz Ko-fi",
 			"rollback_available": "Ta wersja jest wycofywana do {version}, ostatniego sprawdzonego wydania.",
 			"beta": "Wersje beta",
-			"beta_hint": "Otrzymuj nowe wersje kilka dni wcześniej, przed wszystkimi innymi. Są mniej przetestowane. Wyłączenie tego zachowuje Twoją wersję, dopóki nie wyprzedzi jej kolejne zwykłe wydanie.",
-			"discord": "Dołącz do Discorda",
-			"discord_hint": "Dostań pomoc, podziel się pomysłami, oraz dowiedz się o nowych wersjach oraz wersjach beta jako pierwszy.",
-			"discord_button": "Otwórz Discord"
+			"beta_hint": "Otrzymuj nowe wersje kilka dni wcześniej, przed wszystkimi innymi. Są mniej przetestowane. Wyłączenie tego zachowuje Twoją wersję, dopóki nie wyprzedzi jej kolejne zwykłe wydanie."
 		},
 		"discord": {
 			"enable": "Rich Presence",
