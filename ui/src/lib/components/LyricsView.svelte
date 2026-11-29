@@ -1,7 +1,7 @@
 <script module lang="ts">
 	// Romanization (#202) and translations (#329) are one switch each: on stays on across every song
-	// until it is turned off. Shared by every lyrics view and the lyric editor's hint (#676), and the
-	// `storage` event carries a change over to the mini player window. Translations start on, the
+	// until it is turned off. Shared by every lyrics view, and the `storage` event carries a change
+	// over to the mini player window. Translations start on, the
 	// way they always showed.
 	const KEYS = { romanized: 'lyrics_romanized', translated: 'lyrics_translated' } as const;
 	type Pref = keyof typeof KEYS;
@@ -75,7 +75,6 @@
 	import * as Popover from '$lib/components/ui/popover';
 	import LyricsSourcePicker from './LyricsSourcePicker.svelte';
 	import KaraokeButton from './KaraokeButton.svelte';
-	import LyricsFileButton from './LyricsFileButton.svelte';
 	import { link } from '$lib/link.svelte';
 	import { voices } from '$lib/lyricvoices';
 	import { durationSecs, lyricsFor, setNowLyrics } from '$lib/nowlyrics.svelte';
@@ -88,14 +87,11 @@
 	// scrollbar. It only shrinks the type and chrome; the sync/auto-scroll logic is identical.
 	// `missing` says the playing song has nothing to read (none found, or instrumental). It changes
 	// only when a fetch answers, never while the next one loads, so theater can lay out on it.
-	// `preview` shows these lyrics in place of the song's own, with no footer: the lyric editor's
-	// look at a draft, drawn by the same code that will draw it once it is published.
 	let {
 		expanded = false,
 		compact = false,
-		missing = $bindable(false),
-		preview
-	}: { expanded?: boolean; compact?: boolean; missing?: boolean; preview?: api.Lyrics } = $props();
+		missing = $bindable(false)
+	}: { expanded?: boolean; compact?: boolean; missing?: boolean } = $props();
 
 	let lyrics = $state<api.Lyrics | null>(null);
 	let loading = $state(true);
@@ -155,31 +151,7 @@
 	const ask = (now: NonNullable<typeof playback.now>) =>
 		lyricsFor(now).then((l) => (setNowLyrics(now.videoId, l), l));
 
-	// The cache brought this song's lyrics up to date behind the ones on screen (`refresh_stale`):
-	// swap them in where they are, with no loading state and no jump.
 	$effect(() => {
-		if (preview) return;
-		const sub = api.onLyricsUpdated((id) => {
-			const now = playback.now;
-			if (!now || now.videoId !== id || requested !== id) return;
-			ask(now)
-				.then((l) => {
-					if (requested !== id) return;
-					lyrics = l;
-					missing = !l || l.instrumental;
-				})
-				.catch(() => {});
-		});
-		return () => void sub.then((u) => u());
-	});
-
-	$effect(() => {
-		if (preview) {
-			requested = '';
-			lyrics = preview;
-			loading = false;
-			return;
-		}
 		const now = playback.now;
 		if (!now) {
 			requested = '';
@@ -675,7 +647,7 @@
 		</div>
 	{/if}
 </div>
-{#if track && !loading && !compact && !preview}
+{#if track && !loading && !compact}
 	<div class="mt-3 flex items-center gap-1 border-t border-border/60 px-4 pt-2 pb-1.5 text-xs text-muted-foreground">
 		<!-- The source is the switch (#23): a popover with every provider's answer for this song. -->
 		<div class="flex min-w-0 flex-1">
@@ -758,8 +730,6 @@
 				</Popover.Content>
 			</Popover.Root>
 		{/if}
-		<!-- Only on the user's own Topify lyric, so most songs never show it. -->
-		<LyricsFileButton {lyrics} {track} />
 	</div>
 {/if}
 

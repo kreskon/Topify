@@ -7,12 +7,6 @@ export default defineConfig({
   // Relative, so one build works at limusic.app/ and at the old github.io/topify/ path.
   base: './',
   plugins: [react(), tailwindcss()],
-  // Two pages: the landing page, and the lyrics leaderboard and profiles at /lyrics/.
-  build: {
-    rolldownOptions: {
-      input: { main: 'index.html', lyrics: 'lyrics/index.html' },
-    },
-  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
