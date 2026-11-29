@@ -345,12 +345,13 @@ impl Db {
             let _ = conn.execute_batch("PRAGMA user_version = 3");
         }
         // A mirrored lyric was cached as "Topify (Boidu)". The footer says Topify alone now and
-        // the provider moved to `via`; rewritten rather than dropped, so a pin stays.
+        // the provider moved to `via`; rewritten rather than dropped, so a pin stays. The offsets
+        // are the length of the "Topify (" prefix (8): `via` starts at 9 and drops the closing ")".
         if version < 4 {
             let _ = conn.execute(
                 "UPDATE lyrics_cache SET lyrics = json_set(lyrics, '$.source', 'Topify', '$.via',
-                    substr(json_extract(lyrics, '$.source'), 10,
-                        length(json_extract(lyrics, '$.source')) - 10))
+                    substr(json_extract(lyrics, '$.source'), 9,
+                        length(json_extract(lyrics, '$.source')) - 9))
                  WHERE json_extract(lyrics, '$.source') LIKE 'Topify (%)'",
                 [],
             );
