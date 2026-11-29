@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { t } from '$lib/i18n.svelte';
-	// "E" in a rounded square: YouTube's explicit marker. Drawn here because HugeIcons' free set
-	// has no explicit-content icon, to the same 24px box / 2 stroke / round joins as the rest of
-	// the icons it sits beside, so it takes size and colour from `class` the same way they do.
+	// "E" in a rounded square: YouTube's explicit marker. Drawn here because HugeIcons, the icon set
+	// at the time, had none; Lucide's SquareLetterE is close (tighter corners) and could take its
+	// place. Same 24px box / 2 stroke / round joins as the rest of the icons it sits beside, so it
+	// takes size and colour from `class` the same way they do.
 	let { class: cls = '' }: { class?: string } = $props();
 </script>
 

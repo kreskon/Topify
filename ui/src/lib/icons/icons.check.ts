@@ -3,11 +3,11 @@
 //
 //     node --experimental-strip-types ui/src/lib/icons/icons.check.ts
 //
-// What it guards: the move from HugeIcons to Lucide is a codemod driven by ICON_MAP, so a name
-// with no entry, or an entry pointing at a Lucide export that isn't there, would only show up as a
-// broken import in some file far from here. And the brand logos and local icons are passed around
-// as if they were Lucide icons (a settings tab takes either), so they have to answer to the same
-// props.
+// What it guards: the UI moved from HugeIcons to Lucide by a codemod driven by ICON_MAP, and
+// HugeIcons is gone, so an import of it or a dependency on it coming back fails here, and so does
+// an entry pointing at a Lucide export that isn't there. And the brand logos and local icons are
+// passed around as if they were Lucide icons (a settings tab takes either), so they have to answer
+// to the same props.
 //
 // @ts-nocheck: it reads the sources with node:fs, and ui/ has no Node types for svelte-check.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -26,23 +26,26 @@ const here = dirname(fileURLToPath(import.meta.url));
 const src = join(here, '../..');
 const read = (...path: string[]) => readFileSync(join(...path), 'utf8');
 
-// --- every hugeicons name imported anywhere in ui/src has an ICON_MAP entry ---------------------
-// Both quote styles are in use, and so are imports spread over several lines.
-const HUGEICONS = /import\s+(?:type\s+)?\{([^}]*)\}\s*from\s*['"]@hugeicons\/core-free-icons['"]/g;
-const used = new Map<string, string>();
-for (const f of readdirSync(src, { recursive: true }).map(String)) {
-	if (!/\.(svelte|ts|js)$/.test(f)) continue;
-	for (const m of read(src, f).matchAll(HUGEICONS)) {
-		for (const part of m[1].split(',')) {
-			const name = part.trim().split(/\s+as\s+/)[0];
-			if (name && !used.has(name)) used.set(name, f);
-		}
-	}
+// --- HugeIcons stays gone -----------------------------------------------------------------------
+// Neither an import of `@hugeicons/*` anywhere in ui/src nor a dependency on it in package.json.
+// An import is the name in quotes after `from`, `import` or `import(`, in either quote style and
+// at the end of an import spread over several lines. The two 15-second skips name the package in
+// their attribution comment, unquoted, and that has to pass.
+const HUGEICONS = /\b(?:from|import)\s*\(?\s*['"]@hugeicons\//;
+const pkg = '@hugeicons/core-free-icons';
+for (const line of [`} from '${pkg}';`, `import { HugeiconsIcon } from "${pkg}"`, `import('${pkg}')`, `import '${pkg}';`]) {
+	ok(HUGEICONS.test(line), `the import pattern catches ${line}`);
 }
-const unmapped = [...used]
-	.filter(([name]) => !Object.hasOwn(ICON_MAP, name))
-	.map(([name, f]) => `${name} (${f})`);
-ok(unmapped.length === 0, `hugeicons names with no ICON_MAP entry:\n  ${unmapped.join('\n  ')}`);
+ok(!HUGEICONS.test(`// Path data: \`GoBackward15SecIcon\` from ${pkg} 4.3.5,`), 'the import pattern skips a comment');
+const importers = readdirSync(src, { recursive: true })
+	.map(String)
+	.filter((f) => /\.(svelte|[cm]?[jt]s)$/.test(f) && HUGEICONS.test(read(src, f)));
+ok(importers.length === 0, `files that import @hugeicons:\n  ${importers.join('\n  ')}`);
+const manifest = JSON.parse(read(src, '../package.json'));
+const hugeDeps = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']
+	.flatMap((field) => Object.keys(manifest[field] ?? {}))
+	.filter((name) => name.startsWith('@hugeicons/'));
+ok(hugeDeps.length === 0, `package.json still depends on ${hugeDeps.join(', ')}`);
 
 // --- every target exists ------------------------------------------------------------------------
 // Lucide's names come from its own icon index, since node can't import a .svelte file. That index
