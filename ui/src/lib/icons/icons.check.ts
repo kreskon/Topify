@@ -1,0 +1,105 @@
+// Self-check for the icon set (`mapping.ts`, `index.ts`, `Icon.svelte` and the brand logos), run
+// by `pnpm test`:
+//
+//     node --experimental-strip-types ui/src/lib/icons/icons.check.ts
+//
+// What it guards: the move from HugeIcons to Lucide is a codemod driven by ICON_MAP, so a name
+// with no entry, or an entry pointing at a Lucide export that isn't there, would only show up as a
+// broken import in some file far from here. And the brand logos are passed around as if they were
+// Lucide icons (a settings tab takes either), so they have to answer to the same props.
+//
+// @ts-nocheck: it reads the sources with node:fs, and ui/ has no Node types for svelte-check.
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { compile } from 'svelte/compiler';
+import { render } from 'svelte/server';
+import { ICON_MAP } from './mapping.ts';
+
+function ok(cond: boolean, what: string): void {
+	if (!cond) throw new Error(`FAIL: ${what}`);
+}
+
+const here = dirname(fileURLToPath(import.meta.url));
+const src = join(here, '../..');
+const read = (...path: string[]) => readFileSync(join(...path), 'utf8');
+
+// --- every hugeicons name imported anywhere in ui/src has an ICON_MAP entry ---------------------
+// Both quote styles are in use, and so are imports spread over several lines.
+const HUGEICONS = /import\s+(?:type\s+)?\{([^}]*)\}\s*from\s*['"]@hugeicons\/core-free-icons['"]/g;
+const used = new Map<string, string>();
+for (const f of readdirSync(src, { recursive: true }).map(String)) {
+	if (!/\.(svelte|ts|js)$/.test(f)) continue;
+	for (const m of read(src, f).matchAll(HUGEICONS)) {
+		for (const part of m[1].split(',')) {
+			const name = part.trim().split(/\s+as\s+/)[0];
+			if (name && !used.has(name)) used.set(name, f);
+		}
+	}
+}
+const unmapped = [...used]
+	.filter(([name]) => !Object.hasOwn(ICON_MAP, name))
+	.map(([name, f]) => `${name} (${f})`);
+ok(unmapped.length === 0, `hugeicons names with no ICON_MAP entry:\n  ${unmapped.join('\n  ')}`);
+
+// --- every target exists ------------------------------------------------------------------------
+// Lucide's names come from its own icon index, since node can't import a .svelte file. That index
+// leaves out the aliases, which keeps deprecated names out of the map.
+const lucideEntry = fileURLToPath(import.meta.resolve('@lucide/svelte'));
+const lucide = new Set(
+	[...read(dirname(lucideEntry), 'icons/index.js').matchAll(/export \{ default as (\w+) \}/g)].map((m) => m[1])
+);
+ok(lucide.size > 1000, 'found the Lucide icon index');
+
+// A brand target has to be a component that `$lib/icons` exports, backed by a file that is there.
+const BRAND = 'brand:';
+const index = read(here, 'index.ts');
+const exported = new Set(
+	[...index.matchAll(/export \{([^}]*)\}/g)].flatMap((m) => m[1].split(',').map((s) => s.trim()))
+);
+const brandFile = (name: string): string | undefined => {
+	const file = index.match(new RegExp(`import ${name} from '\\./(brands/\\w+\\.svelte)'`))?.[1];
+	return file && exported.has(name) && existsSync(join(here, file)) ? file : undefined;
+};
+const dangling = Object.entries(ICON_MAP)
+	.filter(([, to]) => (to.startsWith(BRAND) ? !brandFile(to.slice(BRAND.length)) : !lucide.has(to)))
+	.map(([from, to]) => `${from} → ${to}`);
+ok(dangling.length === 0, `ICON_MAP targets that don't exist:\n  ${dangling.join('\n  ')}`);
+
+// --- a brand logo renders wherever a Lucide icon does -------------------------------------------
+// Compiled for the server and imported from memory: as close as a node script gets to mounting
+// one. The compiled module's `svelte/...` imports are made absolute, since a data: URL has no
+// node_modules to look in.
+const load = async (file: string) => {
+	const { js } = compile(read(here, file), { generate: 'server', runes: true, filename: file });
+	const code = js.code.replace(
+		/(from\s*|import\s*)'(svelte[^']*)'/g,
+		(_, keyword, specifier) => `${keyword}'${import.meta.resolve(specifier)}'`
+	);
+	return (await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)).default;
+};
+const Icon = await load('Icon.svelte');
+const brands = new Set(
+	Object.values(ICON_MAP)
+		.filter((to) => to.startsWith(BRAND))
+		.map((to) => to.slice(BRAND.length))
+);
+ok(brands.size === 4, 'the four brand logos are mapped');
+for (const name of brands) {
+	const Logo = await load(brandFile(name)!);
+	const plain = render(Logo).body;
+	ok(plain.includes('width="24"') && plain.includes('height="24"'), `${name} is 24px by default`);
+	ok(plain.includes('fill="currentColor"'), `${name} takes the text colour by default`);
+	ok(plain.includes('role="img"') && plain.includes('aria-hidden="true"'), `${name} is decorative`);
+	ok(/<path d="M[^"]+"/.test(plain), `${name} carries its path`);
+
+	// Through the wrapper, with what a Lucide icon would be handed.
+	const props = { icon: Logo, size: 16, color: '#1db954', class: 'h-4 w-4', strokeWidth: 1.5 };
+	const sized = render(Icon, { props }).body;
+	ok(sized.includes('width="16"') && sized.includes('height="16"'), `${name} takes size`);
+	ok(sized.includes('fill="#1db954"'), `${name} takes color`);
+	ok(sized.includes('class="h-4 w-4"'), `${name} takes class`);
+	ok(!/stroke/i.test(sized), `${name} accepts strokeWidth and ignores it`);
+}
+
+console.log('ok');

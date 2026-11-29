@@ -1,4 +1,5 @@
-// Runs every *.check.ts / *.check.mjs self-check here, one child process each, failing if any fails.
+// Runs every *.check.ts / *.check.mjs self-check here and in the folders below, one child process
+// each, failing if any fails.
 // The checks are plain Node scripts (see the header of queue.check.ts): they throw on a
 // broken invariant and print "ok" otherwise. They existed for months with no caller, which is how
 // a self-check quietly stops being one.
@@ -8,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const files = readdirSync(here).filter((f) => /\.check\.(ts|mjs)$/.test(f)).sort();
+const files = readdirSync(here, { recursive: true }).filter((f) => /\.check\.(ts|mjs)$/.test(f)).sort();
 if (files.length === 0) {
 	console.error('no self-check files found, which is itself a failure');
 	process.exit(1);
