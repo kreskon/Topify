@@ -11,6 +11,7 @@
 //
 // @ts-nocheck: it reads the sources with node:fs, and ui/ has no Node types for svelte-check.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compile } from 'svelte/compiler';
@@ -76,17 +77,19 @@ const dangling = Object.entries(ICON_MAP)
 ok(dangling.length === 0, `ICON_MAP targets that don't exist:\n  ${dangling.join('\n  ')}`);
 
 // --- a brand logo renders wherever a Lucide icon does -------------------------------------------
-// Compiled for the server and imported from memory: as close as a node script gets to mounting
-// one. The compiled module's `svelte/...` imports are made absolute, since a data: URL has no
-// node_modules to look in.
-const load = async (file: string) => {
-	const { js } = compile(read(here, file), { generate: 'server', runes: true, filename: file });
-	const code = js.code.replace(
-		/(from\s*|import\s*)'(svelte[^']*)'/g,
-		(_, keyword, specifier) => `${keyword}'${import.meta.resolve(specifier)}'`
-	);
-	return (await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)).default;
-};
+// Compiled for the server and rendered: as close as a node script gets to mounting one. Node can't
+// import a .svelte file, so a load hook compiles each one as it is imported, the app's and
+// Lucide's alike (an icon built on Lucide pulls in its whole index, a few seconds' work).
+registerHooks({
+	load(url, context, nextLoad) {
+		if (!url.startsWith('file:') || !url.endsWith('.svelte')) return nextLoad(url, context);
+		const file = fileURLToPath(url);
+		const runes = file.split(/[/\\]/).includes('node_modules') ? undefined : true; // as vite.config.ts
+		const { js } = compile(readFileSync(file, 'utf8'), { generate: 'server', runes, filename: file });
+		return { format: 'module', source: js.code, shortCircuit: true };
+	}
+});
+const load = async (file: string) => (await import(`./${file}`)).default;
 const Icon = await load('Icon.svelte');
 const targets = (prefix: string) =>
 	new Set(
@@ -131,6 +134,46 @@ for (const name of locals) {
 	ok(sized.includes('stroke="#1db954"'), `${name} takes color`);
 	ok(sized.includes('class="h-4 w-4"'), `${name} takes class`);
 	ok(sized.includes('stroke-width="1.5"'), `${name} takes strokeWidth`);
+}
+
+// --- and so do the two put together from Lucide's own parts --------------------------------------
+// DynamicShuffle is Lucide's Shuffle with a star in place of one stroke, Suggested is Lucide's
+// Sparkle. What they add to Lucide is a fill: the star is solid in the icon's colour, with no
+// outline, which at 12 px would close up its arms.
+const svgTag = (html: string) => html.match(/<svg [^>]*>/)?.[0] ?? '';
+const paths = (html: string) => [...html.matchAll(/<path [^>]*>/g)].map((m) => m[0]);
+const handed = { size: 16, color: '#1db954', class: 'h-4 w-4', strokeWidth: 1.5 };
+const takesProps = (name: string, svg: string) => {
+	ok(svg.includes('width="16"') && svg.includes('height="16"'), `${name} takes size`);
+	ok(/ class="[^"]*\bh-4 w-4"/.test(svg), `${name} takes class`);
+	ok(svg.includes('stroke-width="1.5"'), `${name} takes strokeWidth`);
+};
+
+const DynamicShuffle = await load(ownFile(LOCAL, 'DynamicShuffle')!);
+for (const [color, html] of [
+	['currentColor', render(DynamicShuffle).body],
+	['#1db954', render(Icon, { props: { icon: DynamicShuffle, ...handed } }).body]
+]) {
+	const svg = svgTag(html);
+	ok(svg.includes(`stroke="${color}"`) && svg.includes('fill="none"'), `DynamicShuffle strokes in ${color}`);
+	ok(svg.includes('aria-hidden="true"'), 'DynamicShuffle is decorative');
+	const all = paths(html);
+	const stars = all.filter((p) => p.includes(' fill='));
+	ok(all.length === 5 && stars.length === 1, 'DynamicShuffle is four strokes and a star');
+	ok(stars[0].includes(`fill="${color}"`) && stars[0].includes('stroke="none"'), `its star is solid ${color}`);
+	if (color !== 'currentColor') takesProps('DynamicShuffle', svg);
+}
+
+const Suggested = await load(ownFile(LOCAL, 'Suggested')!);
+for (const [color, html] of [
+	['currentColor', render(Suggested).body],
+	['#1db954', render(Icon, { props: { icon: Suggested, ...handed } }).body]
+]) {
+	const svg = svgTag(html);
+	ok(svg.includes(`fill="${color}"`) && svg.includes('stroke="none"'), `Suggested is solid ${color}, no outline`);
+	ok(svg.includes('aria-hidden="true"'), 'Suggested is decorative');
+	ok(paths(html).length === 1, 'Suggested is the one star');
+	if (color !== 'currentColor') takesProps('Suggested', svg);
 }
 
 console.log('ok');
