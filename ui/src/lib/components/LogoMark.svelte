@@ -1,20 +1,23 @@
 <script module lang="ts">
-	// Topify's logo (`assets/favicon.svg`) in its 300x300 viewport: six pieces of a pinwheel,
-	// clockwise from the top. `tone` stands in for each piece's pink in one colour, from the
-	// darkest (#C21F7A, 1) to the lightest (#FF9BC8, .45), evenly by lightness. The two fillets ride
-	// with the square of their colour, in one outline with it. Pieces that touch share their edge to
-	// the hundredth and never overlap: being translucent, an overlap would show darker.
+	// Topify's logo (`assets/favicon.svg`): six pieces of a pinwheel, clockwise from the top, in the
+	// mark's own 270x265 units; VIEWBOX centres it in a 270x270 square, 2.5 units clear top and
+	// bottom. `tone` stands in for each piece's pink in one colour, from the darkest (#C21F7A, 1) to
+	// the lightest (#FF9BC8, .45), evenly by lightness. The two fillets ride with the square of their
+	// colour, in one outline with it. Pieces that touch share their edge to the hundredth and never
+	// overlap: being translucent, an overlap would show darker.
 	export const PIECES = [
-		{ d: 'M128.57 0H214.28V83.95H128.57Z', tone: 0.45 },
-		{ d: 'M214.28 0C260.94 0 300 40.08 300 83.95H214.28Z', tone: 0.63 },
+		{ d: 'M100 0H185V84H100Z', tone: 0.45 },
+		{ d: 'M185 0C231.105 0 270 40.1451 270 84H185Z', tone: 0.63 },
 		{
-			d: 'M182.76 83.95H300V167.89H214.28V114.81C208.34 96.66 202.54 88.87 182.76 83.95Z',
+			d: 'M153.95 84H270V168H185V113.98C179.18 96.48 173.27 88.84 153.95 84Z',
 			tone: 0.82
 		},
-		{ d: 'M85.71 216.03H171.42V300H85.71Z', tone: 1 },
-		{ d: 'M85.71 300C39.06 300 0 259.92 0 216.03H85.71Z', tone: 0.63 },
-		{ d: 'M0 132.09H85.71V185.17C91.64 203.32 97.45 211.12 117.22 216.03H0Z', tone: 1 }
+		{ d: 'M85 181H170V265H85Z', tone: 1 },
+		{ d: 'M85 265C39.08 265 0.57 225.01 0 181H85Z', tone: 0.63 },
+		{ d: 'M0 97H85V154.83C90.31 169.36 96.14 176.45 112.15 181H0Z', tone: 1 }
 	] as const;
+
+	export const VIEWBOX = '0 -2.5 270 270';
 
 	// Where two shapes meet, each covers the pixel on the edge only in part, so the page shows
 	// through a hairline between them. One path is one shape to the rasteriser (the pieces all run
@@ -44,7 +47,7 @@
 	let { class: className = '' }: { class?: string } = $props();
 </script>
 
-<svg viewBox="0 0 300 300" fill="currentColor" aria-hidden="true" class={className}>
+<svg viewBox={VIEWBOX} fill="currentColor" aria-hidden="true" class={className}>
 	<path d={SILHOUETTE} fill-opacity={BASE} />
 	{#each LAYERS as { d, opacity } (d)}
 		<path {d} fill-opacity={opacity} />

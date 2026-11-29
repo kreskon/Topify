@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { t } from '$lib/i18n.svelte';
 	import { cn } from '$lib/utils';
-	import { PIECES, SILHOUETTE, over } from './LogoMark.svelte';
+	import { PIECES, SILHOUETTE, VIEWBOX, over } from './LogoMark.svelte';
 
 	// The logo with a light turning round it: each piece of the pinwheel flares as the light passes
 	// and dims behind it, so the mark seems to spin while nothing moves. One colour, `currentColor`
@@ -22,7 +22,7 @@
 </script>
 
 <svg
-	viewBox="0 0 300 300"
+	viewBox={VIEWBOX}
 	fill="currentColor"
 	role="status"
 	aria-label={t('common.loading')}
@@ -39,29 +39,29 @@
 </svg>
 
 <style>
-	/* The light turns clockwise once every 1.2s and reaches each piece's middle at 11°, 45° and 77°
-	   from twelve o'clock, then the facing pieces half a turn later: 0.04s, 0.15s, 0.26s, 0.64s,
-	   0.75s, 0.86s into the turn. Each delay is that minus a turn, so the loader starts mid-turn. */
+	/* The light turns clockwise once every 1.2s and reaches each piece's middle at 5°, 46° and 86°
+	   from twelve o'clock, then the facing pieces half a turn later: 0.02s, 0.15s, 0.29s, 0.62s,
+	   0.75s, 0.89s into the turn. Each delay is that minus a turn, so the loader starts mid-turn. */
 	g path {
 		animation: light 1.2s linear infinite;
 	}
 	g path:nth-child(1) {
-		animation-delay: -1.16s;
+		animation-delay: -1.18s;
 	}
 	g path:nth-child(2) {
 		animation-delay: -1.05s;
 	}
 	g path:nth-child(3) {
-		animation-delay: -0.94s;
+		animation-delay: -0.91s;
 	}
 	g path:nth-child(4) {
-		animation-delay: -0.56s;
+		animation-delay: -0.58s;
 	}
 	g path:nth-child(5) {
 		animation-delay: -0.45s;
 	}
 	g path:nth-child(6) {
-		animation-delay: -0.34s;
+		animation-delay: -0.31s;
 	}
 	/* A piece flares as the light passes and fades over the next half turn. */
 	@keyframes light {
