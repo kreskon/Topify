@@ -58,6 +58,41 @@ commit_link() { echo "[\`${1:0:8}\`](https://github.com/$UPSTREAM/commit/$1)"; }
 # The upstream SHAs named by `cherry picked from commit` trailers in a message on stdin.
 trailers() { sed -n 's/^(cherry picked from commit \([0-9a-f]\{40\}\))$/\1/p'; }
 
+# A picked message with its closing keywords made harmless: upstream's "Closes #788" names
+# upstream's issue, but merged here it would close Topify's #788. GitHub's keywords are close,
+# fix and resolve in any tense and case, an optional colon, then the number. They become
+# "Upstream: SimoHypers/limusic#788", which still says which issue and closes nothing. A
+# reference already naming a repository ("Fixes owner/repo#9") is left alone.
+upstream_refs() {
+	UP=$UPSTREAM perl -pe 's{\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s*#(\d+)\b}{Upstream: $ENV{UP}#$1}gi'
+}
+
+# Fails the run before it touches anything if upstream_refs stops doing what it says.
+self_test() {
+	local got want
+	got=$(upstream_refs <<'EOF'
+Closes #788
+fixes #12 and RESOLVES: #5
+Fixed #7.
+closes#4, prefix#3, hotfix #2
+Refs #779
+Fixes kreskon/Topify#9
+EOF
+)
+	want="Upstream: $UPSTREAM#788
+Upstream: $UPSTREAM#12 and Upstream: $UPSTREAM#5
+Upstream: $UPSTREAM#7.
+Upstream: $UPSTREAM#4, prefix#3, hotfix #2
+Refs #779
+Fixes kreskon/Topify#9"
+	if [ "$got" != "$want" ]; then
+		echo "::error::upstream_refs self-test failed"
+		diff <(echo "$want") <(echo "$got") || true
+		exit 1
+	fi
+	echo "Self-test: upstream_refs rewrites closing keywords (6 cases) ok"
+}
+
 # The skip list, read once from the checked-out ref (master on a schedule) before any branch
 # switch, so the newest decisions win over whatever an older sync branch carries.
 skip_sha=() skip_sha_why=() skip_re=() skip_re_why=()
@@ -123,20 +158,34 @@ verdict() {
 	fi
 }
 
-# Runs rebrand.pl over the files the last pick touched and amends the pick if that changed any.
-rebrand_head() {
-	local added _deleted path files=()
+# Runs rebrand.pl over the files the last pick touched and upstream_refs over its message, and
+# amends the pick once if either changed something.
+fixup_head() {
+	local added _deleted path files=() old new amend=
 	while IFS=$'\t' read -r -d '' added _deleted path; do
 		# `-` is a binary file, and a deleted file has nothing left to rebrand.
 		if [ "$added" != - ] && [ -f "$path" ]; then files+=("$path"); fi
 	done < <(git diff-tree -z --no-commit-id --numstat -r HEAD)
-	[ ${#files[@]} -gt 0 ] || return 0
-	perl "$TMP/rebrand.pl" "${files[@]}"
-	if ! git diff --quiet -- "${files[@]}"; then
-		echo "Rebranded:"
-		git diff --stat -- "${files[@]}"
-		git add -- "${files[@]}"
-		git commit --quiet --amend --no-edit
+	if [ ${#files[@]} -gt 0 ]; then
+		perl "$TMP/rebrand.pl" "${files[@]}"
+		if ! git diff --quiet -- "${files[@]}"; then
+			echo "Rebranded:"
+			git diff --stat -- "${files[@]}"
+			git add -- "${files[@]}"
+			amend=1
+		fi
+	fi
+	old=$(git log -1 --format=%B HEAD)
+	new=$(upstream_refs <<<"$old")
+	if [ "$new" != "$old" ]; then
+		echo "Closing keywords now name upstream:"
+		# diff exits 1 when the two differ, which is the case here.
+		diff <(echo "$old") <(echo "$new") | sed -n 's/^> /  /p' || true
+		amend=1
+	fi
+	if [ -n "$amend" ]; then
+		printf '%s\n' "$new" >"$TMP/msg"
+		git commit --quiet --amend --cleanup=verbatim -F "$TMP/msg"
 	fi
 }
 
@@ -179,7 +228,7 @@ pr_body() {
 	echo "<!-- upstream-sync -->"
 	echo "_Opened by [upstream-sync.yml]($SERVER/$REPO/blob/$BASE/.github/workflows/upstream-sync.yml), whose runs rewrite this description. $STAMP]($RUN_URL)._"
 	echo
-	echo "Bug fixes from upstream [Limusic](https://github.com/$UPSTREAM), cherry-picked with \`-x\` in upstream order and with their upstream authors. \`scripts/rebrand.pl\` went over the files each pick touched, and a pick it changed was amended. An upstream fix can lean on code Topify changed or removed, so review and test it like any other change. Do not squash: the \`cherry picked from commit\` trailers are how the sync knows a fix is here."
+	echo "Bug fixes from upstream [Limusic](https://github.com/$UPSTREAM), cherry-picked with \`-x\` in upstream order and with their upstream authors. \`scripts/rebrand.pl\` went over the files each pick touched, closing keywords in the messages became \`Upstream: $UPSTREAM#N\` so merging closes no Topify issue, and a pick either changed was amended. An upstream fix can lean on code Topify changed or removed, so review and test it like any other change. Do not squash: the \`cherry picked from commit\` trailers are how the sync knows a fix is here."
 	echo
 	echo "Pushes by a workflow start no other workflow, so the sync dispatches \`checks.yml\` on this branch after each of its pushes; a push by a person runs the checks as usual."
 	echo
@@ -225,6 +274,10 @@ same_body() {
 }
 
 # --- Upstream and the skip list ---------------------------------------------------------------
+
+group "Self-test"
+self_test
+endgroup
 
 group "Fetch upstream $UPSTREAM"
 git remote get-url limusic >/dev/null 2>&1 || git remote add limusic "https://github.com/$UPSTREAM.git"
@@ -307,7 +360,7 @@ picked_now=()
 for sha in "${to_pick[@]}"; do
 	group "Cherry-pick ${sha:0:8} $(git log -1 --format=%s "$sha")"
 	if git cherry-pick -x "$sha"; then
-		rebrand_head
+		fixup_head
 		picked_now+=("$sha")
 	else
 		files=$(git diff --name-only --diff-filter=U | sed 's/.*/`&`/' | paste -sd, - | sed 's/,/, /g')
@@ -328,10 +381,11 @@ group "Open upstream bugs"
 gh issue list -R "$UPSTREAM" --label bug --state open --limit 500 --json number,title,createdAt >"$TMP/bugs.json"
 bug_count=$(jq length "$TMP/bugs.json")
 # Bugs a pick here already addresses, though upstream keeps them open until a release: a picked
-# commit's "Closes #N" or "Refs #N" names upstream's issue N. As {"N": "<our short sha>"}.
+# commit's "Closes #N", "Refs #N" or (after upstream_refs) "Upstream: SimoHypers/limusic#N"
+# names upstream's issue N. As {"N": "<our short sha>"}.
 fixed_here=$(git log -z --format='%h %B' HEAD "origin/$BASE" ^limusic/dev ^limusic/master |
 	perl -0ne 'next unless /^\(cherry picked from commit /m; my ($h) = /^(\S+)/;
-		print "$1 $h\n" while /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?):?\s+#(\d+)/gi' |
+		print "$1 $h\n" while /\b(?:(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?):?\s+|upstream:\s*[\w.-]+\/[\w.-]+)#(\d+)/gi' |
 	jq -Rn '[inputs | split(" ") | {(.[0]): .[1]}] | add // {}')
 # redirect.github.com rather than github.com: a github.com link from here would put a "mentioned
 # this issue" line on every one of upstream's issues. GitHub keeps this host for exactly that.
