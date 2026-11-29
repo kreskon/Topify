@@ -468,7 +468,9 @@ chmod +x "$APPIMAGE"
 # 4. Re-sign: repacking invalidated the signature the bundler made, and latest.json is generated
 #    from the .sig — a stale one silently breaks every self-update.
 if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
-  export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}"
+  [ -n "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" ] \
+    || { echo "TAURI_SIGNING_PRIVATE_KEY is set but TAURI_SIGNING_PRIVATE_KEY_PASSWORD is not (the key is password-protected)"; exit 1; }
+  export TAURI_SIGNING_PRIVATE_KEY_PASSWORD
   echo "==> Re-signing…"
   rm -f "$APPIMAGE.sig"
   if command -v tauri >/dev/null; then tauri signer sign "$APPIMAGE"; else cargo tauri signer sign "$APPIMAGE"; fi

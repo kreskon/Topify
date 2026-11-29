@@ -23,7 +23,8 @@
 # Bump "version" in src-tauri/tauri.conf.json AND Cargo.toml BEFORE running (tauri.conf.json is the
 # app version the updater compares against; the preflight below refuses to run if they disagree).
 #
-# Requires: the private signing key at ~/.tauri/topify.key, `gh` authed, jq, curl.
+# Requires: the private signing key at ~/.tauri/topify.key and its password (TAURI_SIGNING_PRIVATE_KEY_PASSWORD,
+# or else ~/.tauri/topify.key.password.txt next to the key), `gh` authed, jq, curl.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -64,6 +65,12 @@ echo "==> Releasing $TAG$([ "$RC" = 0 ] || echo " (release candidate, beta chann
 echo "==> Preflight…"
 
 [ -f "$KEY" ] || die "signing key not found at $KEY"
+# The key is password-protected: the environment wins, else the password file kept next to the key.
+if [ -z "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" ] && [ -f "$KEY.password.txt" ]; then
+  TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat "$KEY.password.txt")"
+fi
+[ -n "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" ] \
+  || die "signing key password not found. Set TAURI_SIGNING_PRIVATE_KEY_PASSWORD or put it in $KEY.password.txt"
 command -v gh >/dev/null || die "gh is not installed"
 gh auth status >/dev/null 2>&1 || die "gh is not authenticated. Run: gh auth login"
 
@@ -141,7 +148,7 @@ do
 done
 
 export TAURI_SIGNING_PRIVATE_KEY="$(cat "$KEY")"
-export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}"
+export TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 
 # latest.json: the manifest the updater reads. Published with no platforms — each CI workflow
 # merges its own entry in (jq, so they don't clobber each other) once its binary is attached.
