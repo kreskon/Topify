@@ -2,8 +2,7 @@
 	// The search page's top result, drawn as the answer rather than as one card among many: the
 	// artwork large, the title at display size, a play button that does the right thing for the
 	// kind, and the few rows YouTube pairs with it (an artist's hits, a song's other takes).
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { PlayIcon } from '@hugeicons/core-free-icons';
+	import { Play } from '@lucide/svelte';
 	import LogoMark from './LogoMark.svelte';
 	import TopifyLoader from './TopifyLoader.svelte';
 	import type { BrowseItem } from '$lib/api';
@@ -131,7 +130,7 @@
 			{#if busy}
 				<TopifyLoader class="size-8 text-primary-foreground" />
 			{:else}
-				<HugeiconsIcon icon={PlayIcon} class="h-5 w-5" />
+				<Play class="h-5 w-5" />
 			{/if}
 		</button>
 		<ItemMenu

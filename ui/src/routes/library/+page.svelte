@@ -7,20 +7,19 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		Add01Icon,
-		CloudSyncIcon,
-		CloudUploadIcon,
-		DriveIcon,
-		MusicNote01Icon,
-		MusicNoteSquare02Icon,
-		Playlist02Icon,
-		SpotifyIcon,
-		SquareStackIcon,
-		UserCheck01Icon,
-		UserSharingIcon
-	} from '@hugeicons/core-free-icons';
+		Plus,
+		CloudSync,
+		CloudUpload,
+		HardDrive,
+		EighthNotes,
+		DiscAlbum,
+		ListMusic,
+		SquareStack,
+		UserCheck,
+		Users
+	} from '@lucide/svelte';
+	import { Spotify } from '$lib/icons';
 	import { Button } from '$lib/components/ui/button';
 	import * as Tabs from '$lib/components/ui/tabs';
 	import * as Tooltip from '$lib/components/ui/tooltip';
@@ -138,7 +137,7 @@
 			class="mt-4 flex max-w-md cursor-pointer items-center gap-4 rounded-2xl border p-4 text-left transition-colors hover:bg-accent/10"
 			onclick={() => openImport()}
 		>
-			<HugeiconsIcon icon={SpotifyIcon} class="h-8 w-8 shrink-0 text-primary" />
+			<Spotify class="h-8 w-8 shrink-0 text-primary" />
 			<span>
 				<span class="flex items-center gap-2 text-sm font-medium">
 					{t('import.nudge_title')}
@@ -175,8 +174,7 @@
 									aria-label={t('a11y.sync_to_ytm', { count: toSync.length })}
 								>
 									<span class="relative">
-										<HugeiconsIcon
-											icon={CloudSyncIcon}
+										<CloudSync
 											class="h-4 w-4 {syncing ? 'animate-pulse' : ''}"
 										/>
 										<!-- ring-background so the count reads over the icon's stroke (as in
@@ -205,12 +203,12 @@
 				title={t('import.button_tooltip')}
 				onclick={() => openImport()}
 			>
-				<HugeiconsIcon icon={SpotifyIcon} class="h-4 w-4" /> {t('import.button')}
+				<Spotify class="h-4 w-4" /> {t('import.button')}
 				<ExperimentalBadge />
 			</Button>
 			<!-- Signed out too: a playlist can live on this machine with no account (#251). -->
 			<Button variant="outline" size="sm" class="gap-2" onclick={() => openNewPlaylist()}>
-				<HugeiconsIcon icon={Add01Icon} class="h-4 w-4" /> {t('nav.new_playlist')}
+				<Plus class="h-4 w-4" /> {t('nav.new_playlist')}
 			</Button>
 		</div>
 	</div>
@@ -220,25 +218,25 @@
 	<Tabs.Root bind:value={tab}>
 		<Tabs.List class="mb-4">
 			<Tabs.Trigger value="all">
-				<HugeiconsIcon icon={SquareStackIcon} class="h-4 w-4" /> {t('common.all')}
+				<SquareStack class="h-4 w-4" /> {t('common.all')}
 			</Tabs.Trigger>
 			<Tabs.Trigger value="playlists">
-				<HugeiconsIcon icon={Playlist02Icon} class="h-4 w-4" /> {t('library.playlists_tab')}
+				<ListMusic class="h-4 w-4" /> {t('library.playlists_tab')}
 			</Tabs.Trigger>
 			<Tabs.Trigger value="albums">
-				<HugeiconsIcon icon={MusicNoteSquare02Icon} class="h-4 w-4" /> {t('library.albums_tab')}
+				<DiscAlbum class="h-4 w-4" /> {t('library.albums_tab')}
 			</Tabs.Trigger>
 			<Tabs.Trigger value="artists">
-				<HugeiconsIcon icon={UserSharingIcon} class="h-4 w-4" /> {t('library.artists_tab')}
+				<Users class="h-4 w-4" /> {t('library.artists_tab')}
 			</Tabs.Trigger>
 			<Tabs.Trigger value="songs">
-				<HugeiconsIcon icon={MusicNote01Icon} class="h-4 w-4" /> {t('library.songs_tab')}
+				<EighthNotes class="h-4 w-4" /> {t('library.songs_tab')}
 			</Tabs.Trigger>
 			<Tabs.Trigger value="uploads">
-				<HugeiconsIcon icon={CloudUploadIcon} class="h-4 w-4" /> {t('library.uploads_tab')}
+				<CloudUpload class="h-4 w-4" /> {t('library.uploads_tab')}
 			</Tabs.Trigger>
 			<Tabs.Trigger value="local">
-				<HugeiconsIcon icon={DriveIcon} class="h-4 w-4" /> {t('library.local_tab')}
+				<HardDrive class="h-4 w-4" /> {t('library.local_tab')}
 			</Tabs.Trigger>
 		</Tabs.List>
 		<!-- Every branch below is gated on `tab`, because bits-ui never unmounts an inactive panel: it
@@ -266,13 +264,13 @@
 					<Tabs.Root bind:value={uploadTab}>
 						<Tabs.List variant="line" class="mb-4">
 							<Tabs.Trigger value="all">
-								<HugeiconsIcon icon={SquareStackIcon} class="h-4 w-4" /> {t('common.all')}
+								<SquareStack class="h-4 w-4" /> {t('common.all')}
 							</Tabs.Trigger>
 							<Tabs.Trigger value="songs">
-								<HugeiconsIcon icon={MusicNote01Icon} class="h-4 w-4" /> {t('common.songs')}
+								<EighthNotes class="h-4 w-4" /> {t('common.songs')}
 							</Tabs.Trigger>
 							<Tabs.Trigger value="albums">
-								<HugeiconsIcon icon={MusicNoteSquare02Icon} class="h-4 w-4" /> {t('common.albums')}
+								<DiscAlbum class="h-4 w-4" /> {t('common.albums')}
 							</Tabs.Trigger>
 						</Tabs.List>
 						<Tabs.Content value="all">
@@ -364,10 +362,10 @@
 					<Tabs.Root bind:value={artistTab}>
 						<Tabs.List variant="line" class="mb-4">
 							<Tabs.Trigger value="artists">
-								<HugeiconsIcon icon={UserSharingIcon} class="h-4 w-4" /> {t('library.artists_tab')}
+								<Users class="h-4 w-4" /> {t('library.artists_tab')}
 							</Tabs.Trigger>
 							<Tabs.Trigger value="subscriptions">
-								<HugeiconsIcon icon={UserCheck01Icon} class="h-4 w-4" /> {t('library.subscriptions_tab')}
+								<UserCheck class="h-4 w-4" /> {t('library.subscriptions_tab')}
 							</Tabs.Trigger>
 						</Tabs.List>
 						<Tabs.Content value="artists">

@@ -11,8 +11,7 @@
 	// the pointer lets go (or a hex is typed). The theme's accent lives on <html>, and writing it
 	// per pointer move restyled the whole document each time, which is what made dragging lag.
 	import { untrack } from 'svelte';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { ColorPickerIcon } from '@hugeicons/core-free-icons';
+	import { Pipette } from '@lucide/svelte';
 	import { Slider } from '$lib/components/ui/slider';
 	import { Input } from '$lib/components/ui/input';
 	import { hexToHsv, hsvToHex, type Hsv } from '$lib/color';
@@ -132,7 +131,7 @@
 				aria-label={t('a11y.pick_colour')}
 				class="flex size-8 shrink-0 items-center justify-center rounded-md border text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
 			>
-				<HugeiconsIcon icon={ColorPickerIcon} size={16} />
+				<Pipette size={16} />
 			</button>
 		{/if}
 		<Input

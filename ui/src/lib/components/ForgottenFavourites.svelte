@@ -1,7 +1,7 @@
 <script lang="ts">
 	// "Forgotten favourites" is a pile of half-remembered songs, not a row of destinations — so it
 	// reads as a list you scan, in balanced columns, instead of a carousel you page through.
-	import { Clock01Icon } from '@hugeicons/core-free-icons';
+	import { Clock } from '@lucide/svelte';
 	import SectionHeading from './SectionHeading.svelte';
 	import TrackRow from './TrackRow.svelte';
 	import * as api from '$lib/api';
@@ -28,7 +28,7 @@
 </script>
 
 <section>
-	<SectionHeading title={section.title} icon={Clock01Icon} {onMore} />
+	<SectionHeading title={section.title} icon={Clock} {onMore} />
 	<!-- CSS columns, not a grid: it fills top-to-bottom like the shelf it replaces, balances the last
 	     column itself, and needs no row count per breakpoint. -->
 	<div class="columns-1 gap-x-6 md:columns-2 xl:columns-3">

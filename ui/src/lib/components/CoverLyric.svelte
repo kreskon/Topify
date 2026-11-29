@@ -1,8 +1,7 @@
 <script lang="ts">
 	import { cubicOut, quintOut } from 'svelte/easing';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { MusicNote01Icon } from '@hugeicons/core-free-icons';
+	import { EighthNotes } from '@lucide/svelte';
 	import * as api from '$lib/api';
 	import { playback, ui } from '$lib/player.svelte';
 	import { showVideo } from '$lib/video.svelte';
@@ -157,8 +156,7 @@
 					<!-- The note the lyrics tab draws for a break, pulsing while the song plays and
 					     held while it's paused. -->
 					<span class="flex h-[1.35em] items-center text-foreground">
-						<HugeiconsIcon
-							icon={MusicNote01Icon}
+						<EighthNotes
 							class="size-[1.1em] motion-safe:animate-note-pulse {playback.paused
 								? '[animation-play-state:paused]'
 								: ''}"

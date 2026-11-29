@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { CursorMagicSelection04Icon } from '@hugeicons/core-free-icons';
+	import { MousePointerClick } from '@lucide/svelte';
 	import { t } from '$lib/i18n.svelte';
 	import type { TrackSelection } from '$lib/selection.svelte';
 
@@ -20,5 +19,5 @@
 	aria-label={selection.active ? t('selection.exit') : t('selection.enter')}
 	onclick={() => (selection.active ? selection.exit() : selection.enter())}
 >
-	<HugeiconsIcon icon={CursorMagicSelection04Icon} class="h-5 w-5" />
+	<MousePointerClick class="h-5 w-5" />
 </button>

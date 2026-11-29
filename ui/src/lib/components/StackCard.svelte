@@ -6,8 +6,7 @@
 	//
 	// The sheets are full-size siblings behind an opaque cover, scaled narrower and lifted, so only
 	// their top strips are ever visible. Transform-only, so the fan composites.
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { PlayIcon, ListRestartIcon } from '@hugeicons/core-free-icons';
+	import { Play, ListRestart } from '@lucide/svelte';
 	import LogoMark from './LogoMark.svelte';
 	import TopifyLoader from './TopifyLoader.svelte';
 	import { ON_REPEAT_ID } from '$lib/api';
@@ -91,7 +90,7 @@
 							: 'text-muted-foreground/20'}"
 					>
 						{#if onRepeat}
-							<HugeiconsIcon icon={ListRestartIcon} class="h-10 w-10" />
+							<ListRestart class="h-10 w-10" />
 						{:else}
 							<LogoMark class="size-3/4" />
 						{/if}
@@ -110,7 +109,7 @@
 					{#if busy}
 						<TopifyLoader class="size-6 text-primary-foreground" />
 					{:else}
-						<HugeiconsIcon icon={PlayIcon} class="h-4 w-4" />
+						<Play class="h-4 w-4" />
 					{/if}
 				</button>
 			</div>

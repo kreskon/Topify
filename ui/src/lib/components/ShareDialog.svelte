@@ -5,8 +5,8 @@
 	import { untrack } from 'svelte';
 	import { fade, scale } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { Cancel01Icon, Copy01Icon, Tick02Icon, Alert02Icon } from '@hugeicons/core-free-icons';
+	import { X, Copy, Check, TriangleExclamationPoint } from '@lucide/svelte';
+	import Icon from '$lib/icons/Icon.svelte';
 	import * as api from '$lib/api';
 	import type { BrowseItem, PlaylistPage } from '$lib/api';
 	import { copyText } from '$lib/clipboard';
@@ -167,7 +167,7 @@
 					onclick={close}
 					aria-label={t('common.close')}
 				>
-					<HugeiconsIcon icon={Cancel01Icon} class="h-4 w-4" />
+					<X class="h-4 w-4" />
 				</button>
 			</div>
 
@@ -203,8 +203,7 @@
 					onclick={copy}
 					aria-label={t('dialogs.share.copy_link')}
 				>
-					<!-- icon swap via altIcon/showAlt: `icon` is frozen at mount -->
-					<HugeiconsIcon icon={Copy01Icon} altIcon={Tick02Icon} showAlt={copied} class="h-4 w-4" />
+					<Icon icon={copied ? Check : Copy} class="h-4 w-4" />
 					{copied ? t('common.done') : t('dialogs.share.copy_link')}
 				</button>
 			</div>
@@ -231,7 +230,7 @@
 				</div>
 				{#if startError}
 					<div class="mt-2 flex items-start gap-2 px-1 text-xs text-destructive" role="alert">
-						<HugeiconsIcon icon={Alert02Icon} class="mt-px h-4 w-4 shrink-0" />
+						<TriangleExclamationPoint class="mt-px h-4 w-4 shrink-0" />
 						<p>{startError}</p>
 					</div>
 				{/if}
@@ -239,7 +238,7 @@
 
 			{#if privacy === 'PRIVATE'}
 				<div class="mt-3 flex items-start gap-2 text-xs text-amber-600 dark:text-amber-500">
-					<HugeiconsIcon icon={Alert02Icon} class="mt-px h-4 w-4 shrink-0" />
+					<TriangleExclamationPoint class="mt-px h-4 w-4 shrink-0" />
 					<p>{t('dialogs.share.private_note')}</p>
 				</div>
 			{/if}

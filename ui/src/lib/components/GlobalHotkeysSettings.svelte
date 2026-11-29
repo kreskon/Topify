@@ -1,13 +1,12 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		KeyboardIcon,
-		Cancel01Icon,
-		PlayCircleIcon,
-		VolumeHighIcon,
-		ComputerIcon
-	} from '@hugeicons/core-free-icons';
+		Keyboard,
+		X,
+		CirclePlay,
+		Volume2,
+		Monitor
+	} from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Switch } from '$lib/components/ui/switch';
 	import { t } from '$lib/i18n.svelte';
@@ -158,7 +157,7 @@
 					<div
 						class="flex animate-pulse items-center gap-1.5 rounded-lg border border-primary/50 bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary shadow-xs"
 					>
-						<HugeiconsIcon icon={KeyboardIcon} class="h-3.5 w-3.5 shrink-0" />
+						<Keyboard class="h-3.5 w-3.5 shrink-0" />
 						<span class="text-xs">{t('settings.hotkeys.recording')}</span>
 					</div>
 					<Button
@@ -205,7 +204,7 @@
 								onclick={() => hotkeys.clearBinding(action.id)}
 								disabled={hotkeys.saving}
 							>
-								<HugeiconsIcon icon={Cancel01Icon} class="h-3.5 w-3.5" />
+								<X class="h-3.5 w-3.5" />
 							</button>
 						{/if}
 					</div>

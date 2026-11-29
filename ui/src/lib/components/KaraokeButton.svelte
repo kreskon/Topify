@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { ArrowUp01Icon, MicVocalIcon } from '@hugeicons/core-free-icons';
+	import { ChevronUp, MicVocal } from '@lucide/svelte';
 	import * as Popover from '$lib/components/ui/popover';
 	import KaraokePanel from './KaraokePanel.svelte';
 	import { playback, karaokeStatus, karaokeAvailability, toggleKaraoke } from '$lib/player.svelte';
@@ -68,10 +67,10 @@
 					class="absolute inset-0 rounded-full"
 					style="background: {ring}; mask: radial-gradient(farthest-side, transparent calc(100% - 1.5px), var(--foreground) calc(100% - 1.5px));"
 				></span>
-				<HugeiconsIcon icon={MicVocalIcon} class="h-3 w-3 text-primary" />
+				<MicVocal class="h-3 w-3 text-primary" />
 			</span>
 		{:else}
-			<HugeiconsIcon icon={MicVocalIcon} class="h-3.5 w-3.5" />
+			<MicVocal class="h-3.5 w-3.5" />
 		{/if}
 	</button>
 	<Popover.Root bind:open>
@@ -82,7 +81,7 @@
 			aria-label={t('karaoke.button.options')}
 			title={t('karaoke.button.options')}
 		>
-			<HugeiconsIcon icon={ArrowUp01Icon} class="h-3 w-3" />
+			<ChevronUp class="h-3 w-3" />
 		</Popover.Trigger>
 		<!-- Above theater mode, which sits over the page like a dialog does. -->
 		<Popover.Content

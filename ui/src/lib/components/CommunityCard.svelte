@@ -3,8 +3,7 @@
 	// play / add-to-playlist. Wider than a MediaCard, so the shelf stretches these instead of
 	// packing more of them per row (see Shelf's `community` prop).
 	import { goto } from '$app/navigation';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { PlayIcon, PlayListAddIcon } from '@hugeicons/core-free-icons';
+	import { Play, ListPlus } from '@lucide/svelte';
 	import LogoMark from './LogoMark.svelte';
 	import TopifyLoader from './TopifyLoader.svelte';
 	import { Skeleton } from '$lib/components/ui/skeleton';
@@ -228,7 +227,7 @@
 			{#if busy}
 				<TopifyLoader class="size-5 text-primary-foreground" />
 			{:else}
-				<HugeiconsIcon icon={PlayIcon} class="h-3.5 w-3.5" />
+				<Play class="h-3.5 w-3.5" />
 			{/if}
 		</button>
 		<button
@@ -237,7 +236,7 @@
 			class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border text-foreground transition-colors hover:bg-accent/10"
 			onclick={() => act((p) => openAddManyToPlaylist(p.items))}
 		>
-			<HugeiconsIcon icon={PlayListAddIcon} class="h-3.5 w-3.5" />
+			<ListPlus class="h-3.5 w-3.5" />
 		</button>
 	</div>
 </div>

@@ -3,22 +3,21 @@
 	// one click to keep one, a timing nudge, and a search for when YouTube's title is what went
 	// wrong. A pick lands on the lyrics behind the popover straight away, so they're the preview.
 	import { tick, untrack } from 'svelte';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		ArrowRight01Icon,
-		ArrowTurnBackwardIcon,
-		ArrowUp01Icon,
-		LinkSquare02Icon,
-		MagicWand01Icon,
-		MinusSignIcon,
-		PinIcon,
-		PlusSignIcon,
-		Search01Icon,
-		Settings02Icon,
-		Tick02Icon,
-		Timer01Icon,
-		TranslateIcon
-	} from '@hugeicons/core-free-icons';
+		ChevronRight,
+		Undo2,
+		ChevronUp,
+		ExternalLink,
+		WandSparkles,
+		Minus,
+		Pin,
+		Plus,
+		Search,
+		Settings,
+		Check,
+		Timer,
+		Languages
+	} from '@lucide/svelte';
 	import TopifyLoader from './TopifyLoader.svelte';
 	import * as Popover from '$lib/components/ui/popover';
 	import { Button } from '$lib/components/ui/button';
@@ -202,17 +201,16 @@
 		title={lyrics?.pinned ? t('lyrics.chosen') : undefined}
 	>
 		{#if !lyrics}
-			<HugeiconsIcon icon={Search01Icon} class="h-3.5 w-3.5 shrink-0" />
+			<Search class="h-3.5 w-3.5 shrink-0" />
 		{/if}
 		<span class="truncate">{attribution}</span>
 		{#if lyrics?.pinned}
-			<HugeiconsIcon icon={PinIcon} class="h-3 w-3 shrink-0 text-primary" />
+			<Pin class="h-3 w-3 shrink-0 text-primary" />
 		{/if}
 		{#if offset}
 			<span class="shrink-0 font-medium tabular-nums text-primary">{offsetLabel}</span>
 		{/if}
-		<HugeiconsIcon
-			icon={ArrowUp01Icon}
+		<ChevronUp
 			class="h-3 w-3 shrink-0 opacity-60 transition-transform group-data-[state=open]:rotate-180"
 		/>
 	</Popover.Trigger>
@@ -235,7 +233,7 @@
 				title={t('lyrics.open_settings')}
 				onclick={openSettings}
 			>
-				<HugeiconsIcon icon={Settings02Icon} class="h-4 w-4" />
+				<Settings class="h-4 w-4" />
 			</Button>
 		</div>
 
@@ -246,7 +244,7 @@
 		>
 			{#if query}
 				<div class="mx-1 mb-1.5 flex items-center gap-2 rounded-lg bg-primary/8 px-2.5 py-1.5 text-xs">
-					<HugeiconsIcon icon={Search01Icon} class="h-3.5 w-3.5 shrink-0 text-primary" />
+					<Search class="h-3.5 w-3.5 shrink-0 text-primary" />
 					<span class="min-w-0 flex-1 truncate">
 						{t('lyrics.search_results', {
 							query: query.artists ? `${query.title} · ${query.artists}` : query.title
@@ -273,7 +271,7 @@
 							? 'bg-muted text-muted-foreground'
 							: 'bg-primary/12 text-primary'}"
 					>
-						<HugeiconsIcon icon={MagicWand01Icon} class="h-4 w-4" />
+						<WandSparkles class="h-4 w-4" />
 					</span>
 					<span class="min-w-0 flex-1">
 						<span class="block text-sm font-medium">{t('lyrics.automatic')}</span>
@@ -286,7 +284,7 @@
 					{#if busy === 'auto'}
 						<TopifyLoader class="size-4" />
 					{:else if !pinned}
-						<HugeiconsIcon icon={Tick02Icon} class="h-4 w-4 shrink-0 text-primary" />
+						<Check class="h-4 w-4 shrink-0 text-primary" />
 					{/if}
 				</button>
 				<div class="mx-2.5 my-1.5 h-px bg-border/70"></div>
@@ -350,7 +348,7 @@
 							{@const kind = lyricsKind(hit)}
 							{#if hit.lines.some((l) => l.translation)}
 								<span title={t('lyrics.translated')} class="shrink-0 text-muted-foreground">
-									<HugeiconsIcon icon={TranslateIcon} class="h-3.5 w-3.5" />
+									<Languages class="h-3.5 w-3.5" />
 								</span>
 							{/if}
 							<span
@@ -370,7 +368,7 @@
 
 		{#if lyrics?.synced}
 			<div class="flex items-center gap-3 border-t px-4 py-3">
-				<HugeiconsIcon icon={Timer01Icon} class="h-4 w-4 shrink-0 text-muted-foreground" />
+				<Timer class="h-4 w-4 shrink-0 text-muted-foreground" />
 				<div class="min-w-0 flex-1">
 					<p class="text-sm font-medium">{t('lyrics.timing')}</p>
 					<p class="text-xs leading-snug text-muted-foreground">{t('lyrics.timing_hint')}</p>
@@ -383,7 +381,7 @@
 						title={t('lyrics.timing_earlier')}
 						onclick={() => nudge(-STEP_MS)}
 					>
-						<HugeiconsIcon icon={MinusSignIcon} class="h-3.5 w-3.5" />
+						<Minus class="h-3.5 w-3.5" />
 					</button>
 					<span
 						class="w-14 text-center text-xs font-medium tabular-nums {offset ? 'text-primary' : ''}"
@@ -398,7 +396,7 @@
 						title={t('lyrics.timing_later')}
 						onclick={() => nudge(STEP_MS)}
 					>
-						<HugeiconsIcon icon={PlusSignIcon} class="h-3.5 w-3.5" />
+						<Plus class="h-3.5 w-3.5" />
 					</button>
 				</div>
 				<!-- Held in place when there's nothing to reset, so the stepper doesn't jump. -->
@@ -410,7 +408,7 @@
 					title={t('lyrics.timing_reset')}
 					onclick={() => nudge(0)}
 				>
-					<HugeiconsIcon icon={ArrowTurnBackwardIcon} class="h-3.5 w-3.5" />
+					<Undo2 class="h-3.5 w-3.5" />
 				</button>
 			</div>
 		{/if}
@@ -422,7 +420,7 @@
 				onclick={() =>
 					api.openExternal(`https://unison.betterlyrics.org/song/${encodeURIComponent(track.videoId)}`)}
 			>
-				<HugeiconsIcon icon={LinkSquare02Icon} class="h-3.5 w-3.5" />
+				<ExternalLink class="h-3.5 w-3.5" />
 				{t('lyrics.unison_rate')}
 			</button>
 		{/if}
@@ -444,7 +442,7 @@
 						class="h-8 flex-1"
 					/>
 					<Button type="submit" size="sm" disabled={!draftTitle.trim()}>
-						<HugeiconsIcon icon={Search01Icon} class="h-3.5 w-3.5" />
+						<Search class="h-3.5 w-3.5" />
 						{t('lyrics.search_go')}
 					</Button>
 				</div>
@@ -454,9 +452,9 @@
 				class="flex w-full cursor-pointer items-center gap-2 border-t px-4 py-2.5 text-xs text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
 				onclick={openSearch}
 			>
-				<HugeiconsIcon icon={Search01Icon} class="h-3.5 w-3.5" />
+				<Search class="h-3.5 w-3.5" />
 				{t('lyrics.search_open')}
-				<HugeiconsIcon icon={ArrowRight01Icon} class="ml-auto h-3.5 w-3.5" />
+				<ChevronRight class="ml-auto h-3.5 w-3.5" />
 			</button>
 		{/if}
 	</Popover.Content>

@@ -4,8 +4,7 @@
 	import { cubicOut } from 'svelte/easing';
 	import { fade, fly } from 'svelte/transition';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { ArrowTurnBackwardIcon, InfinityIcon } from '@hugeicons/core-free-icons';
+	import { Undo2, Infinity as InfinityIcon } from '@lucide/svelte';
 	import TrackRow from '$lib/components/TrackRow.svelte';
 	import NowPlayingPill from '$lib/components/NowPlayingPill.svelte';
 	import { Button } from '$lib/components/ui/button';
@@ -350,7 +349,7 @@
 					}}
 					onclick={() => api.backToPrevious()}
 				>
-					<HugeiconsIcon icon={ArrowTurnBackwardIcon} class="size-3.5 shrink-0" />
+					<Undo2 class="size-3.5 shrink-0" />
 					<span class="truncate">{t('player.back_to', { title: playback.queue.prevTrack })}</span>
 				</Button>
 			{/if}
@@ -395,7 +394,7 @@
 					in:arrive={motion.rows}
 					out:leave={motion.rows}
 				>
-					<HugeiconsIcon icon={InfinityIcon} class="h-3.5 w-3.5" />
+					<InfinityIcon class="h-3.5 w-3.5" />
 					<span class="text-xs font-medium">{t('player.autoplay')}</span>
 				</div>
 				{@render rows(view.autoplay, wins[1])}

@@ -1,25 +1,24 @@
 <script lang="ts">
 	import { tick, untrack, onDestroy, type Snippet } from 'svelte';
 	import { save } from '@tauri-apps/plugin-dialog';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		Settings02Icon,
-		PaintBoardIcon,
-		PlayCircleIcon,
-		Database02Icon,
-		InformationCircleIcon,
-		KeyboardIcon,
-		Cancel01Icon as RemoveIcon,
-		Copy01Icon,
-		DiscordIcon,
-		LastFmIcon,
-		Globe02Icon,
-		ArrowDown01Icon,
-		Alert02Icon,
-		LinkSquare02Icon,
-		Search01Icon,
-		ArrowRight01Icon
-	} from '@hugeicons/core-free-icons';
+		Settings,
+		Palette,
+		CirclePlay,
+		Database,
+		Info,
+		Keyboard,
+		X as RemoveIcon,
+		Copy,
+		Globe,
+		ChevronDown,
+		TriangleExclamationPoint,
+		ExternalLink,
+		Search,
+		ChevronRight
+	} from '@lucide/svelte';
+	import { Discord, LastFm, type AppIcon } from '$lib/icons';
+	import Icon from '$lib/icons/Icon.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Switch } from '$lib/components/ui/switch';
@@ -59,15 +58,15 @@
 	import LanguagePicker from '$lib/components/LanguagePicker.svelte';
 
 	type TabId = SettingsTab;
-	const TABS = $derived<{ id: TabId; label: string; hint: string; icon: typeof Settings02Icon }[]>([
-		{ id: 'general', label: t('settings.tabs.general'), hint: t('settings.tabs.general_hint'), icon: Settings02Icon },
-		{ id: 'themes', label: t('settings.tabs.themes'), hint: t('settings.tabs.themes_hint'), icon: PaintBoardIcon },
-		{ id: 'playback', label: t('settings.tabs.playback'), hint: t('settings.tabs.playback_hint'), icon: PlayCircleIcon },
-		{ id: 'hotkeys', label: t('settings.tabs.hotkeys'), hint: t('settings.tabs.hotkeys_hint'), icon: KeyboardIcon },
-		{ id: 'discord', label: t('settings.tabs.discord'), hint: t('settings.tabs.discord_hint'), icon: DiscordIcon },
-		{ id: 'scrobbling', label: t('settings.tabs.scrobbling'), hint: t('settings.tabs.scrobbling_hint'), icon: LastFmIcon },
-		{ id: 'data', label: t('settings.tabs.data'), hint: t('settings.tabs.data_hint'), icon: Database02Icon },
-		{ id: 'about', label: t('settings.tabs.about'), hint: t('settings.tabs.about_hint'), icon: InformationCircleIcon }
+	const TABS = $derived<{ id: TabId; label: string; hint: string; icon: AppIcon }[]>([
+		{ id: 'general', label: t('settings.tabs.general'), hint: t('settings.tabs.general_hint'), icon: Settings },
+		{ id: 'themes', label: t('settings.tabs.themes'), hint: t('settings.tabs.themes_hint'), icon: Palette },
+		{ id: 'playback', label: t('settings.tabs.playback'), hint: t('settings.tabs.playback_hint'), icon: CirclePlay },
+		{ id: 'hotkeys', label: t('settings.tabs.hotkeys'), hint: t('settings.tabs.hotkeys_hint'), icon: Keyboard },
+		{ id: 'discord', label: t('settings.tabs.discord'), hint: t('settings.tabs.discord_hint'), icon: Discord },
+		{ id: 'scrobbling', label: t('settings.tabs.scrobbling'), hint: t('settings.tabs.scrobbling_hint'), icon: LastFm },
+		{ id: 'data', label: t('settings.tabs.data'), hint: t('settings.tabs.data_hint'), icon: Database },
+		{ id: 'about', label: t('settings.tabs.about'), hint: t('settings.tabs.about_hint'), icon: Info }
 	]);
 
 	// Shared shapes for the settings rows. Kept as strings so the markup below stays readable and
@@ -793,7 +792,7 @@
 				</Dialog.Title>
 				<div class="relative mb-2.5">
 					<span class="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-muted-foreground">
-						<HugeiconsIcon icon={Search01Icon} size={15} strokeWidth={2} />
+						<Search size={15} strokeWidth={2} />
 					</span>
 					<Input
 						bind:ref={searchInput}
@@ -824,7 +823,7 @@
 								? 'bg-background text-foreground shadow-sm ring-1 ring-border/70'
 								: 'text-muted-foreground hover:bg-foreground/5 hover:text-foreground'}"
 						>
-							<HugeiconsIcon
+							<Icon
 								icon={tb.icon}
 								size={17}
 								strokeWidth={2}
@@ -880,8 +879,7 @@
 											{#if e.section}
 												<span class="shrink-0 text-xs text-muted-foreground">{t(e.section)}</span>
 											{/if}
-											<HugeiconsIcon
-												icon={ArrowRight01Icon}
+											<ChevronRight
 												size={14}
 												strokeWidth={2}
 												class="shrink-0 text-muted-foreground"
@@ -925,7 +923,7 @@
 								ui.shortcutsOpen = true;
 							}}
 						>
-							<HugeiconsIcon icon={KeyboardIcon} class="h-3.5 w-3.5" />
+							<Keyboard class="h-3.5 w-3.5" />
 							<span
 								>{shortcutsHint[0]}<kbd class="font-mono font-medium">{HELP_COMBO}</kbd>{shortcutsHint[1] ??
 									''}</span
@@ -1328,10 +1326,9 @@
 		aria-label="{t('settings.general.language')}: {currentLocaleLabel}"
 		class="flex h-9 w-44 shrink-0 cursor-pointer items-center gap-2 rounded-4xl border border-input bg-input/30 px-3 text-sm transition-colors hover:bg-input/50"
 	>
-		<HugeiconsIcon icon={Globe02Icon} strokeWidth={2} class="size-4 shrink-0 text-muted-foreground" />
+		<Globe strokeWidth={2} class="size-4 shrink-0 text-muted-foreground" />
 		<span class="flex-1 truncate text-left">{currentLocaleLabel}</span>
-		<HugeiconsIcon
-			icon={ArrowDown01Icon}
+		<ChevronDown
 			strokeWidth={2}
 			class="size-4 shrink-0 text-muted-foreground transition-transform {langOpen ? 'rotate-180' : ''}"
 		/>
@@ -1415,11 +1412,11 @@
 			aria-label={t('settings.playback.ambient_light_gpu_title')}
 			title={t('settings.playback.ambient_light_gpu_title')}
 		>
-			<HugeiconsIcon icon={Alert02Icon} size={14} strokeWidth={1.8} />
+			<TriangleExclamationPoint size={14} strokeWidth={1.8} />
 		</Popover.Trigger>
 		<Popover.Content side="top" align="start" class="w-80 gap-3">
 			<div class="flex items-start gap-2.5">
-				<HugeiconsIcon icon={Alert02Icon} size={16} strokeWidth={1.8} class="mt-0.5 shrink-0" />
+				<TriangleExclamationPoint size={16} strokeWidth={1.8} class="mt-0.5 shrink-0" />
 				<div class="min-w-0">
 					<p class="text-sm font-semibold">{t('settings.playback.ambient_light_gpu_title')}</p>
 					<p class="mt-1 text-xs leading-relaxed text-muted-foreground">
@@ -1433,7 +1430,7 @@
 				class="self-start"
 				onclick={() => api.openExternal('https://www.videocardbenchmark.net/gpu_list.php')}
 			>
-				<HugeiconsIcon icon={LinkSquare02Icon} size={15} strokeWidth={1.8} />
+				<ExternalLink size={15} strokeWidth={1.8} />
 				{t('settings.playback.ambient_light_gpu_check')}
 			</Button>
 		</Popover.Content>
@@ -1494,7 +1491,7 @@
 						aria-label={t('settings.playback.blocked_artists_remove', { name: entry.name })}
 						onclick={() => unblockArtist(entry)}
 					>
-						<HugeiconsIcon icon={RemoveIcon} class="h-3.5 w-3.5" />
+						<RemoveIcon class="h-3.5 w-3.5" />
 					</Button>
 				</div>
 			{/each}
@@ -1513,7 +1510,7 @@
 				</Button>
 			{/if}
 			<Button variant="ghost" size="sm" class="ml-auto h-7 gap-1.5 px-2 text-xs" onclick={copyBlocked}>
-				<HugeiconsIcon icon={Copy01Icon} class="h-3.5 w-3.5" />
+				<Copy class="h-3.5 w-3.5" />
 				{t('settings.playback.blocked_artists_copy')}
 			</Button>
 		</div>

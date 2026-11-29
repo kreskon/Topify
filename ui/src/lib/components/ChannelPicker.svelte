@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { CheckmarkCircle02Icon, UserCircleIcon } from '@hugeicons/core-free-icons';
+	import { CircleCheck, CircleUser } from '@lucide/svelte';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Button } from '$lib/components/ui/button';
 	import * as api from '$lib/api';
@@ -123,7 +122,7 @@
 							/>
 						{:else}
 							<span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted">
-								<HugeiconsIcon icon={UserCircleIcon} class="h-6 w-6 text-muted-foreground" />
+								<CircleUser class="h-6 w-6 text-muted-foreground" />
 							</span>
 						{/if}
 						<span class="min-w-0 flex-1">
@@ -136,7 +135,7 @@
 						</span>
 						{#if identity.selected}
 							<span class="flex shrink-0 items-center gap-1 text-xs text-primary">
-								<HugeiconsIcon icon={CheckmarkCircle02Icon} class="h-4 w-4" />
+								<CircleCheck class="h-4 w-4" />
 								{t('library.in_library')}
 							</span>
 						{/if}

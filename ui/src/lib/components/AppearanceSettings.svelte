@@ -12,17 +12,17 @@
 	import { untrack, type Snippet } from 'svelte';
 	import { open } from '@tauri-apps/plugin-dialog';
 	import { mode, setMode, userPrefersMode } from 'mode-watcher';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		Cancel01Icon,
-		Tick02Icon,
-		Sun01Icon,
-		Moon02Icon,
-		ComputerIcon,
-		PlusSignIcon,
-		MinusSignIcon,
-		ArrowTurnBackwardIcon
-	} from '@hugeicons/core-free-icons';
+		X,
+		Check,
+		Sun,
+		Moon,
+		Monitor,
+		Plus,
+		Minus,
+		Undo2
+	} from '@lucide/svelte';
+	import Icon from '$lib/icons/Icon.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Switch } from '$lib/components/ui/switch';
@@ -140,9 +140,9 @@
 
 	// --- Light / dark -----------------------------------------------------------------------------
 	const MODES = $derived([
-		{ id: 'light', label: t('settings.themes.mode_light'), icon: Sun01Icon },
-		{ id: 'dark', label: t('settings.themes.mode_dark'), icon: Moon02Icon },
-		{ id: 'system', label: t('settings.themes.mode_system'), icon: ComputerIcon }
+		{ id: 'light', label: t('settings.themes.mode_light'), icon: Sun },
+		{ id: 'dark', label: t('settings.themes.mode_dark'), icon: Moon },
+		{ id: 'system', label: t('settings.themes.mode_system'), icon: Monitor }
 	] as const);
 
 	// --- Scale ------------------------------------------------------------------------------------
@@ -300,7 +300,7 @@
 		title={t('common.reset')}
 		{onclick}
 	>
-		<HugeiconsIcon icon={ArrowTurnBackwardIcon} size={15} strokeWidth={2} />
+		<Undo2 size={15} strokeWidth={2} />
 	</Button>
 {/snippet}
 
@@ -504,7 +504,7 @@
 			<p class="text-xs leading-relaxed text-muted-foreground">{t('settings.themes.preview_hint')}</p>
 			<div class="flex flex-col items-start gap-1.5 lg:mt-auto">
 				<Button variant="outline" size="sm" disabled={isDefaultCustom()} onclick={resetAll}>
-					<HugeiconsIcon icon={ArrowTurnBackwardIcon} size={15} strokeWidth={2} />
+					<Undo2 size={15} strokeWidth={2} />
 					{t('common.reset')}
 				</Button>
 				<p class="text-xs leading-relaxed text-muted-foreground max-lg:hidden">
@@ -529,7 +529,7 @@
 					? 'bg-background text-foreground shadow-sm'
 					: 'text-muted-foreground hover:text-foreground'}"
 			>
-				<HugeiconsIcon icon={m.icon} size={14} strokeWidth={2} />
+				<Icon icon={m.icon} size={14} strokeWidth={2} />
 				{m.label}
 			</button>
 		{/each}
@@ -554,7 +554,7 @@
 				: 'ring-2 ring-foreground/60'}"
 		>
 			{#if !accentNow}
-				<HugeiconsIcon icon={Tick02Icon} size={14} strokeWidth={2.6} />
+				<Check size={14} strokeWidth={2.6} />
 			{/if}
 		</button>
 		<span class="mx-0.5 h-5 w-px bg-border"></span>
@@ -573,7 +573,7 @@
 				style="background:{hex}; color:{onAccent(hex)}"
 			>
 				{#if accentNow === hex}
-					<HugeiconsIcon icon={Tick02Icon} size={14} strokeWidth={2.6} />
+					<Check size={14} strokeWidth={2.6} />
 				{/if}
 			</button>
 		{/each}
@@ -598,9 +598,9 @@
 					: 'background:conic-gradient(#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00); color:#fff'}
 			>
 				{#if customAccent}
-					<HugeiconsIcon icon={Tick02Icon} size={14} strokeWidth={2.6} />
+					<Check size={14} strokeWidth={2.6} />
 				{:else}
-					<HugeiconsIcon icon={PlusSignIcon} size={14} strokeWidth={2.6} class="drop-shadow-sm" />
+					<Plus size={14} strokeWidth={2.6} class="drop-shadow-sm" />
 				{/if}
 			</Popover.Trigger>
 			<Popover.Content side="bottom" align="end" class="w-auto p-3">
@@ -667,7 +667,7 @@
 			aria-label={t('dialogs.shortcuts.zoom_out')}
 			class="flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
 		>
-			<HugeiconsIcon icon={MinusSignIcon} size={14} strokeWidth={2.2} />
+			<Minus size={14} strokeWidth={2.2} />
 		</button>
 		<button
 			type="button"
@@ -685,7 +685,7 @@
 			aria-label={t('dialogs.shortcuts.zoom_in')}
 			class="flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
 		>
-			<HugeiconsIcon icon={PlusSignIcon} size={14} strokeWidth={2.2} />
+			<Plus size={14} strokeWidth={2.2} />
 		</button>
 	</div>
 {/snippet}
@@ -862,7 +862,7 @@
 					aria-label={t('a11y.remove_font', { name: fileFamily(path) })}
 					class="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
 				>
-					<HugeiconsIcon icon={Cancel01Icon} size={14} />
+					<X size={14} />
 				</button>
 			</div>
 		{/each}

@@ -2,8 +2,8 @@
 	import { fade, fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import { beforeNavigate } from '$app/navigation';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { Maximize01Icon, Minimize01Icon } from '@hugeicons/core-free-icons';
+	import { Maximize2, Minimize2 } from '@lucide/svelte';
+	import Icon from '$lib/icons/Icon.svelte';
 	import LyricsView from './LyricsView.svelte';
 	import { ui } from '$lib/player.svelte';
 	import { t } from '$lib/i18n.svelte';
@@ -44,13 +44,7 @@
 			class="cursor-pointer text-muted-foreground transition-colors hover:text-foreground"
 			aria-label={expanded ? t('a11y.shrink_lyrics') : t('a11y.expand_lyrics')}
 		>
-			<!-- icon swap via altIcon/showAlt: `icon` is frozen at mount -->
-			<HugeiconsIcon
-				icon={Maximize01Icon}
-				altIcon={Minimize01Icon}
-				showAlt={expanded}
-				class="h-4 w-4"
-			/>
+			<Icon icon={expanded ? Minimize2 : Maximize2} class="h-4 w-4" />
 		</button>
 	</div>
 	<LyricsView {expanded} />

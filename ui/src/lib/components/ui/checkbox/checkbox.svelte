@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { Checkbox as CheckboxPrimitive } from "bits-ui";
-	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import { Tick02Icon, MinusSignIcon } from "@hugeicons/core-free-icons";
+	import { Check, Minus } from "@lucide/svelte";
 	import { cn, type WithoutChildrenOrChild } from "$lib/utils.js";
 
 	let {
@@ -30,9 +29,9 @@
 			class="[&>svg]:size-3.5 grid place-content-center text-current transition-none"
 		>
 			{#if checked}
-				<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} />
+				<Check strokeWidth={2} />
 			{:else if indeterminate}
-				<HugeiconsIcon icon={MinusSignIcon} strokeWidth={2} />
+				<Minus strokeWidth={2} />
 			{/if}
 		</div>
 	{/snippet}

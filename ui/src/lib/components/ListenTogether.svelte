@@ -3,20 +3,20 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Switch } from '$lib/components/ui/switch';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		Copy01Icon,
-		Logout01Icon,
-		Tick02Icon,
-		Cancel01Icon,
-		UserRemove01Icon,
-		Exchange01Icon,
-		CrownIcon,
-		RefreshIcon,
-		UserGroupIcon,
-		ServerStack01Icon,
-		PlusSignIcon
-	} from '@hugeicons/core-free-icons';
+		Copy,
+		LogOut,
+		Check,
+		X,
+		UserX,
+		ArrowLeftRight,
+		Crown,
+		RotateCw,
+		UserGroup,
+		Server,
+		Plus
+	} from '@lucide/svelte';
+	import Icon from '$lib/icons/Icon.svelte';
 	import TopifyLoader from './TopifyLoader.svelte';
 	import * as api from '$lib/api';
 	import { copyText } from '$lib/clipboard';
@@ -138,7 +138,7 @@
 	<Dialog.Content class="gap-0 overflow-hidden sm:max-w-md">
 		<Dialog.Header class="gap-1">
 			<Dialog.Title class="flex items-center gap-2">
-				<HugeiconsIcon icon={UserGroupIcon} class="h-5 w-5 text-primary" />
+				<UserGroup class="h-5 w-5 text-primary" />
 				{t('dialogs.listen_together.title')}
 			</Dialog.Title>
 			<Dialog.Description class={inRoom || waiting ? 'sr-only' : 'text-xs'}>
@@ -217,7 +217,7 @@
 				{:else}
 					<form class="flex flex-col gap-5" onsubmit={host}>
 						<div class="flex gap-3 rounded-2xl border bg-muted/40 p-3.5">
-							<HugeiconsIcon icon={PlusSignIcon} class="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+							<Plus class="mt-0.5 h-4 w-4 shrink-0 text-primary" />
 							<p class="text-xs leading-relaxed text-muted-foreground">
 								{t('dialogs.listen_together.host_blurb')}
 							</p>
@@ -235,7 +235,7 @@
 								onclick={toggleServerPanel}
 								aria-expanded={showServer}
 							>
-								<HugeiconsIcon icon={ServerStack01Icon} class="h-3.5 w-3.5" />
+								<Server class="h-3.5 w-3.5" />
 								{t('dialogs.listen_together.change_server')}
 								{#if onCustomServer}
 									<span class="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary">
@@ -303,8 +303,7 @@
 					{/if}
 
 					<Button variant="outline" size="sm" class="mt-4 w-full" onclick={copyInvite}>
-						<!-- icon swap via altIcon/showAlt: `icon` is frozen at mount -->
-						<HugeiconsIcon icon={Copy01Icon} altIcon={Tick02Icon} showAlt={copied} class="h-4 w-4" />
+						<Icon icon={copied ? Check : Copy} class="h-4 w-4" />
 						{copied
 							? t('dialogs.listen_together.copied')
 							: onCustomServer
@@ -393,7 +392,7 @@
 											: ''}
 									</span>
 									{#if u.is_host}
-										<HugeiconsIcon icon={CrownIcon} class="h-3.5 w-3.5 shrink-0 text-amber-500" />
+										<Crown class="h-3.5 w-3.5 shrink-0 text-amber-500" />
 									{/if}
 									{#if isHost && u.user_id !== lt.myId}
 										<!-- Revealed on hover, but always in the tab order and always named. -->
@@ -401,14 +400,14 @@
 											class="shrink-0 cursor-pointer rounded-md p-1 text-muted-foreground opacity-0 transition hover:bg-muted hover:text-foreground focus-visible:shown group-hover:shown"
 											onclick={() => api.ltTransferHost(u.user_id)}
 										>
-											<HugeiconsIcon icon={Exchange01Icon} class="h-4 w-4" />
+											<ArrowLeftRight class="h-4 w-4" />
 											<span class="sr-only">{t('dialogs.listen_together.make_host')}</span>
 										</button>
 										<button
 											class="shrink-0 cursor-pointer rounded-md p-1 text-muted-foreground opacity-0 transition hover:bg-muted hover:text-destructive focus-visible:shown group-hover:shown"
 											onclick={() => api.ltKick(u.user_id)}
 										>
-											<HugeiconsIcon icon={UserRemove01Icon} class="h-4 w-4" />
+											<UserX class="h-4 w-4" />
 											<span class="sr-only">{t('dialogs.listen_together.remove')}</span>
 										</button>
 									{/if}
@@ -443,7 +442,7 @@
 											{t('dialogs.listen_together.queue_it')}
 										</Button>
 										<Button size="sm" variant="ghost" onclick={() => api.ltRejectSuggestion(s.id)}>
-											<HugeiconsIcon icon={Cancel01Icon} class="h-4 w-4" />
+											<X class="h-4 w-4" />
 											<span class="sr-only">{t('dialogs.listen_together.dismiss')}</span>
 										</Button>
 									</div>
@@ -469,13 +468,13 @@
 						</label>
 					{:else}
 						<Button variant="ghost" size="sm" onclick={() => api.ltRequestSync()}>
-							<HugeiconsIcon icon={RefreshIcon} class="h-4 w-4" />
+							<RotateCw class="h-4 w-4" />
 							{t('dialogs.listen_together.resync')}
 						</Button>
 					{/if}
 					<div class="flex-1"></div>
 					<Button variant="destructive" size="sm" onclick={leave}>
-						<HugeiconsIcon icon={Logout01Icon} class="h-4 w-4" />
+						<LogOut class="h-4 w-4" />
 						{t('dialogs.listen_together.leave')}
 					</Button>
 				</div>

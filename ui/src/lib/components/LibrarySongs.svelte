@@ -7,13 +7,13 @@
 	// playlist, so this reads them through `get_playlist` and the Rust side gains nothing.
 	// What pins that: `library_songs_browse_returns_tracks` in crates/innertube/tests/live_smoke.rs.
 	import { onMount } from 'svelte';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		CloudUploadIcon,
-		MusicNote01Icon,
-		PlayIcon,
-		ShuffleIcon
-	} from '@hugeicons/core-free-icons';
+		CloudUpload,
+		EighthNotes,
+		Play,
+		Shuffle
+	} from '@lucide/svelte';
+	import Icon from '$lib/icons/Icon.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import TrackFilter, { filterTracks } from './TrackFilter.svelte';
 	import TrackRow from './TrackRow.svelte';
@@ -263,7 +263,7 @@
 				<img src={thumb(covers[0], 400)} alt="" class="h-28 w-28 shrink-0 rounded-xl object-cover shadow-lg" />
 			{:else}
 				<div class="flex h-28 w-28 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-					<HugeiconsIcon icon={uploads ? CloudUploadIcon : MusicNote01Icon} class="h-10 w-10" />
+					<Icon icon={uploads ? CloudUpload : EighthNotes} class="h-10 w-10" />
 				</div>
 			{/if}
 			<div class="min-w-0 flex-1">
@@ -275,7 +275,7 @@
 				</p>
 				<div class="mt-3 flex flex-wrap items-center gap-2">
 					<Button class="gap-2 rounded-full" disabled={!songs.length} onclick={() => play(null, true)}>
-						<HugeiconsIcon icon={ShuffleIcon} class="h-4 w-4" /> {t('common.shuffle_all')}
+						<Shuffle class="h-4 w-4" /> {t('common.shuffle_all')}
 					</Button>
 					<Button
 						variant="outline"
@@ -283,7 +283,7 @@
 						disabled={!songs.length}
 						onclick={() => play(null)}
 					>
-						<HugeiconsIcon icon={PlayIcon} class="h-4 w-4" /> {t('common.play_all')}
+						<Play class="h-4 w-4" /> {t('common.play_all')}
 					</Button>
 				</div>
 			</div>

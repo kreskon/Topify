@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { HistoryIcon, Search01Icon } from '@hugeicons/core-free-icons';
+	import { RotateCcwClock, Search } from '@lucide/svelte';
 	import SearchSuggest from '$lib/components/SearchSuggest.svelte';
 	import { auth, personal, playback } from '$lib/player.svelte';
 	import { thumb } from '$lib/thumb';
@@ -104,11 +103,10 @@
 				aria-label={t('nav.history')}
 				class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
 			>
-				<HugeiconsIcon icon={HistoryIcon} class="h-5 w-5" />
+				<RotateCcwClock class="h-5 w-5" />
 			</button>
 			<form class="relative w-full max-w-xs" onsubmit={(e) => { e.preventDefault(); goSearch(); }}>
-				<HugeiconsIcon
-					icon={Search01Icon}
+				<Search
 					class="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground"
 				/>
 				<!-- The panel is wider than this field and hangs off its right edge: the rows carry

@@ -24,25 +24,24 @@
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { fade, fly, scale } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		Cancel01Icon,
-		FavouriteIcon,
-		FullScreenIcon,
-		GoBackward15SecIcon,
-		GoForward15SecIcon,
-		Mic01Icon,
-		MinimizeScreenIcon,
-		NextIcon,
-		PauseIcon,
-		PlayIcon,
-		PreviousIcon,
-		Queue01Icon,
-		RepeatIcon,
-		RepeatOne01Icon,
-		VolumeHighIcon,
-		VolumeMute02Icon
-	} from '@hugeicons/core-free-icons';
+		X,
+		Heart,
+		Maximize,
+		Mic,
+		Minimize,
+		SkipForward,
+		Pause,
+		Play,
+		SkipBack,
+		ListVideo,
+		Repeat,
+		Repeat1,
+		Volume2,
+		VolumeX
+	} from '@lucide/svelte';
+	import { GoBackward15, GoForward15, type AppIcon } from '$lib/icons';
+	import Icon from '$lib/icons/Icon.svelte';
 	import LogoMark from './LogoMark.svelte';
 	import * as api from '$lib/api';
 	import {
@@ -520,7 +519,7 @@
 			title="{t('player.exit_theater')} (Esc)"
 			aria-label={t('player.exit_theater')}
 		>
-			<HugeiconsIcon icon={Cancel01Icon} class="h-5 w-5" />
+			<X class="h-5 w-5" />
 		</button>
 	</header>
 
@@ -574,11 +573,8 @@
 									class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center"
 								>
 									<div class="rounded-full bg-black/55 p-4 text-white">
-										<!-- icon swap via altIcon/showAlt: `icon` is frozen at mount -->
-										<HugeiconsIcon
-											icon={PauseIcon}
-											altIcon={PlayIcon}
-											showAlt={flash === 'play'}
+										<Icon
+											icon={flash === 'play' ? Play : Pause}
 											class="h-8 w-8"
 										/>
 									</div>
@@ -869,8 +865,7 @@
 							class:animate-heart-pop={justLiked}
 							onanimationend={() => (justLiked = false)}
 						>
-							<HugeiconsIcon
-								icon={FavouriteIcon}
+							<Heart
 								class="h-5 w-5 {playback.rating === 'like' ? 'fill-current text-primary' : ''}"
 							/>
 						</span>
@@ -923,7 +918,7 @@
 						: 'size-12'}"
 					aria-label={t('player.previous')}
 				>
-					<HugeiconsIcon icon={PreviousIcon} class={short.current ? 'h-5 w-5' : 'h-6 w-6'} />
+					<SkipBack class={short.current ? 'h-5 w-5' : 'h-6 w-6'} />
 				</button>
 				{#if episode}
 					<button
@@ -933,7 +928,7 @@
 						aria-label={t('player.skip_back', { seconds: SKIP_SECS })}
 						title={t('player.skip_back', { seconds: SKIP_SECS })}
 					>
-						<HugeiconsIcon icon={GoBackward15SecIcon} class="h-5 w-5" />
+						<GoBackward15 class="h-5 w-5" />
 					</button>
 				{/if}
 				<button
@@ -946,11 +941,8 @@
 						: 'size-16'}"
 					aria-label={playback.paused ? t('player.play') : t('player.pause')}
 				>
-					<!-- icon swap via altIcon/showAlt: `icon` is frozen at mount -->
-					<HugeiconsIcon
-						icon={PauseIcon}
-						altIcon={PlayIcon}
-						showAlt={playback.paused}
+					<Icon
+						icon={playback.paused ? Play : Pause}
 						class={short.current ? 'h-6 w-6' : 'h-7 w-7'}
 					/>
 				</button>
@@ -962,7 +954,7 @@
 						aria-label={t('player.skip_forward', { seconds: SKIP_SECS })}
 						title={t('player.skip_forward', { seconds: SKIP_SECS })}
 					>
-						<HugeiconsIcon icon={GoForward15SecIcon} class="h-5 w-5" />
+						<GoForward15 class="h-5 w-5" />
 					</button>
 				{/if}
 				<button
@@ -973,7 +965,7 @@
 						: 'size-12'}"
 					aria-label={t('player.next')}
 				>
-					<HugeiconsIcon icon={NextIcon} class={short.current ? 'h-5 w-5' : 'h-6 w-6'} />
+					<SkipForward class={short.current ? 'h-5 w-5' : 'h-6 w-6'} />
 				</button>
 				<button
 					type="button"
@@ -992,13 +984,7 @@
 					})}
 					aria-pressed={repeat !== 'off'}
 				>
-					<!-- icon swap via altIcon/showAlt: `icon` is frozen at mount -->
-					<HugeiconsIcon
-						icon={RepeatIcon}
-						altIcon={RepeatOne01Icon}
-						showAlt={repeat === 'one'}
-						class="h-[18px] w-[18px]"
-					/>
+					<Icon icon={repeat === 'one' ? Repeat1 : Repeat} class="h-[18px] w-[18px]" />
 				</button>
 			</div>
 
@@ -1014,13 +1000,13 @@
 					<!-- Karaoke's switch is in the lyrics footer: with the column closed, the dot says
 					     it's on, and where (as on the player bar's lyrics button). -->
 					{@render sideButton(
-						Mic01Icon,
+						Mic,
 						t('player.lyrics'),
 						lyricsShown,
 						toggleLyrics,
 						playback.karaoke && !lyricsColumn
 					)}
-					{@render sideButton(Queue01Icon, t('player.queue'), queueShown, toggleQueue)}
+					{@render sideButton(ListVideo, t('player.queue'), queueShown, toggleQueue)}
 				</div>
 				<!-- svelte-ignore a11y_no_static_element_interactions -- wheel is the volume gesture -->
 				<div class="flex items-center gap-1" onwheel={wheelVolume}>
@@ -1030,11 +1016,8 @@
 						onclick={toggleMute}
 						aria-label={playback.volume === 0 ? t('player.unmute') : t('player.mute')}
 					>
-						<!-- icon swap via altIcon/showAlt: `icon` is frozen at mount -->
-						<HugeiconsIcon
-							icon={VolumeHighIcon}
-							altIcon={VolumeMute02Icon}
-							showAlt={playback.volume === 0}
+						<Icon
+							icon={playback.volume === 0 ? VolumeX : Volume2}
 							class="h-[18px] w-[18px]"
 						/>
 					</button>
@@ -1059,13 +1042,7 @@
 						aria-label={cinema ? t('player.exit_fullscreen_video') : t('player.fullscreen_video')}
 						title="{cinema ? t('player.exit_fullscreen_video') : t('player.fullscreen_video')} (F)"
 					>
-						<!-- icon swap via altIcon/showAlt: `icon` is frozen at mount -->
-						<HugeiconsIcon
-							icon={FullScreenIcon}
-							altIcon={MinimizeScreenIcon}
-							showAlt={cinema}
-							class="h-5 w-5"
-						/>
+						<Icon icon={cinema ? Minimize : Maximize} class="h-5 w-5" />
 					</button>
 				{/if}
 			</div>
@@ -1098,7 +1075,7 @@
 {/snippet}
 
 {#snippet sideButton(
-	icon: typeof Mic01Icon,
+	icon: AppIcon,
 	label: string,
 	on: boolean,
 	toggle: () => void,
@@ -1114,7 +1091,7 @@
 		aria-pressed={on}
 		title={karaokeDot ? t('karaoke.lyrics_hint') : label}
 	>
-		<HugeiconsIcon {icon} class="h-4 w-4" />
+		<Icon {icon} class="h-4 w-4" />
 		{#if karaokeDot}
 			<span class="absolute right-1 top-1 size-1.5 rounded-full bg-primary" aria-hidden="true"></span>
 		{/if}

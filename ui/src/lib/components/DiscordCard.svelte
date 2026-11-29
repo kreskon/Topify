@@ -8,8 +8,7 @@
 	// of another application, so following the user's Topify theme would make it *less* accurate,
 	// not more. Same reasoning for the English strings marked below: Discord renders "Listening to"
 	// in the *viewer's* language, and the button labels are ours, sent over the wire in English.
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { MoreHorizontalIcon, MusicNote01Icon } from '@hugeicons/core-free-icons';
+	import { Ellipsis, EighthNotes } from '@lucide/svelte';
 	import { t } from '$lib/i18n.svelte';
 	import { thumb } from '$lib/thumb';
 	// The bundled logo, not `appIcon.src`: the badge Rust sends is a fixed URL to the repo's own
@@ -104,7 +103,7 @@
 			{LISTENING_TO}
 			{appName}
 		</span>
-		<HugeiconsIcon icon={MoreHorizontalIcon} size={16} class="shrink-0 text-[#b5bac1]" />
+		<Ellipsis size={16} class="shrink-0 text-[#b5bac1]" />
 	</div>
 
 	{#if !cfg.hide_details}
@@ -122,7 +121,7 @@
 					<div
 						class="flex size-full items-center justify-center rounded bg-gradient-to-br from-[#5865f2]/50 to-[#eb459e]/40"
 					>
-						<HugeiconsIcon icon={MusicNote01Icon} size={22} class="text-white/70" />
+						<EighthNotes size={22} class="text-white/70" />
 					</div>
 				{/if}
 				{#if badge}
@@ -205,7 +204,7 @@
 			{t('settings.discord.preview_you')}
 		</div>
 		<div class="flex items-center gap-1 text-[12px] leading-4 text-[#b5bac1]">
-			<HugeiconsIcon icon={MusicNote01Icon} size={11} class="shrink-0" />
+			<EighthNotes size={11} class="shrink-0" />
 			<span class="truncate">{statusText}</span>
 		</div>
 		</div>

@@ -22,16 +22,16 @@
 	//
 	// The rail, its arrows, the edge fades and the content-visibility budget are shared by all of
 	// them; only the slot changes.
-	import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/svelte';
 	import {
-		ArrowLeft01Icon,
-		ArrowRight01Icon,
-		CdIcon,
-		MusicNote01Icon,
-		PlayIcon,
-		PlayListIcon,
-		UserMultiple02Icon
-	} from '@hugeicons/core-free-icons';
+		ChevronLeft,
+		ChevronRight,
+		Disc3,
+		EighthNotes,
+		Play,
+		ListMusic,
+		Users
+	} from '@lucide/svelte';
+	import type { AppIcon } from '$lib/icons';
 	import MediaCard from './MediaCard.svelte';
 	import CommunityCard from './CommunityCard.svelte';
 	import PortraitCard from './PortraitCard.svelte';
@@ -66,7 +66,7 @@
 		 */
 		community?: boolean;
 		/** Heading icon, for a shelf whose items don't pick one (a mixed "Listen again"). */
-		icon?: IconSvgElement;
+		icon?: AppIcon;
 		/** Opt out of the per-kind forms and render plain cards. */
 		rich?: boolean;
 		/**
@@ -91,11 +91,11 @@
 		return n / items.length >= MOSTLY ? (kind as Mode) : 'card';
 	});
 
-	const ICONS: Record<Mode, IconSvgElement | undefined> = {
-		song: MusicNote01Icon,
-		album: CdIcon,
-		artist: UserMultiple02Icon,
-		playlist: PlayListIcon,
+	const ICONS: Record<Mode, AppIcon | undefined> = {
+		song: EighthNotes,
+		album: Disc3,
+		artist: Users,
+		playlist: ListMusic,
 		card: undefined
 	};
 
@@ -225,7 +225,7 @@
 					onclick={playAll}
 					class="flex shrink-0 cursor-pointer items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/20"
 				>
-					<HugeiconsIcon icon={PlayIcon} class="h-3.5 w-3.5" />
+					<Play class="h-3.5 w-3.5" />
 					{t('common.play_all')}
 				</button>
 			{/if}
@@ -312,7 +312,7 @@
 				? ''
 				: 'invisible'}"
 		>
-			<HugeiconsIcon icon={ArrowLeft01Icon} class="h-4 w-4" />
+			<ChevronLeft class="h-4 w-4" />
 		</button>
 		<div
 			class="pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-background to-transparent {canRight
@@ -326,7 +326,7 @@
 				? ''
 				: 'invisible'}"
 		>
-			<HugeiconsIcon icon={ArrowRight01Icon} class="h-4 w-4" />
+			<ChevronRight class="h-4 w-4" />
 		</button>
 	</div>
 </section>

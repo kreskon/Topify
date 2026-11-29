@@ -2,17 +2,17 @@
 	import { onMount, untrack } from 'svelte';
 	import { MediaQuery, SvelteSet } from 'svelte/reactivity';
 	import { fade, scale, slide } from 'svelte/transition';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		ArrowDown01Icon,
-		ArrowUp01Icon,
-		LayerAddIcon,
-		PlusSignIcon,
-		Refresh01Icon,
-		Tick02Icon,
-		ViewIcon,
-		ViewOffSlashIcon
-	} from '@hugeicons/core-free-icons';
+		ChevronDown,
+		ChevronUp,
+		LayersPlus,
+		Plus,
+		RotateCw,
+		Check,
+		Eye,
+		EyeOff
+	} from '@lucide/svelte';
+	import Icon from '$lib/icons/Icon.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import TrackRow from './TrackRow.svelte';
 	import TrackRowSkeleton from './TrackRowSkeleton.svelte';
@@ -192,7 +192,7 @@
 			<span
 				class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary"
 			>
-				<HugeiconsIcon icon={LayerAddIcon} strokeWidth={2} class="h-4 w-4" />
+				<LayersPlus strokeWidth={2} class="h-4 w-4" />
 			</span>
 			<div class="min-w-0">
 				<h2 class="truncate font-heading text-xl font-bold tracking-tight">
@@ -209,7 +209,7 @@
 					class="gap-2 text-muted-foreground"
 					onclick={() => setHidden(false)}
 				>
-					<HugeiconsIcon icon={ViewIcon} class="h-4 w-4" />
+					<Eye class="h-4 w-4" />
 					{t('library.suggestions_show')}
 				</Button>
 			{:else}
@@ -221,7 +221,7 @@
 					disabled={loading}
 				>
 					<!-- Spins only while a batch is in the air: nothing loops at rest. -->
-					<HugeiconsIcon icon={Refresh01Icon} class="h-4 w-4 {loading ? 'animate-spin' : ''}" />
+					<RotateCw class="h-4 w-4 {loading ? 'animate-spin' : ''}" />
 					{t('common.refresh')}
 				</Button>
 				<Button
@@ -230,7 +230,7 @@
 					class="gap-2 text-muted-foreground"
 					onclick={() => setHidden(true, docked)}
 				>
-					<HugeiconsIcon icon={ViewOffSlashIcon} class="h-4 w-4" />
+					<EyeOff class="h-4 w-4" />
 					{t('library.suggestions_hide')}
 				</Button>
 			{/if}
@@ -242,7 +242,7 @@
 					aria-label={t('a11y.close')}
 					onclick={() => (open = false)}
 				>
-					<HugeiconsIcon icon={ArrowDown01Icon} class="h-4 w-4" />
+					<ChevronDown class="h-4 w-4" />
 				</Button>
 			{/if}
 		</div>
@@ -283,13 +283,7 @@
 										add(song);
 									}}
 								>
-									<!-- altIcon/showAlt, not a ternary: `icon` is read once at mount. -->
-									<HugeiconsIcon
-										icon={PlusSignIcon}
-										altIcon={Tick02Icon}
-										showAlt={added}
-										class="h-3.5 w-3.5"
-									/>
+									<Icon icon={added ? Check : Plus} class="h-3.5 w-3.5" />
 									<!-- Trimmed to cap height so it centres on the glyphs, not on a line box
 									     that carries descender space below them: untrimmed, the word sat ~1.5px
 									     above the plus. Fonts change per theme, so no fixed nudge. -->
@@ -378,10 +372,10 @@
 			<span
 				class="flex h-8 w-8 items-center justify-center rounded-full bg-primary/15 text-primary"
 			>
-				<HugeiconsIcon icon={LayerAddIcon} strokeWidth={2} class="h-4 w-4" />
+				<LayersPlus strokeWidth={2} class="h-4 w-4" />
 			</span>
 		{/if}
 		{t('library.suggestions')}
-		<HugeiconsIcon icon={ArrowUp01Icon} class="h-4 w-4 text-muted-foreground" />
+		<ChevronUp class="h-4 w-4 text-muted-foreground" />
 	</button>
 {/if}

@@ -53,8 +53,7 @@
 </script>
 
 <script lang="ts">
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { ArrowDown01Icon, Clock01Icon } from '@hugeicons/core-free-icons';
+	import { ChevronDown, Clock } from '@lucide/svelte';
 	import { CELL, END, TITLE } from '$lib/trackcolumns';
 	import { anchorMenu, fitMenu, NO_ANCHOR, toBody } from '$lib/menu';
 	import { t } from '$lib/i18n.svelte';
@@ -106,7 +105,7 @@
 		{#if columns.includes('duration')}
 			<!-- Over the duration, which the rows end on just before the ⋯, as the picker sits over it. -->
 			<span class="flex min-w-[5ch] shrink-0 justify-end" title={t('columns.duration')}>
-				<HugeiconsIcon icon={Clock01Icon} class="h-3.5 w-3.5" aria-label={t('columns.duration')} />
+				<Clock class="h-3.5 w-3.5" aria-label={t('columns.duration')} />
 			</span>
 		{/if}
 		<button
@@ -121,7 +120,7 @@
 				open = true;
 			}}
 		>
-			<HugeiconsIcon icon={ArrowDown01Icon} class="h-4 w-4" />
+			<ChevronDown class="h-4 w-4" />
 		</button>
 	</div>
 </div>

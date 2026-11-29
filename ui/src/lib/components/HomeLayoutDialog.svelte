@@ -7,19 +7,19 @@
 	// sections themselves, which is the long part.
 	import { tick, untrack } from 'svelte';
 	import { Dialog as DialogPrimitive, RadioGroup } from 'bits-ui';
-	import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/svelte';
 	import {
-		ArrowTurnBackwardIcon,
-		Cancel01Icon,
-		Clock01Icon,
-		DashboardSquare02Icon,
-		DashboardSquareEditIcon,
-		DragDropVerticalIcon,
-		RefreshIcon,
-		Tick02Icon,
-		UserStar01Icon,
-		YoutubeIcon
-	} from '@hugeicons/core-free-icons';
+		Undo2,
+		X,
+		Clock,
+		LayoutGrid,
+		LayoutDashboard,
+		GripVertical,
+		RotateCw,
+		Check,
+		UserStar
+	} from '@lucide/svelte';
+	import { Youtube, type AppIcon } from '$lib/icons';
+	import Icon from '$lib/icons/Icon.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Switch } from '$lib/components/ui/switch';
 	import * as Dialog from '$lib/components/ui/dialog';
@@ -47,11 +47,11 @@
 	const customized = $derived(!homeIsDefault(personal));
 
 	// The sections the app builds get their own glyph; everything else is a YouTube shelf.
-	const OURS: Record<string, IconSvgElement> = {
-		'@shortcuts': DashboardSquare02Icon,
-		'@recent': ArrowTurnBackwardIcon,
-		'@familiar': UserStar01Icon,
-		'@forgotten': Clock01Icon
+	const OURS: Record<string, AppIcon> = {
+		'@shortcuts': LayoutGrid,
+		'@recent': Undo2,
+		'@familiar': UserStar,
+		'@forgotten': Clock
 	};
 
 	const SIZE_LABEL: Record<CardSize, TranslationKey> = {
@@ -174,7 +174,7 @@
 				<span
 					class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
 				>
-					<HugeiconsIcon icon={DashboardSquareEditIcon} class="h-5 w-5" />
+					<LayoutDashboard class="h-5 w-5" />
 				</span>
 				<div class="min-w-0 flex-1">
 					<Dialog.Title class="font-heading text-base font-semibold">{t('home.edit_home')}</Dialog.Title>
@@ -189,7 +189,7 @@
 					aria-label={t('common.close')}
 					onclick={() => (open = false)}
 				>
-					<HugeiconsIcon icon={Cancel01Icon} class="h-4 w-4" />
+					<X class="h-4 w-4" />
 				</Button>
 			</div>
 
@@ -313,10 +313,10 @@
 								}}
 								class="flex h-8 w-6 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground/50 outline-none transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
 							>
-								<HugeiconsIcon icon={DragDropVerticalIcon} class="h-4 w-4" />
+								<GripVertical class="h-4 w-4" />
 							</button>
-							<HugeiconsIcon
-								icon={OURS[row.key] ?? YoutubeIcon}
+							<Icon
+								icon={OURS[row.key] ?? Youtube}
 								class="h-4 w-4 shrink-0 transition-colors {row.shown
 									? 'text-primary/70'
 									: 'text-muted-foreground/40'}"
@@ -350,11 +350,11 @@
 					disabled={!customized}
 					onclick={reset}
 				>
-					<HugeiconsIcon icon={RefreshIcon} class="h-4 w-4" />
+					<RotateCw class="h-4 w-4" />
 					{t('common.reset')}
 				</Button>
 				<Button size="sm" onclick={() => (open = false)}>
-					<HugeiconsIcon icon={Tick02Icon} class="h-4 w-4" />
+					<Check class="h-4 w-4" />
 					{t('common.done')}
 				</Button>
 			</div>

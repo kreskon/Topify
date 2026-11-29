@@ -8,17 +8,16 @@
 	// function the scrobbler sends from. Saving is debounced like the Discord tab, and the scrobbler
 	// picks the new config up at once (`set_setting`), so a rule saved mid-track already applies to
 	// that track's scrobble.
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		Add01Icon,
-		ArrowDown02Icon,
-		Cancel01Icon,
-		Delete02Icon,
-		FileImportIcon,
-		LinkSquare02Icon,
-		MusicNote01Icon,
-		PencilEdit02Icon
-	} from '@hugeicons/core-free-icons';
+		Plus,
+		ArrowDown,
+		X,
+		Trash,
+		FileInput,
+		ExternalLink,
+		EighthNotes,
+		SquarePen
+	} from '@lucide/svelte';
 	import TopifyLoader from './TopifyLoader.svelte';
 	import LogoMark from './LogoMark.svelte';
 	import { untrack, type Snippet } from 'svelte';
@@ -33,7 +32,7 @@
 	import { playback, prefs, toast, ui } from '$lib/player.svelte';
 	import { currentLocale, t } from '$lib/i18n.svelte';
 	import { thumb } from '$lib/thumb';
-	import LastFmIcon from '$lib/components/LastFmIcon.svelte';
+	import { LastFm } from '$lib/icons';
 	import { connectLastfm, disconnectLastfm, lastfm } from '$lib/lastfm.svelte';
 	import {
 		METABRAINZ_PROFILE,
@@ -381,7 +380,7 @@
 								{lastfm.username[0]}
 							</span>
 						{:else}
-							<LastFmIcon class="h-5 w-5 text-muted-foreground" />
+							<LastFm class="h-5 w-5 text-muted-foreground" />
 						{/if}
 					</div>
 					<div class="min-w-0 flex-1">
@@ -395,7 +394,7 @@
 							>
 								<span class="truncate text-sm font-semibold">{lastfm.username}</span>
 								{#if profile?.url}
-									<HugeiconsIcon icon={LinkSquare02Icon} size={13} class="shrink-0 text-muted-foreground" />
+									<ExternalLink size={13} class="shrink-0 text-muted-foreground" />
 								{/if}
 							</button>
 							<p class="truncate text-xs text-muted-foreground">
@@ -440,7 +439,7 @@
 								{listenbrainz.username[0]}
 							</span>
 						{:else}
-							<HugeiconsIcon icon={MusicNote01Icon} size={20} class="text-muted-foreground" />
+							<EighthNotes size={20} class="text-muted-foreground" />
 						{/if}
 					</div>
 					<div class="min-w-0 flex-1">
@@ -454,7 +453,7 @@
 							>
 								<span class="truncate text-sm font-semibold">{listenbrainz.username}</span>
 								{#if lbProfile?.url}
-									<HugeiconsIcon icon={LinkSquare02Icon} size={13} class="shrink-0 text-muted-foreground" />
+									<ExternalLink size={13} class="shrink-0 text-muted-foreground" />
 								{/if}
 							</button>
 							{#if listenbrainz.problem}
@@ -509,7 +508,7 @@
 							class="mb-2.5 gap-1.5"
 							onclick={() => api.openExternal('https://listenbrainz.org/settings/')}
 						>
-							<HugeiconsIcon icon={LinkSquare02Icon} size={15} />
+							<ExternalLink size={15} />
 							{t('settings.scrobbling.lb_open_settings')}
 						</Button>
 						<label class="mb-2 flex items-center justify-between gap-3 text-xs">
@@ -653,7 +652,7 @@
 									aria-label={t('settings.scrobbling.rule_remove')}
 									title={t('settings.scrobbling.rule_remove')}
 								>
-									<HugeiconsIcon icon={Delete02Icon} size={15} />
+									<Trash size={15} />
 								</button>
 							</div>
 							<div class="mt-2.5 grid grid-cols-2 gap-2">
@@ -696,7 +695,7 @@
 					<Popover.Trigger>
 						{#snippet child({ props })}
 							<Button {...props} variant="secondary" size="sm" class="gap-1.5">
-								<HugeiconsIcon icon={Add01Icon} size={15} />
+								<Plus size={15} />
 								{t('settings.scrobbling.add_rule')}
 							</Button>
 						{/snippet}
@@ -728,7 +727,7 @@
 					title={t('settings.scrobbling.import_hint')}
 					onclick={() => fileInput?.click()}
 				>
-					<HugeiconsIcon icon={FileImportIcon} size={15} />
+					<FileInput size={15} />
 					{t('settings.scrobbling.import')}
 				</Button>
 				<!-- The webview's own file picker: reading one JSON file needs no plugin. -->
@@ -770,7 +769,7 @@
 							aria-label={t('settings.scrobbling.edit_remove')}
 							title={t('settings.scrobbling.edit_remove')}
 						>
-							<HugeiconsIcon icon={Cancel01Icon} size={15} />
+							<X size={15} />
 						</button>
 					</div>
 				{:else}
@@ -850,7 +849,7 @@
 			{/if}
 		</div>
 
-		<HugeiconsIcon icon={ArrowDown02Icon} size={14} class="mx-auto my-2.5 shrink-0 text-muted-foreground" />
+		<ArrowDown size={14} class="mx-auto my-2.5 shrink-0 text-muted-foreground" />
 
 		{#if editing}
 			<div class="flex flex-col gap-2 rounded-xl border bg-card p-3">
@@ -930,7 +929,7 @@
 			{/if}
 			{#if source !== 'sample'}
 				<Button variant="secondary" size="sm" class="mt-3 w-fit gap-1.5" onclick={openEditor}>
-					<HugeiconsIcon icon={PencilEdit02Icon} size={15} />
+					<SquarePen size={15} />
 					{t('settings.scrobbling.edit_track')}
 				</Button>
 			{/if}

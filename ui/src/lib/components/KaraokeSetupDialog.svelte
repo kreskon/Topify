@@ -3,14 +3,13 @@
 	// what downloading means. Opened by turning karaoke on, by the panel's quality picker and by
 	// Settings, always through `karaokeConsent`.
 	import { RadioGroup } from 'bits-ui';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		ComputerIcon,
-		Download04Icon,
-		HardDriveIcon,
-		MicVocalIcon,
-		Tick02Icon
-	} from '@hugeicons/core-free-icons';
+		Monitor,
+		Download,
+		HardDrive,
+		MicVocal,
+		Check
+	} from '@lucide/svelte';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Button } from '$lib/components/ui/button';
 	import {
@@ -68,7 +67,7 @@
 			<div
 				class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
 			>
-				<HugeiconsIcon icon={MicVocalIcon} class="h-5 w-5" />
+				<MicVocal class="h-5 w-5" />
 			</div>
 			<div class="min-w-0">
 				<Dialog.Title class="flex items-center gap-2 font-heading text-base font-semibold">
@@ -116,7 +115,7 @@
 						<span class="shrink-0 text-xs text-muted-foreground">
 							{#if karaokeModels[option.id].installed}
 								<span class="flex items-center gap-1 text-primary">
-									<HugeiconsIcon icon={Tick02Icon} class="size-3.5" />
+									<Check class="size-3.5" />
 									{t('karaoke.setup.downloaded')}
 								</span>
 							{:else}
@@ -129,15 +128,15 @@
 
 			<ul class="mt-5 grid gap-2.5 text-xs leading-relaxed text-muted-foreground">
 				<li class="flex gap-2.5">
-					<HugeiconsIcon icon={ComputerIcon} class="mt-px size-4 shrink-0" />
+					<Monitor class="mt-px size-4 shrink-0" />
 					{t('karaoke.setup.local')}
 				</li>
 				<li class="flex gap-2.5">
-					<HugeiconsIcon icon={Download04Icon} class="mt-px size-4 shrink-0" />
+					<Download class="mt-px size-4 shrink-0" />
 					{t('karaoke.consent.redownload')}
 				</li>
 				<li class="flex gap-2.5">
-					<HugeiconsIcon icon={HardDriveIcon} class="mt-px size-4 shrink-0" />
+					<HardDrive class="mt-px size-4 shrink-0" />
 					{t('karaoke.setup.cache')}
 				</li>
 			</ul>
@@ -204,7 +203,7 @@
 					</Button>
 				{:else}
 					<Button size="sm" onclick={() => confirmKaraokeModelDownload(tier.id)}>
-						<HugeiconsIcon icon={Download04Icon} class="h-4 w-4" />
+						<Download class="h-4 w-4" />
 						{model.error
 							? t('karaoke.retry')
 							: tierMB(tier.id)

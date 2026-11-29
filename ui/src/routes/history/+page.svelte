@@ -5,8 +5,7 @@
 	// each bucket keeps a sticky heading with its own count and the rows sit under it as ordinary
 	// TrackRows. One queue is built from every bucket at once, so Play all runs the whole history.
 	import { onMount } from 'svelte';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { HistoryIcon, PlayIcon, ShuffleIcon } from '@hugeicons/core-free-icons';
+	import { RotateCcwClock, Play, Shuffle } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import TrackFilter, { filterTracks } from '$lib/components/TrackFilter.svelte';
 	import TrackRow from '$lib/components/TrackRow.svelte';
@@ -155,7 +154,7 @@
 					<div
 						class="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
 					>
-						<HugeiconsIcon icon={HistoryIcon} class="h-8 w-8" />
+						<RotateCcwClock class="h-8 w-8" />
 					</div>
 				{/if}
 				<div class="min-w-0 flex-1">
@@ -167,7 +166,7 @@
 					</p>
 					<div class="mt-3 flex flex-wrap items-center gap-2">
 						<Button class="gap-2 rounded-full" disabled={!flat.length} onclick={() => play(null, true)}>
-							<HugeiconsIcon icon={ShuffleIcon} class="h-4 w-4" /> {t('common.shuffle_all')}
+							<Shuffle class="h-4 w-4" /> {t('common.shuffle_all')}
 						</Button>
 						<Button
 							variant="outline"
@@ -175,7 +174,7 @@
 							disabled={!flat.length}
 							onclick={() => play(0)}
 						>
-							<HugeiconsIcon icon={PlayIcon} class="h-4 w-4" /> {t('common.play_all')}
+							<Play class="h-4 w-4" /> {t('common.play_all')}
 						</Button>
 					</div>
 				</div>

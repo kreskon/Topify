@@ -4,8 +4,8 @@
 	// with text", in the app's accent like the rest of the page. Seconds come folded from the same
 	// weekday x hour grid as the heatmap.
 	import { PieChart, Text, Tooltip } from 'layerchart';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { Moon02Icon, Sun03Icon, SunriseIcon, SunsetIcon } from '@hugeicons/core-free-icons';
+	import { Moon, Sun, Sunrise, Sunset } from '@lucide/svelte';
+	import Icon from '$lib/icons/Icon.svelte';
 	import * as Chart from '$lib/components/ui/chart';
 	import { DAYPARTS, dayparts, listened, tagOf, type Daypart } from '$lib/stats';
 	import { currentLocale, t } from '$lib/i18n.svelte';
@@ -27,7 +27,7 @@
 		evening: { label: t('stats.dayparts.evening'), color: shade('var(--background)', 70) },
 		night: { label: t('stats.dayparts.night'), color: shade('var(--background)', 45) }
 	} satisfies Chart.ChartConfig);
-	const ICONS = { morning: SunriseIcon, afternoon: Sun03Icon, evening: SunsetIcon, night: Moon02Icon };
+	const ICONS = { morning: Sunrise, afternoon: Sun, evening: Sunset, night: Moon };
 
 	const secs = $derived(dayparts(hours));
 	const total = $derived(DAYPARTS.reduce((sum, p) => sum + secs[p.key], 0));
@@ -102,10 +102,7 @@
 
 	<div class="mt-5">
 		<div class="flex items-center gap-2 text-sm font-semibold">
-			<!-- Keyed: `icon` is read once at mount, and a range switch can change the part. -->
-			{#key top.key}
-				<HugeiconsIcon icon={ICONS[top.key]} strokeWidth={2} class="h-4 w-4 shrink-0 text-primary" />
-			{/key}
+			<Icon icon={ICONS[top.key]} strokeWidth={2} class="h-4 w-4 shrink-0 text-primary" />
 			{t(`stats.persona.${top.key}`)}
 		</div>
 		<p class="mt-1 text-xs text-muted-foreground">

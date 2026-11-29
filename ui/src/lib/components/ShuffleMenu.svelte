@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/svelte';
-	import { ShuffleIcon, Tick02Icon } from '@hugeicons/core-free-icons';
-	import { DynamicShuffleIcon } from '$lib/shuffleIcons';
+	import { Shuffle, Check } from '@lucide/svelte';
+	import { DynamicShuffle, type AppIcon } from '$lib/icons';
+	import Icon from '$lib/icons/Icon.svelte';
 	import { anchorMenu, fitMenu, NO_ANCHOR, toBody } from '$lib/menu';
 	import { t } from '$lib/i18n.svelte';
 
@@ -73,11 +73,11 @@
 		}
 	}
 
-	const options: { mode: Mode; icon: IconSvgElement; title: string; hint: string }[] = $derived([
-		{ mode: 'on', icon: ShuffleIcon, title: t('player.shuffle'), hint: t('player.shuffle_hint') },
+	const options: { mode: Mode; icon: AppIcon; title: string; hint: string }[] = $derived([
+		{ mode: 'on', icon: Shuffle, title: t('player.shuffle'), hint: t('player.shuffle_hint') },
 		{
 			mode: 'dynamic',
-			icon: DynamicShuffleIcon,
+			icon: DynamicShuffle,
 			title: t('player.dynamic_shuffle'),
 			hint: t('player.dynamic_shuffle_hint')
 		}
@@ -131,13 +131,13 @@
 				class="flex w-full cursor-pointer items-start gap-3 rounded-md px-2 py-2 text-left outline-none hover:bg-accent/10 focus-visible:bg-accent/10"
 				onclick={() => pick(o.mode)}
 			>
-				<HugeiconsIcon icon={o.icon} class="mt-0.5 h-4 w-4 shrink-0 {checked ? 'text-primary' : ''}" />
+				<Icon icon={o.icon} class="mt-0.5 h-4 w-4 shrink-0 {checked ? 'text-primary' : ''}" />
 				<span class="min-w-0 flex-1">
 					<span class="block text-sm {checked ? 'font-medium text-primary' : ''}">{o.title}</span>
 					<span class="block text-xs text-muted-foreground">{o.hint}</span>
 				</span>
 				{#if checked}
-					<HugeiconsIcon icon={Tick02Icon} class="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+					<Check class="mt-0.5 h-4 w-4 shrink-0 text-primary" />
 				{/if}
 			</button>
 		{/each}

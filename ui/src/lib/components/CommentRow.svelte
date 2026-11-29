@@ -1,16 +1,15 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		CheckmarkBadge01Icon,
-		FavouriteIcon,
-		ArrowTurnBackwardIcon,
-		Delete02Icon,
-		PencilEdit02Icon,
-		Pin02Icon,
-		ThumbsDownIcon,
-		ThumbsUpIcon
-	} from '@hugeicons/core-free-icons';
+		BadgeCheck,
+		Heart,
+		Undo2,
+		Trash,
+		SquarePen,
+		Pin,
+		ThumbsDown,
+		ThumbsUp
+	} from '@lucide/svelte';
 	import { Avatar, AvatarFallback, AvatarImage } from '$lib/components/ui/avatar';
 	import type { Comment, CommentAction } from '$lib/api';
 	import {
@@ -117,7 +116,7 @@
 	<div class="min-w-0 flex-1">
 		{#if comment.pinned}
 			<p class="mb-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-				<HugeiconsIcon icon={Pin02Icon} class="h-3 w-3" />
+				<Pin class="h-3 w-3" />
 				{t('comments.pinned')}
 			</p>
 		{/if}
@@ -125,7 +124,7 @@
 			<span class="max-w-full min-w-0 font-medium break-words">{author.name}</span>
 			{#if author.verified}
 				<span class="text-muted-foreground" title={t('comments.verified')}>
-					<HugeiconsIcon icon={CheckmarkBadge01Icon} class="h-3.5 w-3.5" />
+					<BadgeCheck class="h-3.5 w-3.5" />
 					<span class="sr-only">{t('comments.verified')}</span>
 				</span>
 			{/if}
@@ -175,7 +174,7 @@
 						disabled={acting || !likeOffered}
 						onclick={() => actOnComment(comment, likeAction)}
 					>
-						<HugeiconsIcon icon={ThumbsUpIcon} class="h-3.5 w-3.5 {liked ? 'fill-current' : ''}" />
+						<ThumbsUp class="h-3.5 w-3.5 {liked ? 'fill-current' : ''}" />
 					</button>
 					{#if count}<span class="min-w-3 tabular-nums">{count}</span>{/if}
 					<button
@@ -186,21 +185,18 @@
 						disabled={acting || !dislikeOffered}
 						onclick={() => actOnComment(comment, dislikeAction)}
 					>
-						<HugeiconsIcon
-							icon={ThumbsDownIcon}
-							class="h-3.5 w-3.5 {disliked ? 'fill-current' : ''}"
-						/>
+						<ThumbsDown class="h-3.5 w-3.5 {disliked ? 'fill-current' : ''}" />
 					</button>
 				</span>
 			{:else if count}
 				<span class="flex items-center gap-1">
-					<HugeiconsIcon icon={ThumbsUpIcon} class="h-3.5 w-3.5" />
+					<ThumbsUp class="h-3.5 w-3.5" />
 					{count}
 				</span>
 			{/if}
 			{#if comment.hearted}
 				<span class="flex items-center gap-1" title={t('comments.hearted')}>
-					<HugeiconsIcon icon={FavouriteIcon} class="h-3.5 w-3.5 text-primary" />
+					<Heart class="h-3.5 w-3.5 text-primary" />
 					<span class="sr-only">{t('comments.hearted')}</span>
 				</span>
 			{/if}
@@ -211,7 +207,7 @@
 					disabled={draft.pending}
 					onclick={() => openReply(comment)}
 				>
-					<HugeiconsIcon icon={ArrowTurnBackwardIcon} class="h-3.5 w-3.5" />
+					<Undo2 class="h-3.5 w-3.5" />
 					{t('comments.reply')}
 				</button>
 			{/if}
@@ -224,7 +220,7 @@
 					disabled={draft.pending}
 					onclick={() => openEdit(comment)}
 				>
-					<HugeiconsIcon icon={PencilEdit02Icon} class="h-3.5 w-3.5" />
+					<SquarePen class="h-3.5 w-3.5" />
 				</button>
 			{/if}
 			{#if canDelete}
@@ -235,7 +231,7 @@
 					title={t('comments.delete')}
 					onclick={() => requestDelete(comment)}
 				>
-					<HugeiconsIcon icon={Delete02Icon} class="h-3.5 w-3.5" />
+					<Trash class="h-3.5 w-3.5" />
 				</button>
 			{/if}
 		</div>

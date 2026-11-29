@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { PlayIcon, ListRestartIcon } from '@hugeicons/core-free-icons';
+	import { Play, ListRestart } from '@lucide/svelte';
 	import LogoMark from './LogoMark.svelte';
 	import TopifyLoader from './TopifyLoader.svelte';
 	import { ON_REPEAT_ID } from '$lib/api';
@@ -103,7 +102,7 @@
 			>
 				{#if onRepeat}
 					<div class="flex h-full w-full items-center justify-center bg-primary/10 text-primary">
-						<HugeiconsIcon icon={ListRestartIcon} class={compact ? 'h-7 w-7' : 'h-10 w-10'} />
+						<ListRestart class={compact ? 'h-7 w-7' : 'h-10 w-10'} />
 					</div>
 				{:else}
 					<!-- The logo sits under the cover: it shows while the cover loads, and stays when
@@ -147,7 +146,7 @@
 						{#if playing}
 							<TopifyLoader class="{compact ? 'size-5' : 'size-6'} text-primary-foreground" />
 						{:else}
-							<HugeiconsIcon icon={PlayIcon} class={compact ? 'h-3 w-3' : 'h-4 w-4'} />
+							<Play class={compact ? 'h-3 w-3' : 'h-4 w-4'} />
 						{/if}
 					</button>
 				{/if}
