@@ -1,15 +1,14 @@
 <script lang="ts">
 	import { fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		ArrowUpNarrowWideIcon,
-		ArrowDownWideNarrowIcon,
-		PlayListAddIcon,
-		PlayListRemoveIcon,
-		RepeatIcon,
-		Cancel01Icon
-	} from '@hugeicons/core-free-icons';
+		ArrowUpNarrowWide,
+		ArrowDownWideNarrow,
+		ListPlus,
+		ListX,
+		Repeat,
+		X
+	} from '@lucide/svelte';
 	import { Button } from './ui/button';
 	import { enqueue, openAddManyToPlaylist, openPlayer, toast, ui } from '$lib/player.svelte';
 	import * as api from '$lib/api';
@@ -122,18 +121,18 @@
 					<Button variant="ghost" size="icon" disabled={blocked} onkeydown={onKey}
 						title={t('player.play_next')} aria-label={t('player.play_next')}
 						onclick={() => queue(true)}>
-						<HugeiconsIcon icon={ArrowUpNarrowWideIcon} class="h-4 w-4" />
+						<ArrowUpNarrowWide class="h-4 w-4" />
 					</Button>
 					<Button variant="ghost" size="icon" disabled={blocked} onkeydown={onKey}
 						title={t('player.add_to_queue')} aria-label={t('player.add_to_queue')}
 						onclick={() => queue(false)}>
-						<HugeiconsIcon icon={ArrowDownWideNarrowIcon} class="h-4 w-4" />
+						<ArrowDownWideNarrow class="h-4 w-4" />
 					</Button>
 					{#if canAdd}
 						<Button variant="ghost" size="icon" disabled={blocked || ui.addPending} onkeydown={onKey}
 							title={t('player.add_to_playlist')} aria-label={t('player.add_to_playlist')}
 							onclick={() => openAddManyToPlaylist([...selection.songs])}>
-							<HugeiconsIcon icon={PlayListAddIcon} class="h-4 w-4" />
+							<ListPlus class="h-4 w-4" />
 						</Button>
 					{/if}
 					{#if onRemove}
@@ -146,7 +145,7 @@
 							<Button variant="ghost" size="icon" disabled={blocked} onkeydown={onKey}
 								title={t('selection.remove')} aria-label={t('selection.remove')}
 								onclick={() => (confirmRemove = true)}>
-								<HugeiconsIcon icon={PlayListRemoveIcon} class="h-4 w-4" />
+								<ListX class="h-4 w-4" />
 							</Button>
 						{/if}
 					{/if}
@@ -155,7 +154,7 @@
 						<Button variant="ghost" size="icon" disabled={blocked} onkeydown={onKey}
 							title={t('selection.play_on_repeat')} aria-label={t('selection.play_on_repeat')}
 							onclick={loop}>
-							<HugeiconsIcon icon={RepeatIcon} class="h-4 w-4" />
+							<Repeat class="h-4 w-4" />
 						</Button>
 					{/if}
 				{/if}
@@ -178,7 +177,7 @@
 				<Button variant="ghost" size="icon" onkeydown={onKey}
 					title={t('selection.exit')} aria-label={t('selection.exit')}
 					onclick={() => selection.exit()}>
-					<HugeiconsIcon icon={Cancel01Icon} class="h-4 w-4" />
+					<X class="h-4 w-4" />
 				</Button>
 			</div>
 

@@ -10,25 +10,24 @@
 	//
 	// Two layouts, full (560x180) and compact (320x88, #301). Which one is the window's width:
 	// Rust sizes the window and remembers the choice, so the mode has exactly one copy.
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		PreviousIcon,
-		NextIcon,
-		PlayIcon,
-		PauseIcon,
-		RepeatIcon,
-		RepeatOne01Icon,
-		ThumbsUpIcon,
-		ThumbsDownIcon,
-		MaximizeScreenIcon,
-		Mic01Icon,
-		VolumeHighIcon,
-		VolumeMute02Icon,
-		MinimizeIcon,
-		ArrowExpand01Icon,
-		GoBackward15SecIcon,
-		GoForward15SecIcon
-	} from '@hugeicons/core-free-icons';
+		SkipBack,
+		SkipForward,
+		Play,
+		Pause,
+		Repeat,
+		Repeat1,
+		ThumbsUp,
+		ThumbsDown,
+		Maximize,
+		Mic,
+		Volume2,
+		VolumeX,
+		Minimize2,
+		Maximize2
+	} from '@lucide/svelte';
+	import { GoBackward15, GoForward15 } from '$lib/icons';
+	import Icon from '$lib/icons/Icon.svelte';
 	import LogoMark from './LogoMark.svelte';
 	import { fade } from 'svelte/transition';
 	import * as api from '$lib/api';
@@ -166,7 +165,7 @@
 			title={t('player.mini_expand')}
 			aria-label={t('player.mini_expand')}
 		>
-			<HugeiconsIcon icon={ArrowExpand01Icon} class="h-3.5 w-3.5" />
+			<Maximize2 class="h-3.5 w-3.5" />
 		</button>
 
 		<div class="relative flex min-w-0 flex-1 flex-col justify-center py-2 pl-[96px] pr-2.5">
@@ -179,17 +178,17 @@
 			<Marquee text={now?.artists ?? ''} class="text-xs leading-snug text-muted-foreground" />
 			<div class="mt-1 flex items-center gap-1">
 				<button class={panelBtn} onclick={() => api.prevTrack()} aria-label={t('a11y.previous')}>
-					<HugeiconsIcon icon={PreviousIcon} class="h-4 w-4" />
+					<SkipBack class="h-4 w-4" />
 				</button>
 				<button
 					class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/80"
 					onclick={() => api.togglePause()}
 					aria-label={playback.paused ? t('player.play') : t('player.pause')}
 				>
-					<HugeiconsIcon icon={PauseIcon} altIcon={PlayIcon} showAlt={playback.paused} class="h-4 w-4" />
+					<Icon icon={playback.paused ? Play : Pause} class="h-4 w-4" />
 				</button>
 				<button class={panelBtn} onclick={() => api.nextTrack()} aria-label={t('a11y.next')}>
-					<HugeiconsIcon icon={NextIcon} class="h-4 w-4" />
+					<SkipForward class="h-4 w-4" />
 				</button>
 				{#if likeable}
 					<button
@@ -202,8 +201,7 @@
 							class:animate-heart-pop={justLiked}
 							onanimationend={() => (justLiked = false)}
 						>
-							<HugeiconsIcon
-								icon={ThumbsUpIcon}
+							<ThumbsUp
 								class="h-4 w-4 {playback.rating === 'like' ? 'fill-current text-primary' : ''}"
 							/>
 						</span>
@@ -213,8 +211,7 @@
 						onclick={() => toggleNowPlayingRating('dislike')}
 						aria-label={playback.rating === 'dislike' ? t('player.remove_dislike') : t('common.dislike')}
 					>
-						<HugeiconsIcon
-							icon={ThumbsDownIcon}
+						<ThumbsDown
 							class="h-4 w-4 {playback.rating === 'dislike' ? 'fill-current' : ''}"
 						/>
 					</button>
@@ -264,7 +261,7 @@
 			title={t('common.back')}
 			aria-label={t('common.back')}
 		>
-			<HugeiconsIcon icon={MaximizeScreenIcon} class="h-3.5 w-3.5" />
+			<Maximize class="h-3.5 w-3.5" />
 		</button>
 
 		<!-- Left: what's playing, over the art. -->
@@ -304,13 +301,7 @@
 						onclick={toggleMute}
 						aria-label={playback.volume === 0 ? t('player.unmute') : t('player.mute')}
 					>
-						<!-- icon swap via altIcon/showAlt — `icon` is frozen at mount -->
-						<HugeiconsIcon
-							icon={VolumeHighIcon}
-							altIcon={VolumeMute02Icon}
-							showAlt={playback.volume === 0}
-							class="h-4 w-4"
-						/>
+						<Icon icon={playback.volume === 0 ? VolumeX : Volume2} class="h-4 w-4" />
 					</button>
 				</div>
 				<!-- Between volume and the ratings, never left of volume: the slider grows leftwards out
@@ -321,7 +312,7 @@
 					title={t('player.mini_shrink')}
 					aria-label={t('player.mini_shrink')}
 				>
-					<HugeiconsIcon icon={MinimizeIcon} class="h-4 w-4" />
+					<Minimize2 class="h-4 w-4" />
 				</button>
 				{#if likeable}
 					<button
@@ -335,8 +326,7 @@
 							onanimationend={() => (justLiked = false)}
 						>
 							<!-- fill-current + text-primary is the same "liked" treatment the player bar uses. -->
-							<HugeiconsIcon
-								icon={ThumbsUpIcon}
+							<ThumbsUp
 								class="h-4 w-4 {playback.rating === 'like' ? 'fill-current text-primary' : ''}"
 							/>
 						</span>
@@ -348,8 +338,7 @@
 						onclick={() => toggleNowPlayingRating('dislike')}
 						aria-label={playback.rating === 'dislike' ? t('player.remove_dislike') : t('common.dislike')}
 					>
-						<HugeiconsIcon
-							icon={ThumbsDownIcon}
+						<ThumbsDown
 							class="h-4 w-4 {playback.rating === 'dislike' ? 'fill-current' : ''}"
 						/>
 					</button>
@@ -366,7 +355,7 @@
 
 			<div class="flex items-center gap-2">
 				<button class={artBtn} onclick={() => api.prevTrack()} aria-label={t('a11y.previous')}>
-					<HugeiconsIcon icon={PreviousIcon} class="h-4 w-4" />
+					<SkipBack class="h-4 w-4" />
 				</button>
 				{#if now?.live}
 					<div class="flex h-4 min-w-0 flex-1 items-center justify-center">
@@ -397,7 +386,7 @@
 					</div>
 				{/if}
 				<button class={artBtn} onclick={() => api.nextTrack()} aria-label={t('a11y.next')}>
-					<HugeiconsIcon icon={NextIcon} class="h-4 w-4" />
+					<SkipForward class="h-4 w-4" />
 				</button>
 			</div>
 		</div>
@@ -459,7 +448,7 @@
 						aria-label={t('player.skip_back', { seconds: SKIP_SECS })}
 						title={t('player.skip_back', { seconds: SKIP_SECS })}
 					>
-						<HugeiconsIcon icon={GoBackward15SecIcon} class="h-4 w-4" />
+						<GoBackward15 class="h-4 w-4" />
 					</button>
 				{:else}
 					<button
@@ -477,9 +466,7 @@
 					onclick={() => api.togglePause()}
 					aria-label={playback.paused ? t('player.play') : t('player.pause')}
 				>
-					<!-- HugeiconsIcon freezes `icon` at mount, so the swap has to go through
-					     altIcon/showAlt — a ternary on `icon` would never repaint. -->
-					<HugeiconsIcon icon={PauseIcon} altIcon={PlayIcon} showAlt={playback.paused} class="h-4 w-4" />
+					<Icon icon={playback.paused ? Play : Pause} class="h-4 w-4" />
 				</button>
 				{#if episode}
 					<button
@@ -488,7 +475,7 @@
 						aria-label={t('player.skip_forward', { seconds: SKIP_SECS })}
 						title={t('player.skip_forward', { seconds: SKIP_SECS })}
 					>
-						<HugeiconsIcon icon={GoForward15SecIcon} class="h-4 w-4" />
+						<GoForward15 class="h-4 w-4" />
 					</button>
 				{:else}
 					<button
@@ -499,12 +486,7 @@
 						})}
 						aria-pressed={repeat !== 'off'}
 					>
-						<HugeiconsIcon
-							icon={RepeatIcon}
-							altIcon={RepeatOne01Icon}
-							showAlt={repeat === 'one'}
-							class="h-4 w-4"
-						/>
+						<Icon icon={repeat === 'one' ? Repeat1 : Repeat} class="h-4 w-4" />
 					</button>
 				{/if}
 				<button
@@ -515,7 +497,7 @@
 					aria-label={tab === 'lyrics' ? t('player.queue') : t('player.lyrics')}
 					aria-pressed={tab === 'lyrics'}
 				>
-					<HugeiconsIcon icon={Mic01Icon} class="h-4 w-4" />
+					<Mic class="h-4 w-4" />
 				</button>
 			</div>
 		</div>

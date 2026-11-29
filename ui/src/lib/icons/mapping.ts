@@ -1,6 +1,7 @@
-// HugeIcons name → what replaces it: a Lucide export, or `brand:<Name>` for a logo exported from
-// `$lib/icons`. The codemod that moves the UI off HugeIcons reads this table, and `icons.check.ts`
-// holds it to two things: every name the UI imports is here, and every target exists.
+// HugeIcons name → what replaces it: a Lucide export, `brand:<Name>` for a logo exported from
+// `$lib/icons`, or `local:<Name>` for an icon of the app's own exported from there. The codemod
+// that moves the UI off HugeIcons reads this table, and `icons.check.ts` holds it to two things:
+// every name the UI imports is here, and every target exists.
 //
 // Targets are Lucide's current names, not its aliases (`RotateCcwClock`, not the deprecated
 // `History`). Where Lucide has the same pictogram, that is the target, so each icon stays what it
@@ -63,8 +64,8 @@ export const ICON_MAP: Record<string, string> = {
 	FireIcon: 'Flame',
 	FullScreenIcon: 'Maximize',
 	Globe02Icon: 'Globe',
-	GoBackward15SecIcon: 'Rewind', // Lucide has no numbered skip; between previous and play these are the transport pair
-	GoForward15SecIcon: 'FastForward',
+	GoBackward15SecIcon: 'local:GoBackward15', // Lucide has no numbered skip, so these keep HugeIcons' drawing
+	GoForward15SecIcon: 'local:GoForward15',
 	GuitarIcon: 'Guitar',
 	HardDriveIcon: 'HardDrive',
 	HistoryIcon: 'RotateCcwClock',

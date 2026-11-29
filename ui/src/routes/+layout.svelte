@@ -2,13 +2,12 @@
 	import './layout.css';
 	import favicon from '$lib/assets/favicon.svg';
 	import { ModeWatcher, mode } from 'mode-watcher';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		CheckmarkCircle02Icon,
-		AlertCircleIcon,
-		InformationCircleIcon,
-		Cancel01Icon
-	} from '@hugeicons/core-free-icons';
+		CircleCheck,
+		CircleExclamationPoint,
+		Info,
+		X
+	} from '@lucide/svelte';
 	import { browser } from '$app/environment';
 	import { afterNavigate } from '$app/navigation';
 	import { cancelRestore, restoreTo } from '$lib/scrollrestore';
@@ -389,7 +388,7 @@
 						aria-label={t('common.close')}
 						onclick={() => (updateState.available = null)}
 					>
-						<HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} />
+						<X strokeWidth={2} />
 					</Button>
 				{/if}
 			</div>
@@ -405,17 +404,12 @@
 			<div
 				class="pointer-events-auto flex items-center gap-2 rounded-lg border bg-card px-4 py-2 text-sm shadow-lg"
 			>
-				<!-- Three branches instead of a ternary on `icon`: HugeiconsIcon freezes `icon` at mount, so a
-				     new toast replacing a visible one would keep the old glyph. -->
 				{#if t.kind === 'success'}
-					<HugeiconsIcon icon={CheckmarkCircle02Icon} class="h-4 w-4 shrink-0 text-primary" />
+					<CircleCheck class="h-4 w-4 shrink-0 text-primary" />
 				{:else if t.kind === 'error'}
-					<HugeiconsIcon icon={AlertCircleIcon} class="h-4 w-4 shrink-0 text-destructive" />
+					<CircleExclamationPoint class="h-4 w-4 shrink-0 text-destructive" />
 				{:else}
-					<HugeiconsIcon
-						icon={InformationCircleIcon}
-						class="h-4 w-4 shrink-0 text-muted-foreground"
-					/>
+					<Info class="h-4 w-4 shrink-0 text-muted-foreground" />
 				{/if}
 				{t.msg}
 				{#if t.action}

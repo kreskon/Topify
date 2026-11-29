@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { ArrowDown01Icon, ArrowUp01Icon } from '@hugeicons/core-free-icons';
+	import { ChevronDown, ChevronUp } from '@lucide/svelte';
+	import Icon from '$lib/icons/Icon.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog';
@@ -90,13 +90,7 @@
 				class="flex cursor-pointer items-center gap-1 text-xs font-medium text-primary"
 				onclick={() => toggleReplies(v)}
 			>
-				<!-- altIcon/showAlt, not a ternary: `icon` is frozen at mount -->
-				<HugeiconsIcon
-					icon={ArrowDown01Icon}
-					altIcon={ArrowUp01Icon}
-					showAlt={v.open}
-					class="h-3.5 w-3.5"
-				/>
+				<Icon icon={v.open ? ChevronUp : ChevronDown} class="h-3.5 w-3.5" />
 				{v.open ? t('comments.hide_replies') : repliesLabel(v.comment.reply_count)}
 			</button>
 		</div>

@@ -1,20 +1,20 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		ShuffleIcon,
-		Radio02Icon,
-		Add01Icon,
-		Tick02Icon,
-		MoreVerticalIcon,
-		DashboardSquare02Icon,
-		Share08Icon,
-		UserBlock01Icon,
-		BookmarkAdd02Icon,
-		BookmarkCheck02Icon,
-		ArrowRight01Icon
-	} from '@hugeicons/core-free-icons';
+		Shuffle,
+		Radio,
+		Plus,
+		Check,
+		EllipsisVertical,
+		LayoutGrid,
+		Share2,
+		UserX,
+		BookmarkPlus,
+		BookmarkCheck,
+		ChevronRight
+	} from '@lucide/svelte';
+	import Icon from '$lib/icons/Icon.svelte';
 	import TopifyLoader from '$lib/components/TopifyLoader.svelte';
 	import TrackRow from '$lib/components/TrackRow.svelte';
 	import ErrorState from '$lib/components/ErrorState.svelte';
@@ -218,7 +218,7 @@
 					onclick={shuffle}
 					disabled={!artist.topSongs.length || shuffleBusy}
 				>
-					<HugeiconsIcon icon={ShuffleIcon} class="h-4 w-4" /> {t('common.shuffle')}
+					<Shuffle class="h-4 w-4" /> {t('common.shuffle')}
 				</button>
 				<!-- The deep counterpart to Shuffle above: that one is the finite top-songs playlist,
 				     this one asks YouTube for the artist's own endless mix. -->
@@ -226,7 +226,7 @@
 					class="flex cursor-pointer items-center gap-2 rounded-full border px-5 py-2.5 text-sm font-semibold transition hover:bg-accent/10"
 					onclick={() => startRadio('artist', id, artist?.name)}
 				>
-					<HugeiconsIcon icon={Radio02Icon} class="h-4 w-4" /> {t('common.radio')}
+					<Radio class="h-4 w-4" /> {t('common.radio')}
 				</button>
 				<!-- Subscribing is a YouTube write action. Signed out, the same slot saves the artist to
 				     the local library instead of offering a button that can only fail. -->
@@ -238,7 +238,7 @@
 						onclick={toggleSub}
 						disabled={subBusy}
 					>
-						<HugeiconsIcon icon={Add01Icon} altIcon={Tick02Icon} showAlt={subscribed} class="h-4 w-4" />
+						<Icon icon={subscribed ? Check : Plus} class="h-4 w-4" />
 						{subscribed ? t('artist.subscribed') : t('artist.subscribe')}
 					</button>
 				{:else}
@@ -251,12 +251,7 @@
 								toggleSaved(asItem()) ? t('library.in_library') : t('common.remove')
 							)}
 					>
-						<HugeiconsIcon
-							icon={BookmarkAdd02Icon}
-							altIcon={BookmarkCheck02Icon}
-							showAlt={savedHere}
-							class="h-4 w-4"
-						/>
+						<Icon icon={savedHere ? BookmarkCheck : BookmarkPlus} class="h-4 w-4" />
 						{savedHere ? t('library.in_library') : t('library.save_to_library')}
 					</button>
 				{/if}
@@ -265,7 +260,7 @@
 					onclick={openMenu}
 					aria-label={t('common.more')}
 				>
-					<HugeiconsIcon icon={MoreVerticalIcon} class="h-5 w-5" />
+					<EllipsisVertical class="h-5 w-5" />
 				</button>
 			</div>
 		</div>
@@ -289,7 +284,7 @@
 							onclick={() => goto(`/playlist/${artist!.topSongsId}`)}
 						>
 							{t('common.see_all')}
-							<HugeiconsIcon icon={ArrowRight01Icon} class="h-3.5 w-3.5" />
+							<ChevronRight class="h-3.5 w-3.5" />
 						</button>
 					{:else}
 						<h2 class="truncate font-heading text-xl font-bold">{t('artist.top_songs')}</h2>
@@ -343,7 +338,7 @@
 				addPick(asItem());
 			}}
 		>
-			<HugeiconsIcon icon={DashboardSquare02Icon} class="h-4 w-4" /> {t('home.add_shortcut')}
+			<LayoutGrid class="h-4 w-4" /> {t('home.add_shortcut')}
 		</button>
 		<button
 			class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
@@ -352,7 +347,7 @@
 				openShare(asItem());
 			}}
 		>
-			<HugeiconsIcon icon={Share08Icon} class="h-4 w-4" /> {t('player.share')}
+			<Share2 class="h-4 w-4" /> {t('player.share')}
 		</button>
 		{#if artist?.name}
 			<button
@@ -362,7 +357,7 @@
 					blockArtist(id, artist!.name!);
 				}}
 			>
-				<HugeiconsIcon icon={UserBlock01Icon} class="h-4 w-4" /> {t('player.block_artist')}
+				<UserX class="h-4 w-4" /> {t('player.block_artist')}
 			</button>
 		{/if}
 	</div>

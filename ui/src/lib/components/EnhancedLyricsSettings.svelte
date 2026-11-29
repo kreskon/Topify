@@ -2,8 +2,7 @@
 	// Enhanced lyrics (#591), in Playback ▸ Lyrics above the sources, and only there. The tuning rows
 	// only exist while the switch is on, and each slider carries a reset to its default.
 	import type { Snippet } from 'svelte';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { ArrowTurnBackwardIcon } from '@hugeicons/core-free-icons';
+	import { Undo2 } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Switch } from '$lib/components/ui/switch';
 	import { Slider } from '$lib/components/ui/slider';
@@ -58,7 +57,7 @@
 		title={t('common.reset')}
 		onclick={() => setAppearance({ [key]: LYRICS_DEFAULTS[key] })}
 	>
-		<HugeiconsIcon icon={ArrowTurnBackwardIcon} size={15} strokeWidth={2} />
+		<Undo2 size={15} strokeWidth={2} />
 	</Button>
 {/snippet}
 

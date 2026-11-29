@@ -1,19 +1,19 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/svelte';
 	import {
-		FavouriteIcon,
-		PlayIcon,
-		PlayListAddIcon,
-		ThumbsDownIcon,
-		ThumbsUpIcon,
-		VolumeHighIcon
-	} from '@hugeicons/core-free-icons';
+		Heart,
+		Play,
+		ListPlus,
+		ThumbsDown,
+		ThumbsUp,
+		Volume2
+	} from '@lucide/svelte';
+	import { Suggested, type AppIcon } from '$lib/icons';
+	import Icon from '$lib/icons/Icon.svelte';
 	import LogoMark from './LogoMark.svelte';
 	import * as api from '$lib/api';
 	import type { SongItem } from '$lib/api';
 	import { thumb } from '$lib/thumb';
-	import { SuggestedIcon } from '$lib/shuffleIcons';
 	import { lt } from '$lib/lt.svelte';
 	import { goto } from '$app/navigation';
 	import { anySaved, isLiked, openAddManyToPlaylist, ratingOf, savedPlaylists, toast, toggleRating } from '$lib/player.svelte';
@@ -199,9 +199,8 @@
 	}
 </script>
 
-<!-- Both rating buttons, so they can't drift apart. `icon` is a constant per call site, not a
-     reactive ternary, which is the only way HugeiconsIcon takes it (it freezes at mount). -->
-{#snippet rateButton(icon: IconSvgElement, want: 'like' | 'dislike', label: string)}
+<!-- Both rating buttons, so they can't drift apart. -->
+{#snippet rateButton(icon: AppIcon, want: 'like' | 'dislike', label: string)}
 	<button
 		class="cursor-pointer rounded-md p-1.5 text-muted-foreground hover:bg-accent/20 hover:text-foreground"
 		aria-label={rated === want ? t('player.remove_rating') : label}
@@ -212,7 +211,7 @@
 		}}
 	>
 		<!-- Liked wears the accent; disliked fills plain, since the accent reads as approval. -->
-		<HugeiconsIcon
+		<Icon
 			{icon}
 			class="h-4 w-4 {rated === want
 				? `fill-current ${want === 'like' ? 'text-primary' : 'text-foreground'}`
@@ -299,13 +298,12 @@
 					{#if active}
 						<!-- The playing row's mark in place of its number. Still, on purpose: anything that
 						     loops keeps the compositor from ever idling while a track plays. -->
-						<HugeiconsIcon
-							icon={VolumeHighIcon}
+						<Volume2
 							class="absolute inset-0 m-auto h-3.5 w-3.5 {selectable ? '' : 'group-hover:invisible'}"
 						/>
 					{/if}
-					<HugeiconsIcon
-						icon={guestAdd ? PlayListAddIcon : PlayIcon}
+					<Icon
+						icon={guestAdd ? ListPlus : Play}
 						class="invisible absolute inset-0 m-auto h-3.5 w-3.5 {selectable ? '' : 'group-hover:visible'}"
 					/>
 				</span>
@@ -345,7 +343,7 @@
 				     from, and the title keeps its whole width to truncate in. -->
 				{#if suggestedMark}
 					<span class="mr-0.5 shrink-0 text-primary" title={t('player.suggested')}>
-						<HugeiconsIcon icon={SuggestedIcon} class="h-3 w-3" />
+						<Suggested class="h-3 w-3" />
 						<span id={suggestedId} class="sr-only">{t('player.suggested')}</span>
 					</span>
 				{/if}
@@ -471,8 +469,8 @@
 					? 'invisible group-focus-within:visible group-hover:visible'
 					: ''}"
 			>
-				{@render rateButton(ThumbsUpIcon, 'like', t('common.like'))}
-				{@render rateButton(ThumbsDownIcon, 'dislike', t('common.dislike'))}
+				{@render rateButton(ThumbsUp, 'like', t('common.like'))}
+				{@render rateButton(ThumbsDown, 'dislike', t('common.dislike'))}
 			</div>
 		{/if}
 		<!-- Under a column header the checkmark sits by the duration, the thumbs that only show on
@@ -495,10 +493,7 @@
 					toggleRating(song, 'like');
 				}}
 			>
-				<HugeiconsIcon
-					icon={FavouriteIcon}
-					class="h-4 w-4 {isLiked(song) ? 'fill-current text-primary' : ''}"
-				/>
+				<Heart class="h-4 w-4 {isLiked(song) ? 'fill-current text-primary' : ''}" />
 			</button>
 		{/if}
 		<TrackMenu

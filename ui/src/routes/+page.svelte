@@ -2,14 +2,13 @@
 	import { onMount, untrack } from 'svelte';
 	import { fade } from 'svelte/transition';
 	import { goto } from '$app/navigation';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		ArrowUpBigIcon,
-		DashboardSquareEditIcon,
-		IterationCcwIcon,
-		MusicNote01Icon,
-		ViewOffSlashIcon
-	} from '@hugeicons/core-free-icons';
+		ArrowBigUp,
+		LayoutDashboard,
+		IterationCcw,
+		EighthNotes,
+		EyeOff
+	} from '@lucide/svelte';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import TopifyLoader from '$lib/components/TopifyLoader.svelte';
 	import { Button } from '$lib/components/ui/button';
@@ -408,7 +407,7 @@
 				? 'px-1.5'
 				: 'pl-3 pr-3.5 text-sm font-medium'}"
 		>
-			<HugeiconsIcon icon={DashboardSquareEditIcon} class="h-5 w-5" />
+			<LayoutDashboard class="h-5 w-5" />
 			{#if !chipRow}{t('home.edit_home')}{/if}
 		</button>
 		<div class="min-w-0 flex-1">
@@ -467,7 +466,7 @@
 						queueAll={false}
 						size={personal.home.cards}
 						community={block.shelf.kind === 'community'}
-						icon={block.shelf.kind === 'listen_again' ? IterationCcwIcon : undefined}
+						icon={block.shelf.kind === 'listen_again' ? IterationCcw : undefined}
 						onMore={block.shelf.moreBrowseId ? () => showMore(block.shelf!) : undefined}
 					/>
 				{:else if block.key === SHORTCUTS}
@@ -500,7 +499,7 @@
 				<!-- Everything switched off. Say so, and hand back the way in, rather than a blank page
 				     under the chips that looks like a feed that failed to load. -->
 				<div class="flex flex-col items-center gap-3 py-20 text-center">
-					<HugeiconsIcon icon={ViewOffSlashIcon} class="h-8 w-8 text-muted-foreground/40" />
+					<EyeOff class="h-8 w-8 text-muted-foreground/40" />
 					<p class="max-w-sm text-sm text-muted-foreground">{t('home.all_hidden')}</p>
 					<Button variant="outline" size="sm" onclick={() => (editing = true)}>
 						{t('home.edit_home')}
@@ -515,7 +514,7 @@
 				<!-- A dead end needs a way out, not a sentence. Signed out, that's the sign-in that fills
 				     this page; signed in, an empty feed is a bad response and retrying usually fixes it. -->
 				<div class="flex flex-col items-center gap-3 py-20 text-center">
-					<HugeiconsIcon icon={MusicNote01Icon} class="h-8 w-8 text-muted-foreground/40" />
+					<EighthNotes class="h-8 w-8 text-muted-foreground/40" />
 					<p class="max-w-sm text-sm text-muted-foreground">
 						{auth.account?.signedIn
 							? t('home.feed_empty')
@@ -559,7 +558,7 @@
 			? 'bottom-24'
 			: 'bottom-6'}"
 	>
-		<HugeiconsIcon icon={ArrowUpBigIcon} class="h-5 w-5" />
+		<ArrowBigUp class="h-5 w-5" />
 	</button>
 {/if}
 

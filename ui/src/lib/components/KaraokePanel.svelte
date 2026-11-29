@@ -3,8 +3,7 @@
 	// playing and the next two, and the quality. The button itself only turns karaoke on and off,
 	// so the common thing (vocals back for a verse, then off again) stays one click.
 	import { RadioGroup } from 'bits-ui';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { Alert02Icon, Download04Icon, Settings02Icon, Tick02Icon } from '@hugeicons/core-free-icons';
+	import { TriangleExclamationPoint, Download, Settings, Check } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Switch } from '$lib/components/ui/switch';
 	import * as api from '$lib/api';
@@ -96,7 +95,7 @@
 {#if reason}
 	<div class="border-t px-4 py-3">
 		<div class="flex gap-2.5 rounded-lg bg-muted/60 p-3">
-			<HugeiconsIcon icon={Alert02Icon} class="mt-px size-4 shrink-0 text-muted-foreground" />
+			<TriangleExclamationPoint class="mt-px size-4 shrink-0 text-muted-foreground" />
 			<div class="min-w-0">
 				<p class="text-xs leading-relaxed">{t(`karaoke.unavailable.${reason}`)}</p>
 				{#if reason === 'vc_runtime' || (reason !== 'proxy' && reason !== 'not_installed')}
@@ -143,7 +142,7 @@
 				</p>
 			</div>
 			{#if phase === 'ready'}
-				<HugeiconsIcon icon={Tick02Icon} class="size-4 shrink-0 text-primary" />
+				<Check class="size-4 shrink-0 text-primary" />
 			{/if}
 		</div>
 		{#if phase === 'preparing'}
@@ -178,7 +177,7 @@
 						<span class="min-w-0 flex-1 truncate text-xs">{row.item?.title}</span>
 						<span class="flex shrink-0 items-center gap-1.5 text-xs">
 							{#if row.slot.state === 'ready'}
-								<HugeiconsIcon icon={Tick02Icon} class="size-3.5 text-primary" />
+								<Check class="size-3.5 text-primary" />
 								<span class="text-primary">{t('karaoke.panel.slot_ready')}</span>
 							{:else if row.slot.state === 'preparing'}
 								<span class="h-1 w-10 overflow-hidden rounded-full bg-muted" aria-hidden="true">
@@ -231,7 +230,7 @@
 					<span class="text-xs font-medium">{t(`karaoke.settings.model_${tier.key}`)}</span>
 					{#if !karaokeModels[tier.id].installed}
 						<span class="flex items-center gap-1 text-[11px] text-muted-foreground">
-							<HugeiconsIcon icon={Download04Icon} class="size-3" />
+							<Download class="size-3" />
 							{tierMB(tier.id)}
 						</span>
 					{/if}
@@ -253,7 +252,7 @@
 			openKaraokeSettings();
 		}}
 	>
-		<HugeiconsIcon icon={Settings02Icon} class="size-4" />
+		<Settings class="size-4" />
 		{t('karaoke.panel.settings')}
 	</button>
 </div>

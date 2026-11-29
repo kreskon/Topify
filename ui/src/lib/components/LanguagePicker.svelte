@@ -2,8 +2,7 @@
 	// The language list, as a panel under the settings row rather than a dropdown. Twelve catalogs
 	// already ran the select off the bottom of the dialog, and Weblate keeps sending more, so the
 	// list needs a search field and a shape that grows sideways instead of down.
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { Search01Icon, Tick02Icon } from '@hugeicons/core-free-icons';
+	import { Search, Check } from '@lucide/svelte';
 	import { Input } from '$lib/components/ui/input';
 	import { matchLocales } from '$lib/langlist';
 	import { t, LOCALES, COVERAGE, currentLocale, type LocaleId } from '$lib/i18n.svelte';
@@ -49,8 +48,7 @@
 
 <div bind:this={panel} class="rounded-xl border bg-background/60 p-2" {onkeydown} role="presentation">
 	<div class="relative">
-		<HugeiconsIcon
-			icon={Search01Icon}
+		<Search
 			strokeWidth={2}
 			class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
 		/>
@@ -85,7 +83,7 @@
 						>
 					</span>
 					{#if active}
-						<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} class="size-4 shrink-0 text-primary" />
+						<Check strokeWidth={2} class="size-4 shrink-0 text-primary" />
 					{/if}
 				</button>
 			{/each}

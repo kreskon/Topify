@@ -9,8 +9,7 @@
 	// carries the ranking, the count carries the "yours".
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { UserLove02Icon, UserIcon, UserStar01Icon } from '@hugeicons/core-free-icons';
+	import { UserStar, User } from '@lucide/svelte';
 	import SectionHeading from './SectionHeading.svelte';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import PlaylistMenu from './PlaylistMenu.svelte';
@@ -140,7 +139,7 @@
 			toggleSub(a);
 		}}
 	>
-		<HugeiconsIcon icon={UserLove02Icon} class="h-5 w-5" />
+		<UserStar class="h-5 w-5" />
 	</button>
 {/snippet}
 
@@ -156,14 +155,14 @@
 		/>
 	{:else}
 		<div class="flex h-full w-full items-center justify-center text-muted-foreground/40">
-			<HugeiconsIcon icon={UserIcon} class={iconClass} />
+			<User class={iconClass} />
 		</div>
 	{/if}
 {/snippet}
 
 {#if loading ? ids.length >= MIN : artists.length >= MIN}
 	<section>
-		<SectionHeading title={t('home.familiar_artists')} icon={UserStar01Icon} />
+		<SectionHeading title={t('home.familiar_artists')} icon={UserStar} />
 		<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
 			{#if loading}
 				{#each Array(Math.min(ids.length, COUNT)) as _, i (i)}

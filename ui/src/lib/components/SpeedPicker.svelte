@@ -2,8 +2,7 @@
 	// Podcast speed, in shuffle's place while an episode plays (#500). The same session tempo the
 	// effects dialog sets, offered as the steps a podcast app has, so it applies to what plays next
 	// too and the effects button stays lit while it's off 1x.
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { Tick02Icon } from '@hugeicons/core-free-icons';
+	import { Check } from '@lucide/svelte';
 	import * as Popover from '$lib/components/ui/popover';
 	import { inRoom } from '$lib/lt.svelte';
 	import { playback, setTempoPitch } from '$lib/player.svelte';
@@ -49,7 +48,7 @@
 			>
 				{s === 1 ? t('dialogs.tempo_pitch.normal') : label(s)}
 				{#if s === playback.speed}
-					<HugeiconsIcon icon={Tick02Icon} class="ml-auto h-4 w-4" />
+					<Check class="ml-auto h-4 w-4" />
 				{/if}
 			</button>
 		{/each}

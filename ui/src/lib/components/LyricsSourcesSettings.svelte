@@ -4,8 +4,7 @@
 	// reorder drops the cached lyrics it would have changed, sparing songs whose source was picked
 	// by hand.
 	import { tick } from 'svelte';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { ArrowTurnBackwardIcon, DragDropVerticalIcon } from '@hugeicons/core-free-icons';
+	import { Undo2, GripVertical } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Switch } from '$lib/components/ui/switch';
 	import { LYRICS_SOURCE_MIME } from '$lib/dnd';
@@ -92,7 +91,7 @@
 			disabled={!customized}
 			onclick={reset}
 		>
-			<HugeiconsIcon icon={ArrowTurnBackwardIcon} size={15} strokeWidth={2} />
+			<Undo2 size={15} strokeWidth={2} />
 			{t('settings.playback.lyrics_sources_reset')}
 		</Button>
 	</div>
@@ -137,7 +136,7 @@
 					}}
 					class="flex h-8 w-6 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground/50 outline-none transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
 				>
-					<HugeiconsIcon icon={DragDropVerticalIcon} class="h-4 w-4" />
+					<GripVertical class="h-4 w-4" />
 				</button>
 				<span
 					class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums transition-colors {row.on

@@ -4,21 +4,22 @@
 	// Done, and the reverb's engineering controls stay folded away until asked for.
 	import { untrack } from 'svelte';
 	import { RadioGroup } from 'bits-ui';
-	import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/svelte';
 	import {
-		ArrowDown01Icon,
-		ArrowTurnBackwardIcon,
-		ArrowUp01Icon,
-		Bookmark02Icon,
-		BookmarkAdd02Icon,
-		Cancel01Icon,
-		GuitarIcon,
-		Moon02Icon,
-		MusicNote01Icon,
-		PreferenceVerticalIcon,
-		SparklesIcon,
-		TheaterIcon
-	} from '@hugeicons/core-free-icons';
+		ChevronDown,
+		Undo2,
+		ChevronUp,
+		Bookmark,
+		BookmarkPlus,
+		X,
+		Guitar,
+		Moon,
+		EighthNotes,
+		SlidersVertical,
+		Sparkles,
+		Theater
+	} from '@lucide/svelte';
+	import type { AppIcon } from '$lib/icons';
+	import Icon from '$lib/icons/Icon.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Switch } from '$lib/components/ui/switch';
@@ -47,12 +48,12 @@
 
 	let { open = $bindable(false) }: { open: boolean } = $props();
 
-	const BUILTIN_ICONS: Record<BuiltinId, IconSvgElement> = {
-		original: MusicNote01Icon,
-		slowed: Moon02Icon,
-		nightcore: SparklesIcon,
-		practice: GuitarIcon,
-		hall: TheaterIcon
+	const BUILTIN_ICONS: Record<BuiltinId, AppIcon> = {
+		original: EighthNotes,
+		slowed: Moon,
+		nightcore: Sparkles,
+		practice: Guitar,
+		hall: Theater
 	};
 	const TEMPO = { min: 0.5, max: 2, step: 0.05 };
 	const FINE = [
@@ -204,7 +205,7 @@
 {#snippet card(
 	label: string,
 	desc: string,
-	icon: IconSvgElement,
+	icon: AppIcon,
 	active: boolean,
 	onclick: () => void,
 	disabled = false,
@@ -225,7 +226,7 @@
 		{disabled}
 		{onclick}
 	>
-		<HugeiconsIcon {icon} class="h-4 w-4 shrink-0 {active ? 'text-primary' : ''}" />
+		<Icon {icon} class="h-4 w-4 shrink-0 {active ? 'text-primary' : ''}" />
 		<span class="min-w-0 truncate">{label}</span>
 	</button>
 {/snippet}
@@ -269,7 +270,7 @@
 			<span
 				class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
 			>
-				<HugeiconsIcon icon={PreferenceVerticalIcon} class="h-5 w-5" />
+				<SlidersVertical class="h-5 w-5" />
 			</span>
 			<div class="min-w-0">
 				<Dialog.Title class="font-heading text-base font-semibold">
@@ -301,7 +302,7 @@
 							{@render card(
 								preset.name,
 								summary(preset),
-								Bookmark02Icon,
+								Bookmark,
 								activeSaved === preset.name,
 								() => commit(here(preset)),
 								false,
@@ -315,7 +316,7 @@
 								disabled={!storageReady}
 								onclick={() => deletePreset(preset.name)}
 							>
-								<HugeiconsIcon icon={Cancel01Icon} class="h-3 w-3" />
+								<X class="h-3 w-3" />
 							</button>
 						</div>
 					{/each}
@@ -324,7 +325,7 @@
 						nothingToSave
 							? t('dialogs.tempo_pitch.preset_save_none')
 							: t('dialogs.tempo_pitch.preset_save_hint'),
-						BookmarkAdd02Icon,
+						BookmarkPlus,
 						naming,
 						() => (naming = true),
 						!storageReady || nothingToSave,
@@ -492,13 +493,7 @@
 							onclick={() => (fineOpen = !fineOpen)}
 						>
 							{t('dialogs.tempo_pitch.reverb_fine_tune')}
-							<!-- icon swap via altIcon/showAlt: `icon` is frozen at mount -->
-							<HugeiconsIcon
-								icon={ArrowDown01Icon}
-								altIcon={ArrowUp01Icon}
-								showAlt={fineOpen}
-								class="h-3.5 w-3.5"
-							/>
+							<Icon icon={fineOpen ? ChevronUp : ChevronDown} class="h-3.5 w-3.5" />
 						</button>
 						{#if fineOpen}
 							<div class="mt-3 grid gap-5 rounded-lg bg-muted/40 p-3">
@@ -542,7 +537,7 @@
 				disabled={sameEffects(view, ORIGINAL)}
 				onclick={() => commit(ORIGINAL)}
 			>
-				<HugeiconsIcon icon={ArrowTurnBackwardIcon} class="h-4 w-4" />
+				<Undo2 class="h-4 w-4" />
 				{t('dialogs.tempo_pitch.reset_all')}
 			</Button>
 			<Button size="sm" onclick={() => (open = false)}>{t('common.done')}</Button>

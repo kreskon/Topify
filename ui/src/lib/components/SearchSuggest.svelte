@@ -6,8 +6,8 @@
 	// Must live inside a <form>: Enter with nothing highlighted, and the "All results" row, fall
 	// through to that form's onsubmit, which is where each caller decides what a full search means
 	// (run it in place, or navigate to /search).
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { Search01Icon, HistoryIcon } from '@hugeicons/core-free-icons';
+	import { Search, RotateCcwClock } from '@lucide/svelte';
+	import Icon from '$lib/icons/Icon.svelte';
 	import LogoMark from './LogoMark.svelte';
 	import { Input } from '$lib/components/ui/input';
 	import { Skeleton } from '$lib/components/ui/skeleton';
@@ -253,11 +253,8 @@
 						onmouseenter={() => (active = -1)}
 						onclick={() => search(q.text)}
 					>
-						<!-- altIcon/showAlt, not a ternary: HugeiconsIcon freezes `icon` at mount. -->
-						<HugeiconsIcon
-							icon={Search01Icon}
-							altIcon={HistoryIcon}
-							showAlt={q.history}
+						<Icon
+							icon={q.history ? RotateCcwClock : Search}
 							class="h-4 w-4 shrink-0 text-muted-foreground"
 						/>
 						<span class="truncate">{q.text}</span>
@@ -277,7 +274,7 @@
 					close();
 				}}
 			>
-				<HugeiconsIcon icon={Search01Icon} class="h-3.5 w-3.5" />
+				<Search class="h-3.5 w-3.5" />
 				{t('common.all_results_for', { query: value.trim() })}
 			</button>
 		</div>

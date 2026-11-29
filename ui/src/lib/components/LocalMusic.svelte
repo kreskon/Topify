@@ -3,16 +3,15 @@
 	// because nothing here goes near YouTube (Rust `local.rs`). Albums open the normal album page
 	// and songs play through the normal queue, so everything past this component is shared.
 	import { onMount } from 'svelte';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import { open } from '@tauri-apps/plugin-dialog';
 	import {
-		Add01Icon,
-		Delete02Icon,
-		DriveIcon,
-		PlayIcon,
-		RefreshIcon,
-		ShuffleIcon
-	} from '@hugeicons/core-free-icons';
+		Plus,
+		Trash,
+		HardDrive,
+		Play,
+		RotateCw,
+		Shuffle
+	} from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Tabs from '$lib/components/ui/tabs';
 	import MediaCard from './MediaCard.svelte';
@@ -108,7 +107,7 @@
 		<div class="mb-3 flex items-center justify-between gap-3">
 			<div class="min-w-0">
 				<div class="flex items-center gap-2 font-medium">
-					<HugeiconsIcon icon={DriveIcon} class="h-4 w-4" /> {t('local.folders')}
+					<HardDrive class="h-4 w-4" /> {t('local.folders')}
 				</div>
 				<p class="mt-0.5 text-xs text-muted-foreground">{t('local.folders_hint')}</p>
 			</div>
@@ -120,11 +119,11 @@
 					disabled={local.loading || !local.folders.length}
 					onclick={() => scanLocal()}
 				>
-					<HugeiconsIcon icon={RefreshIcon} class="h-4 w-4" />
+					<RotateCw class="h-4 w-4" />
 					{local.loading ? t('local.scanning') : t('local.rescan')}
 				</Button>
 				<Button variant="outline" size="sm" class="gap-2" onclick={pickFolder}>
-					<HugeiconsIcon icon={Add01Icon} class="h-4 w-4" /> {t('local.add_folder')}
+					<Plus class="h-4 w-4" /> {t('local.add_folder')}
 				</Button>
 			</div>
 		</div>
@@ -140,7 +139,7 @@
 							aria-label={t('a11y.remove_folder')}
 							onclick={() => forget(folder)}
 						>
-							<HugeiconsIcon icon={Delete02Icon} class="h-4 w-4" />
+							<Trash class="h-4 w-4" />
 						</button>
 					</li>
 				{/each}
@@ -168,7 +167,7 @@
 					disabled={!songs.length}
 					onclick={() => playAll(false)}
 				>
-					<HugeiconsIcon icon={PlayIcon} class="h-4 w-4" /> {t('common.play_all')}
+					<Play class="h-4 w-4" /> {t('common.play_all')}
 				</Button>
 				<Button
 					size="sm"
@@ -177,7 +176,7 @@
 					disabled={!songs.length}
 					onclick={() => playAll(true)}
 				>
-					<HugeiconsIcon icon={ShuffleIcon} class="h-4 w-4" /> {t('common.shuffle')}
+					<Shuffle class="h-4 w-4" /> {t('common.shuffle')}
 				</Button>
 			</div>
 			<!-- The counts follow the filter, so the tabs say where the matches are. -->

@@ -3,29 +3,28 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		PlayIcon,
-		PencilEdit02Icon,
-		Delete02Icon,
-		MoreVerticalIcon,
-		Radio02Icon,
-		ArrowUpNarrowWideIcon,
-		ArrowDownWideNarrowIcon,
-		ArrowDownBigIcon,
-		DashboardSquare02Icon,
-		PlayListAddIcon,
-		Share08Icon,
-		BookmarkAdd02Icon,
-		BookmarkCheck02Icon,
-		BookmarkMinus02Icon,
-		ListRestartIcon,
-		Sorting01Icon,
-		ArrowUpDownIcon,
-		ComputerIcon,
-		SpotifyIcon,
-		Search01Icon
-	} from '@hugeicons/core-free-icons';
+		Play,
+		SquarePen,
+		Trash,
+		EllipsisVertical,
+		Radio,
+		ArrowUpNarrowWide,
+		ArrowDownWideNarrow,
+		ArrowBigDown,
+		LayoutGrid,
+		ListPlus,
+		Share2,
+		BookmarkPlus,
+		BookmarkCheck,
+		BookmarkMinus,
+		ListRestart,
+		ArrowUpDown,
+		Monitor,
+		Search
+	} from '@lucide/svelte';
+	import { Spotify } from '$lib/icons';
+	import Icon from '$lib/icons/Icon.svelte';
 	import { Button, buttonVariants } from '$lib/components/ui/button';
 	import { cn } from '$lib/utils';
 	import { Switch } from '$lib/components/ui/switch';
@@ -1230,7 +1229,7 @@
 					<div
 						class="relative flex h-40 w-40 items-center justify-center rounded-xl bg-primary/10 text-primary shadow-lg"
 					>
-						<HugeiconsIcon icon={ListRestartIcon} class="h-20 w-20" />
+						<ListRestart class="h-20 w-20" />
 					</div>
 				{:else if art}
 					<img src={art} alt="" class="relative h-40 w-40 rounded-xl object-cover shadow-lg" />
@@ -1245,7 +1244,7 @@
 								class="flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-primary"
 								title={t('library.on_this_device_tooltip')}
 							>
-								<HugeiconsIcon icon={ComputerIcon} class="h-3 w-3" />
+								<Monitor class="h-3 w-3" />
 								{t('library.on_this_device')}
 							</span>
 						{/if}
@@ -1262,7 +1261,7 @@
 								disabled={updatingFromSpotify}
 								onclick={() => updateFromSpotify(id)}
 							>
-								<HugeiconsIcon icon={SpotifyIcon} class="h-3 w-3" />
+								<Spotify class="h-3 w-3" />
 								<span>{t('import.from_spotify')}</span>
 								<span class="opacity-70">{updatingFromSpotify ? t('import.updating') : t('import.update')}</span>
 							</button>
@@ -1295,7 +1294,7 @@
 								onclick={() => playAll(null)}
 								disabled={!pl.items.length || preparing || resorting}
 							>
-								<HugeiconsIcon icon={PlayIcon} class="h-4 w-4" />
+								<Play class="h-4 w-4" />
 								{preparing || resorting ? t('common.sorting') : t('player.play')}
 							</Button>
 							<!-- #416. Not held by a sort like Play: the backend shuffles the real order. The
@@ -1323,7 +1322,7 @@
 								aria-label={t('a11y.playlist_options')}
 								onclick={openMenu}
 							>
-								<HugeiconsIcon icon={MoreVerticalIcon} class="h-5 w-5" />
+								<EllipsisVertical class="h-5 w-5" />
 							</Button>
 							<TrackSelectButton
 								{selection}
@@ -1341,7 +1340,7 @@
 								onclick={openSort}
 								disabled={!pl.items.length}
 							>
-								<HugeiconsIcon icon={Sorting01Icon} class="h-4 w-4" />
+								<ArrowDownWideNarrow class="h-4 w-4" />
 								{sortLabel}
 							</Button>
 							<Button
@@ -1352,7 +1351,7 @@
 								onclick={toggleDesc}
 								disabled={!pl.items.length}
 							>
-								<HugeiconsIcon icon={ArrowUpDownIcon} class="h-4 w-4" />
+								<ArrowUpDown class="h-4 w-4" />
 							</Button>
 							<Button
 								variant="ghost"
@@ -1363,8 +1362,7 @@
 								onclick={scrollToEnd}
 								disabled={scrollingToEnd || !pl.items.length}
 							>
-								<HugeiconsIcon
-									icon={ArrowDownBigIcon}
+								<ArrowBigDown
 									class="h-4 w-4 {scrollingToEnd ? 'animate-pulse' : ''}"
 								/>
 							</Button>
@@ -1449,7 +1447,7 @@
 						<div class="flex flex-wrap items-center gap-3 px-4">
 							<p class="text-sm text-muted-foreground">{t('library.empty_playlist_hint')}</p>
 							<Button variant="outline" size="sm" class="gap-2" href="/search">
-								<HugeiconsIcon icon={Search01Icon} class="h-4 w-4" /> {t('nav.search')}
+								<Search class="h-4 w-4" /> {t('nav.search')}
 							</Button>
 						</div>
 					{/if}
@@ -1542,14 +1540,14 @@
 			onclick={() => run(() => queue(true))}
 			disabled={!pl?.items.length}
 		>
-			<HugeiconsIcon icon={ArrowUpNarrowWideIcon} class="h-4 w-4" /> {t('player.play_next')}
+			<ArrowUpNarrowWide class="h-4 w-4" /> {t('player.play_next')}
 		</button>
 		<button
 			class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
 			onclick={() => run(() => queue(false))}
 			disabled={!pl?.items.length}
 		>
-			<HugeiconsIcon icon={ArrowDownWideNarrowIcon} class="h-4 w-4" /> {t('player.add_to_queue')}
+			<ArrowDownWideNarrow class="h-4 w-4" /> {t('player.add_to_queue')}
 		</button>
 		<!-- On Repeat is built from local play counts, and a playlist on this machine is no YouTube
 		     playlist either: neither has a radio to seed. -->
@@ -1558,7 +1556,7 @@
 				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
 				onclick={() => run(() => startRadio('playlist', id, pl?.title))}
 			>
-				<HugeiconsIcon icon={Radio02Icon} class="h-4 w-4" /> {t('player.start_radio')}
+				<Radio class="h-4 w-4" /> {t('player.start_radio')}
 			</button>
 		{/if}
 		<!-- Copies the tracks into another of your playlists. On Repeat is built from local play
@@ -1569,21 +1567,21 @@
 				onclick={saveToPlaylist}
 				disabled={copying || !pl?.items.length}
 			>
-				<HugeiconsIcon icon={PlayListAddIcon} class="h-4 w-4" /> {t('player.save_to_playlist')}
+				<ListPlus class="h-4 w-4" /> {t('player.save_to_playlist')}
 			</button>
 		{/if}
 		<button
 			class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
 			onclick={() => run(() => addPick(asItem()))}
 		>
-			<HugeiconsIcon icon={DashboardSquare02Icon} class="h-4 w-4" /> {t('player.add_to_shortcuts')}
+			<LayoutGrid class="h-4 w-4" /> {t('player.add_to_shortcuts')}
 		</button>
 		{#if !isOnRepeat && !isLocalList}
 			<button
 				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
 				onclick={() => run(() => openShare(asItem()))}
 			>
-				<HugeiconsIcon icon={Share08Icon} class="h-4 w-4" /> {t('player.share')}
+				<Share2 class="h-4 w-4" /> {t('player.share')}
 			</button>
 		{/if}
 		{#if savable}
@@ -1591,33 +1589,27 @@
 				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
 				onclick={() => run(saveToLibrary)}
 			>
-				<!-- altIcon/showAlt, not a ternary: `icon` is read once at mount. -->
-				<HugeiconsIcon
-					icon={BookmarkAdd02Icon}
-					altIcon={BookmarkMinus02Icon}
-					showAlt={savedHere}
-					class="h-4 w-4"
-				/>
+				<Icon icon={savedHere ? BookmarkMinus : BookmarkPlus} class="h-4 w-4" />
 				{savedHere ? t('library.remove_from_library') : t('library.save_to_library')}
 			</button>
 		{:else if inAccount && !isOnRepeat && !isLiked && !editable}
 			{#if ownedByUser(asItem())}
 				<div class="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground">
-					<HugeiconsIcon icon={BookmarkCheck02Icon} class="h-4 w-4" /> {t('library.in_library')}
+					<BookmarkCheck class="h-4 w-4" /> {t('library.in_library')}
 				</div>
 			{:else}
 				<button
 					class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
 					onclick={() => run(unsaveFromLibrary)}
 				>
-					<HugeiconsIcon icon={BookmarkMinus02Icon} class="h-4 w-4" />
+					<BookmarkMinus class="h-4 w-4" />
 					{t('library.remove_from_library')}
 				</button>
 			{/if}
 		{/if}
 		{#if spotify && (pl?.owned || isLocalList)}
 			<label class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10">
-				<HugeiconsIcon icon={SpotifyIcon} class="h-4 w-4" />
+				<Spotify class="h-4 w-4" />
 				<span class="flex-1">{t('import.keep_updated')}</span>
 				<Switch size="sm" checked={spotify.auto} onCheckedChange={setAutoUpdate} />
 			</label>
@@ -1627,13 +1619,13 @@
 				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
 				onclick={() => run(() => (editing = true))}
 			>
-				<HugeiconsIcon icon={PencilEdit02Icon} class="h-4 w-4" /> {t('player.edit_playlist')}
+				<SquarePen class="h-4 w-4" /> {t('player.edit_playlist')}
 			</button>
 			<button
 				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-destructive hover:bg-destructive/10"
 				onclick={() => run(() => (confirmingDelete = true))}
 			>
-				<HugeiconsIcon icon={Delete02Icon} class="h-4 w-4" /> {t('player.delete_playlist')}
+				<Trash class="h-4 w-4" /> {t('player.delete_playlist')}
 			</button>
 		{/if}
 	</div>
@@ -1659,7 +1651,7 @@
 		<AlertDialog.Content>
 			<AlertDialog.Header>
 				<AlertDialog.Media class="bg-destructive/10 text-destructive">
-					<HugeiconsIcon icon={Delete02Icon} />
+					<Trash />
 				</AlertDialog.Media>
 				<AlertDialog.Title>{t('library.delete_playlist_confirm')}</AlertDialog.Title>
 				<AlertDialog.Description>

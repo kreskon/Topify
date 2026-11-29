@@ -6,8 +6,7 @@
 	// trigger and moved to <body> (`toBody`), same as TrackMenu: a track list scrolls, and half of
 	// them are paint-contained. Living at <body> is also why the links need no stopPropagation,
 	// despite the whole row being a play target: nothing in there bubbles through the row any more.
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { ArrowRight01Icon, CheckmarkCircle03Icon } from '@hugeicons/core-free-icons';
+	import { ChevronRight, CircleCheckBig } from '@lucide/svelte';
 	import type { BrowseItem } from '$lib/api';
 	import { hrefFor } from '$lib/browse';
 	import { anchorMenu, fitMenu, NO_ANCHOR, toBody } from '$lib/menu';
@@ -71,7 +70,7 @@
 	onblur={hide}
 	onclick={(e) => e.stopPropagation()}
 >
-	<HugeiconsIcon icon={CheckmarkCircle03Icon} class="h-4 w-4" />
+	<CircleCheckBig class="h-4 w-4" />
 </button>
 
 {#snippet head()}
@@ -159,8 +158,7 @@
 								<span class="block truncate text-xs text-muted-foreground">{pl.subtitle}</span>
 							{/if}
 						</span>
-						<HugeiconsIcon
-							icon={ArrowRight01Icon}
+						<ChevronRight
 							class="h-3.5 w-3.5 shrink-0 text-muted-foreground opacity-0 group-hover/pl:shown group-focus-visible/pl:shown"
 						/>
 					</a>

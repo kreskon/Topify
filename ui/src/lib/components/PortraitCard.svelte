@@ -6,8 +6,7 @@
 	//
 	// object-position sits above centre: press photos are shot with headroom, and a square-ish crop
 	// of the middle lands on a chest.
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { UserIcon } from '@hugeicons/core-free-icons';
+	import { User } from '@lucide/svelte';
 	import type { BrowseItem } from '$lib/api';
 	import { thumb } from '$lib/thumb';
 	import { setDragItem } from '$lib/dnd';
@@ -55,7 +54,7 @@
 			/>
 		{:else}
 			<div class="flex h-full w-full items-center justify-center text-muted-foreground/40">
-				<HugeiconsIcon icon={UserIcon} class="h-10 w-10" />
+				<User class="h-10 w-10" />
 			</div>
 		{/if}
 		<!-- Two stops, weighted to the bottom third: enough to hold small white text without

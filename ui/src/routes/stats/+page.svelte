@@ -10,21 +10,22 @@
 	// is the top artists' photos, through the same cache as the artist pages.
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/svelte';
 	import {
-		ArrowDownRight01Icon,
-		ArrowUpRight01Icon,
-		Chart02Icon,
-		Clock01Icon,
-		Delete02Icon,
-		FireIcon,
-		MusicNote01Icon,
-		PlayCircleIcon,
-		UserIcon,
-		UserMultipleIcon,
-		UserStar01Icon,
-		Vynil03Icon
-	} from '@hugeicons/core-free-icons';
+		ArrowDownRight,
+		ArrowUpRight,
+		ChartNoAxesCombined,
+		Clock,
+		Trash,
+		Flame,
+		EighthNotes,
+		CirclePlay,
+		User,
+		Users,
+		UserStar,
+		DiscAlbum
+	} from '@lucide/svelte';
+	import type { AppIcon } from '$lib/icons';
+	import Icon from '$lib/icons/Icon.svelte';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog';
 	import * as Tabs from '$lib/components/ui/tabs';
 	import { Button } from '$lib/components/ui/button';
@@ -168,10 +169,10 @@
 	}
 </script>
 
-{#snippet tile(icon: IconSvgElement, label: string, value: string, hint?: string)}
+{#snippet tile(icon: AppIcon, label: string, value: string, hint?: string)}
 	<div class="rounded-2xl bg-foreground/[0.04] p-4">
 		<div class="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-			<HugeiconsIcon strokeWidth={STROKE} {icon} class="h-4 w-4 shrink-0 text-primary/70" />
+			<Icon strokeWidth={STROKE} {icon} class="h-4 w-4 shrink-0 text-primary/70" />
 			<span class="truncate">{label}</span>
 		</div>
 		<div class="mt-1.5 flex min-w-0 items-baseline gap-2">
@@ -204,7 +205,7 @@
 		/>
 	{:else}
 		<div class="flex h-full w-full items-center justify-center text-muted-foreground/50">
-			<HugeiconsIcon strokeWidth={STROKE} icon={UserIcon} class="h-1/3 w-1/3" />
+			<User strokeWidth={STROKE} class="h-1/3 w-1/3" />
 		</div>
 	{/if}
 {/snippet}
@@ -271,12 +272,9 @@
 								? 'bg-primary/10 text-primary'
 								: 'bg-foreground/[0.06] text-foreground/70'}"
 						>
-							<!-- altIcon/showAlt, not a ternary: `icon` is read once at mount. -->
-							<HugeiconsIcon
-								icon={ArrowUpRight01Icon}
+							<Icon
+								icon={delta < 0 ? ArrowDownRight : ArrowUpRight}
 								strokeWidth={STROKE}
-								altIcon={ArrowDownRight01Icon}
-								showAlt={delta < 0}
 								class="h-3.5 w-3.5"
 							/>
 							{signed.format(delta / 100)}
@@ -286,18 +284,18 @@
 				</p>
 			</div>
 			<div class="content-in grid grid-cols-2 gap-3 px-6 pt-8 lg:grid-cols-4">
-				{@render tile(PlayCircleIcon, t('stats.plays'), num.format(stats.plays))}
+				{@render tile(CirclePlay, t('stats.plays'), num.format(stats.plays))}
 				{@render tile(
-					MusicNote01Icon,
+					EighthNotes,
 					t('common.songs'),
 					num.format(stats.songs),
 					shown !== 'all' && stats.newSongs
 						? t('stats.new_songs', { count: num.format(stats.newSongs) })
 						: undefined
 				)}
-				{@render tile(UserMultipleIcon, t('common.artists'), num.format(stats.artists))}
+				{@render tile(Users, t('common.artists'), num.format(stats.artists))}
 				{@render tile(
-					FireIcon,
+					Flame,
 					t('stats.streak'),
 					num.format(stats.streak),
 					stats.bestStreak > stats.streak
@@ -323,7 +321,7 @@
 		<!-- Nothing counted yet: say what this page becomes, rather than a wall of zeros. -->
 		<div class="content-in flex flex-col items-center gap-3 px-6 py-24 text-center">
 			<div class="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-				<HugeiconsIcon strokeWidth={STROKE} icon={Chart02Icon} class="h-8 w-8" />
+				<ChartNoAxesCombined strokeWidth={STROKE} class="h-8 w-8" />
 			</div>
 			<h2 class="font-heading text-xl font-bold tracking-tight">{t('stats.empty_title')}</h2>
 			<p class="max-w-sm text-sm text-muted-foreground">{t('stats.empty')}</p>
@@ -332,7 +330,7 @@
 	{:else if stats}
 		<div class="content-in flex flex-col gap-12 px-6 pb-10 pt-12">
 			<section>
-				<SectionHeading strokeWidth={STROKE} title={t('stats.activity')} icon={Chart02Icon} />
+				<SectionHeading strokeWidth={STROKE} title={t('stats.activity')} icon={ChartNoAxesCombined} />
 				<div class="mb-4 flex flex-wrap gap-x-10 gap-y-3">
 					{@render fact(
 						t(monthly ? 'stats.monthly_average' : 'stats.daily_average'),
@@ -361,7 +359,7 @@
 					{#if stats.topArtists.length}
 						{@const top = stats.topArtists[0]}
 						<section class="min-w-0">
-							<SectionHeading strokeWidth={STROKE} title={t('stats.top_artists')} icon={UserStar01Icon} />
+							<SectionHeading strokeWidth={STROKE} title={t('stats.top_artists')} icon={UserStar} />
 							<button
 								class="flex w-full items-center gap-5 rounded-2xl bg-foreground/[0.04] p-4 text-left transition-colors enabled:cursor-pointer enabled:hover:bg-foreground/[0.07]"
 								disabled={!top.id}
@@ -423,7 +421,7 @@
 						</section>
 					{/if}
 					<section class="min-w-0">
-						<SectionHeading strokeWidth={STROKE} title={t('stats.top_songs')} icon={MusicNote01Icon} />
+						<SectionHeading strokeWidth={STROKE} title={t('stats.top_songs')} icon={EighthNotes} />
 						{#each songs as song, i (song.video_id)}
 							<TrackRow
 								{song}
@@ -439,7 +437,7 @@
 
 				{#if stats.topAlbums.length}
 					<section>
-						<SectionHeading strokeWidth={STROKE} title={t('stats.top_albums')} icon={Vynil03Icon} />
+						<SectionHeading strokeWidth={STROKE} title={t('stats.top_albums')} icon={DiscAlbum} />
 						<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
 							{#each stats.topAlbums as al (al.id)}
 								<MediaCard
@@ -457,7 +455,7 @@
 				{/if}
 
 				<section>
-					<SectionHeading strokeWidth={STROKE} title={t('stats.when')} icon={Clock01Icon} />
+					<SectionHeading strokeWidth={STROKE} title={t('stats.when')} icon={Clock} />
 					<div class="grid gap-8 lg:grid-cols-[16rem_minmax(0,1fr)]">
 						<ListeningDayparts hours={stats.hours} />
 						<div class="min-w-0">
@@ -487,7 +485,7 @@
 					class="gap-1.5 text-muted-foreground hover:text-destructive"
 					onclick={() => (confirming = true)}
 				>
-					<HugeiconsIcon strokeWidth={STROKE} icon={Delete02Icon} class="h-4 w-4" />
+					<Trash strokeWidth={STROKE} class="h-4 w-4" />
 					{t('stats.clear')}
 				</Button>
 			</footer>
@@ -499,7 +497,7 @@
 	<AlertDialog.Content>
 		<AlertDialog.Header>
 			<AlertDialog.Media class="bg-destructive/10 text-destructive">
-				<HugeiconsIcon strokeWidth={STROKE} icon={Delete02Icon} />
+				<Trash strokeWidth={STROKE} />
 			</AlertDialog.Media>
 			<AlertDialog.Title>{t('stats.clear_title')}</AlertDialog.Title>
 			<AlertDialog.Description>{t('stats.clear_desc')}</AlertDialog.Description>

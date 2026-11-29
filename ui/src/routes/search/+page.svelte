@@ -11,18 +11,17 @@
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { afterNavigate, goto } from '$app/navigation';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		Cancel01Icon,
-		Clock01Icon,
-		GuitarIcon,
-		MusicNote01Icon,
-		Search01Icon,
-		SmileIcon,
-		SparklesIcon,
-		StarAward02Icon,
-		Video01Icon
-	} from '@hugeicons/core-free-icons';
+		X,
+		Clock,
+		Guitar,
+		EighthNotes,
+		Search,
+		FaceSlightlySmiling,
+		Sparkles,
+		Award,
+		Video
+	} from '@lucide/svelte';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import ErrorState from '$lib/components/ErrorState.svelte';
 	import MediaCard from '$lib/components/MediaCard.svelte';
@@ -249,7 +248,7 @@
 	type MoodKind = 'for-you' | 'moods' | 'genres';
 	const moodKind = (i: number, n: number): MoodKind =>
 		i === n - 1 ? 'genres' : i === n - 2 ? 'moods' : 'for-you';
-	const MOOD_ICON = { 'for-you': StarAward02Icon, moods: SmileIcon, genres: GuitarIcon };
+	const MOOD_ICON = { 'for-you': Award, moods: FaceSlightlySmiling, genres: Guitar };
 
 	// Tile covers. localStorage rather than SQLite, like `personal`: only the webview reads them.
 	// A category's first playlist changes over weeks, so a stale cover still shows while its
@@ -430,8 +429,7 @@
 				submitSearch();
 			}}
 		>
-			<HugeiconsIcon
-				icon={Search01Icon}
+			<Search
 				class="pointer-events-none absolute left-4 top-1/2 z-10 h-5 w-5 -translate-y-1/2 text-muted-foreground"
 			/>
 			<SearchSuggest
@@ -454,7 +452,7 @@
 						goto('/search', { keepFocus: true });
 					}}
 				>
-					<HugeiconsIcon icon={Cancel01Icon} class="h-4 w-4" />
+					<X class="h-4 w-4" />
 				</button>
 			{/if}
 		</form>
@@ -520,7 +518,7 @@
 					>
 						{#if top}
 							<section class="min-w-0">
-								<SectionHeading title={t('common.top_result')} icon={SparklesIcon} />
+								<SectionHeading title={t('common.top_result')} icon={Sparkles} />
 								<TopResult item={top} related={res.top.slice(1)} />
 							</section>
 						{/if}
@@ -528,7 +526,7 @@
 							<section class="min-w-0">
 								<SectionHeading
 									title={t('common.songs')}
-									icon={MusicNote01Icon}
+									icon={EighthNotes}
 									onMore={() => pickCat('songs')}
 								>
 									<TrackSelectButton {selection} />
@@ -548,7 +546,7 @@
 					<section>
 						<SectionHeading
 							title={t('common.videos')}
-							icon={Video01Icon}
+							icon={Video}
 							onMore={() => pickCat('videos')}
 						>
 							<TrackSelectButton selection={videoSelection} />
@@ -590,7 +588,7 @@
 			<div class="content-in flex flex-col gap-10">
 				{#if personal.searches.length}
 					<section>
-						<SectionHeading title={t('search.recent')} icon={Clock01Icon}>
+						<SectionHeading title={t('search.recent')} icon={Clock}>
 							<button
 								class="shrink-0 cursor-pointer text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
 								onclick={clearSearches}
@@ -607,7 +605,7 @@
 										class="flex cursor-pointer items-center gap-2 py-1.5 pl-3.5 pr-1.5 font-medium text-foreground/80 hover:text-foreground"
 										onclick={() => searchFor(q)}
 									>
-										<HugeiconsIcon icon={Search01Icon} class="h-3.5 w-3.5 text-muted-foreground" />
+										<Search class="h-3.5 w-3.5 text-muted-foreground" />
 										{q}
 									</button>
 									<button
@@ -616,7 +614,7 @@
 										title={t('search.forget', { query: q })}
 										onclick={() => forgetSearch(q)}
 									>
-										<HugeiconsIcon icon={Cancel01Icon} class="h-3 w-3" />
+										<X class="h-3 w-3" />
 									</button>
 								</div>
 							{/each}

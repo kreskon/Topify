@@ -2,8 +2,8 @@
 	// "New playlist", from the sidebar, the Library page and the picker's first row. One dialog for
 	// all three, so where a playlist ends up is decided the same way wherever it is made: on the
 	// YouTube Music account, or on this machine (#251), which is the only choice signed out.
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { CloudIcon, ComputerIcon } from '@hugeicons/core-free-icons';
+	import { Cloud, Monitor } from '@lucide/svelte';
+	import Icon from '$lib/icons/Icon.svelte';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as RadioGroup from '$lib/components/ui/radio-group';
 	import { Button } from '$lib/components/ui/button';
@@ -77,8 +77,8 @@
 	}
 
 	const options = [
-		{ value: 'account', icon: CloudIcon, label: 'account', desc: 'account_desc' },
-		{ value: 'device', icon: ComputerIcon, label: 'device', desc: 'device_desc' }
+		{ value: 'account', icon: Cloud, label: 'account', desc: 'account_desc' },
+		{ value: 'device', icon: Monitor, label: 'device', desc: 'device_desc' }
 	] as const;
 </script>
 
@@ -116,7 +116,7 @@
 								: 'cursor-pointer hover:bg-accent/10'}"
 						>
 							<RadioGroup.Item value={o.value} disabled={off} />
-							<HugeiconsIcon icon={o.icon} class="h-5 w-5 shrink-0 text-muted-foreground" />
+							<Icon icon={o.icon} class="h-5 w-5 shrink-0 text-muted-foreground" />
 							<div class="min-w-0">
 								<div class="text-sm font-medium">{t(`dialogs.new_playlist.${o.label}`)}</div>
 								<p class="text-xs text-muted-foreground">{t(`dialogs.new_playlist.${o.desc}`)}</p>
@@ -129,7 +129,7 @@
 				{/if}
 			{:else}
 				<p class="flex items-start gap-2 text-xs text-muted-foreground">
-					<HugeiconsIcon icon={ComputerIcon} class="mt-px h-3.5 w-3.5 shrink-0" />
+					<Monitor class="mt-px h-3.5 w-3.5 shrink-0" />
 					{t('dialogs.new_playlist.device_only')}
 				</p>
 			{/if}

@@ -9,26 +9,25 @@
 	import { onMount } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { getCurrentWindow } from '@tauri-apps/api/window';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		ArrowLeft01Icon,
-		ArrowRight01Icon,
-		Refresh03Icon,
-		MinusSignIcon,
-		SquareIcon,
-		CopyIcon,
-		Cancel01Icon,
-		MinimizeScreenIcon,
-		CameraVideoIcon,
-		CheckmarkCircle01Icon,
-		HotspotOfflineIcon,
-		UserGroup02Icon,
-		Link04Icon,
-		Settings02Icon
-	} from '@hugeicons/core-free-icons';
+		ChevronLeft,
+		ChevronRight,
+		RefreshCw,
+		Minus,
+		Square,
+		Copy,
+		X,
+		Minimize,
+		Cinema,
+		CircleCheck,
+		Unplug,
+		UserGroup,
+		Link,
+		Settings
+	} from '@lucide/svelte';
+	import { Discord, LastFm } from '$lib/icons';
+	import Icon from '$lib/icons/Icon.svelte';
 	import TopifyLoader from './TopifyLoader.svelte';
-	import LastFmIcon from './LastFmIcon.svelte';
-	import DiscordIcon from './DiscordIcon.svelte';
 	import AccountMenu from './AccountMenu.svelte';
 	import { appIcon } from '$lib/appicon.svelte';
 	import * as api from '$lib/api';
@@ -161,7 +160,7 @@
 			title={t('common.back')}
 			aria-label={t('common.back')}
 		>
-			<HugeiconsIcon icon={ArrowLeft01Icon} strokeWidth={2.5} class="h-5 w-5" />
+			<ChevronLeft strokeWidth={2.5} class="h-5 w-5" />
 		</button>
 		<button
 			class="flex h-full w-9 items-center justify-center text-foreground/80 transition-colors hover:bg-accent/10 hover:text-foreground disabled:pointer-events-none disabled:opacity-25"
@@ -170,7 +169,7 @@
 			title={t('common.forward')}
 			aria-label={t('common.forward')}
 		>
-			<HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2.5} class="h-5 w-5" />
+			<ChevronRight strokeWidth={2.5} class="h-5 w-5" />
 		</button>
 		<!-- Third in the browser's own control group, and read as such without a label. It drops the
 		     browse cache and remounts the page, which is the only way to ask YouTube for a different
@@ -182,7 +181,7 @@
 			title={t('common.refresh')}
 			aria-label={t('common.refresh')}
 		>
-			<HugeiconsIcon icon={Refresh03Icon} strokeWidth={2.5} class="h-4 w-4" />
+			<RefreshCw strokeWidth={2.5} class="h-4 w-4" />
 		</button>
 	</div>
 
@@ -200,7 +199,7 @@
 			title={t('dialogs.link.title')}
 			aria-label={t('dialogs.link.title')}
 		>
-			<HugeiconsIcon icon={Link04Icon} class="h-4 w-4" />
+			<Link class="h-4 w-4" />
 		</button>
 
 		<!-- Opens the same modal as the home hero's button (one dialog, mounted in +layout). Hidden
@@ -216,7 +215,7 @@
 				aria-label={t('nav.listen_together')}
 			>
 				<span class="relative">
-					<HugeiconsIcon icon={UserGroup02Icon} class="h-4 w-4" />
+					<UserGroup class="h-4 w-4" />
 					{#if lt.role !== 'none'}
 						<!-- Discord's status dot with a ping behind it: two layers, because animate-ping
 						     scales and fades the element it's on, so a lone dot would blink out. -->
@@ -241,7 +240,7 @@
 			aria-label={t('settings.general.discord_rpc')}
 		>
 			<span class="relative">
-				<DiscordIcon class="h-4 w-4" />
+				<Discord class="h-4 w-4" />
 				<!-- Presence status dot, Discord-style: green = live, red = off. -->
 				<span
 					class="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full ring-[1.5px] ring-background {discordOn
@@ -260,13 +259,12 @@
 			aria-label={scrobblerTitle}
 		>
 			<span class="relative">
-				<LastFmIcon class="h-4 w-4 {connecting ? 'animate-pulse opacity-60' : ''}" />
+				<LastFm class="h-4 w-4 {connecting ? 'animate-pulse opacity-60' : ''}" />
 				{#if connecting}
 					<TopifyLoader class="absolute -bottom-1.5 -right-2 size-4" />
 				{:else if connected}
 					<!-- bg-background ring so the badge reads over the icon's stroke. -->
-					<HugeiconsIcon
-						icon={CheckmarkCircle01Icon}
+					<CircleCheck
 						strokeWidth={2.5}
 						class="absolute -bottom-1.5 -right-2 h-3.5 w-3.5 rounded-full bg-background text-primary"
 					/>
@@ -284,7 +282,7 @@
 			title={t('player.theater_mode')}
 			aria-label={t('player.theater_mode')}
 		>
-			<HugeiconsIcon icon={CameraVideoIcon} class="h-4 w-4" />
+			<Cinema class="h-4 w-4" />
 		</button>
 
 		<!-- Mini player: hides the app to the tray and hands over to the floating widget (mini.rs).
@@ -296,7 +294,7 @@
 			title={t('a11y.toggle_mini')}
 			aria-label={t('a11y.toggle_mini')}
 		>
-			<HugeiconsIcon icon={MinimizeScreenIcon} class="h-4 w-4" />
+			<Minimize class="h-4 w-4" />
 		</button>
 
 		{#if win.chrome === 'off'}
@@ -310,7 +308,7 @@
 					onclick={() => w.minimize()}
 					aria-label={t('common.minimize')}
 				>
-					<HugeiconsIcon icon={MinusSignIcon} class="h-4 w-4" />
+					<Minus class="h-4 w-4" />
 				</button>
 			{/if}
 			{#if win.maximize}
@@ -321,13 +319,10 @@
 					aria-label={win.maximized ? t('common.restore') : t('common.maximize')}
 				>
 					<!-- Maximized: the restore glyph, two overlapping squares with the front one low-left.
-					     That is CopyIcon turned half a turn. altIcon/showAlt, since `icon` is frozen at
-					     mount (#428). -->
-					<HugeiconsIcon
-						icon={SquareIcon}
-						altIcon={CopyIcon}
-						showAlt={win.maximized}
-						class="h-3.5 w-3.5 {win.maximized ? 'rotate-180' : ''}"
+					     That is Lucide's Copy mirrored. -->
+					<Icon
+						icon={win.maximized ? Copy : Square}
+						class="h-3.5 w-3.5 {win.maximized ? '-scale-x-100' : ''}"
 					/>
 				</button>
 			{/if}
@@ -337,7 +332,7 @@
 				onclick={() => w.close()}
 				aria-label={t('common.close')}
 			>
-				<HugeiconsIcon icon={Cancel01Icon} class="h-4 w-4" />
+				<X class="h-4 w-4" />
 			</button>
 		{:else}
 			<!-- The system frame owns closing; leave a little air before its own buttons. -->
@@ -358,7 +353,7 @@
 		{@attach fitMenu(anchor)}
 	>
 		<div class="flex items-center gap-2.5 px-2 py-2">
-			<LastFmIcon class="h-4 w-4 shrink-0" />
+			<LastFm class="h-4 w-4 shrink-0" />
 			<div class="min-w-0">
 				<div class="text-sm font-medium leading-tight">Last.fm</div>
 				<div class="truncate text-xs text-muted-foreground">
@@ -371,13 +366,13 @@
 			class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
 			onclick={openScrobbleSettings}
 		>
-			<HugeiconsIcon icon={Settings02Icon} class="h-4 w-4" /> {t('integrations.lastfm_settings')}
+			<Settings class="h-4 w-4" /> {t('integrations.lastfm_settings')}
 		</button>
 		<button
 			class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-destructive hover:bg-destructive/10"
 			onclick={disconnect}
 		>
-			<HugeiconsIcon icon={HotspotOfflineIcon} class="h-4 w-4" /> {t('integrations.disconnect')}
+			<Unplug class="h-4 w-4" /> {t('integrations.disconnect')}
 		</button>
 	</div>
 {/if}

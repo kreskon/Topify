@@ -1,20 +1,20 @@
 <script lang="ts">
     import { page } from "$app/state";
     import { goto } from "$app/navigation";
-    import { HugeiconsIcon } from "@hugeicons/svelte";
     import {
-        PlayIcon,
-        MoreVerticalIcon,
-        ArrowDown01Icon,
-        PlayListAddIcon,
-        Radio02Icon,
-        ArrowUpNarrowWideIcon,
-        ArrowDownWideNarrowIcon,
-        DashboardSquare02Icon,
-        Share08Icon,
-        BookmarkAdd02Icon,
-        BookmarkCheck02Icon,
-    } from "@hugeicons/core-free-icons";
+        Play,
+        EllipsisVertical,
+        ChevronDown,
+        ListPlus,
+        Radio,
+        ArrowUpNarrowWide,
+        ArrowDownWideNarrow,
+        LayoutGrid,
+        Share2,
+        BookmarkPlus,
+        BookmarkCheck
+    } from "@lucide/svelte";
+    import Icon from "$lib/icons/Icon.svelte";
     import TrackRow from "$lib/components/TrackRow.svelte";
     import TrackColumns, { chosen } from "$lib/components/TrackColumns.svelte";
     import { availableColumns, fitColumns } from "$lib/trackcolumns";
@@ -346,7 +346,7 @@
                     onclick={() => playAll(null)}
                     disabled={!album.items.length}
                 >
-                    <HugeiconsIcon icon={PlayIcon} class="h-4 w-4" /> {t("player.play")}
+                    <Play class="h-4 w-4" /> {t("player.play")}
                 </button>
                 <!-- Opens the Shuffle / Dynamic shuffle menu where dynamic is on offer; the chevron
                      says so before the click. -->
@@ -361,7 +361,7 @@
                     <ShuffleMark dynamic={shuffleMode === "dynamic"} class="h-4 w-4" />
                     {t("common.shuffle")}
                     {#if dynamicOffered}
-                        <HugeiconsIcon icon={ArrowDown01Icon} class="-mr-1 h-3.5 w-3.5 text-muted-foreground" />
+                        <ChevronDown class="-mr-1 h-3.5 w-3.5 text-muted-foreground" />
                     {/if}
                 </ShuffleMenu>
                 <!-- Local albums are already in the Local tab; everything else is savable, signed
@@ -374,13 +374,7 @@
                         onclick={toggleLibrary}
                         disabled={savingLibrary}
                     >
-                        <!-- altIcon/showAlt, not a ternary: `icon` is read once at mount. -->
-                        <HugeiconsIcon
-                            icon={BookmarkAdd02Icon}
-                            altIcon={BookmarkCheck02Icon}
-                            showAlt={inLibrary}
-                            class="h-4 w-4"
-                        />
+                        <Icon icon={inLibrary ? BookmarkCheck : BookmarkPlus} class="h-4 w-4" />
                         {inLibrary ? t("library.in_library") : t("library.save_to_library")}
                     </button>
                 {/if}
@@ -393,7 +387,7 @@
                     onclick={openMenu}
                     aria-label={t("a11y.more_options")}
                 >
-                    <HugeiconsIcon icon={MoreVerticalIcon} class="h-5 w-5" />
+                    <EllipsisVertical class="h-5 w-5" />
                 </button>
 
                 {#if menuOpen}
@@ -419,19 +413,13 @@
                             class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
                             onclick={() => queue(true)}
                         >
-                            <HugeiconsIcon
-                                icon={ArrowUpNarrowWideIcon}
-                                class="h-4 w-4"
-                            /> {t("player.play_next")}
+                            <ArrowUpNarrowWide class="h-4 w-4" /> {t("player.play_next")}
                         </button>
                         <button
                             class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
                             onclick={() => queue(false)}
                         >
-                            <HugeiconsIcon
-                                icon={ArrowDownWideNarrowIcon}
-                                class="h-4 w-4"
-                            /> {t("player.add_to_queue")}
+                            <ArrowDownWideNarrow class="h-4 w-4" /> {t("player.add_to_queue")}
                         </button>
                         <!-- The album's audio playlist is what a radio seeds from; an album page
                              without one (rare) has nothing to ask YouTube for. -->
@@ -440,10 +428,7 @@
                                 class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
                                 onclick={radio}
                             >
-                                <HugeiconsIcon
-                                    icon={Radio02Icon}
-                                    class="h-4 w-4"
-                                /> {t("player.start_radio")}
+                                <Radio class="h-4 w-4" /> {t("player.start_radio")}
                             </button>
                         {/if}
                         <!-- A local album too: files can go in a playlist on this machine. -->
@@ -451,10 +436,7 @@
                             class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
                             onclick={saveToPlaylist}
                         >
-                            <HugeiconsIcon
-                                icon={PlayListAddIcon}
-                                class="h-4 w-4"
-                            /> {t("player.save_to_playlist")}
+                            <ListPlus class="h-4 w-4" /> {t("player.save_to_playlist")}
                         </button>
                         <button
                             class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
@@ -463,10 +445,7 @@
                                 addPick(asItem());
                             }}
                         >
-                            <HugeiconsIcon
-                                icon={DashboardSquare02Icon}
-                                class="h-4 w-4"
-                            /> {t("home.add_shortcut")}
+                            <LayoutGrid class="h-4 w-4" /> {t("home.add_shortcut")}
                         </button>
                         {#if !isLocal}
                             <button
@@ -476,10 +455,7 @@
                                     openShare(asItem());
                                 }}
                             >
-                                <HugeiconsIcon
-                                    icon={Share08Icon}
-                                    class="h-4 w-4"
-                                /> {t("player.share")}
+                                <Share2 class="h-4 w-4" /> {t("player.share")}
                             </button>
                         {/if}
                     </div>

@@ -5,8 +5,7 @@
 	// changed. The cover applies the moment a file is picked: it is stored on this machine (so it
 	// draws instantly and offline) and uploaded to YouTube Music behind the picker.
 	import { open as pickFile } from '@tauri-apps/plugin-dialog';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { ImageAdd02Icon, Delete02Icon } from '@hugeicons/core-free-icons';
+	import { ImagePlus, Trash } from '@lucide/svelte';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -153,7 +152,7 @@
 								? 'opacity-0'
 								: 'shown'}"
 						>
-							<HugeiconsIcon icon={ImageAdd02Icon} class="h-6 w-6" />
+							<ImagePlus class="h-6 w-6" />
 							{t('dialogs.edit_playlist.change_cover')}
 						</span>
 					</button>
@@ -166,7 +165,7 @@
 							onclick={() => storeCover(null)}
 							disabled={removing}
 						>
-							<HugeiconsIcon icon={Delete02Icon} class="h-3.5 w-3.5" />
+							<Trash class="h-3.5 w-3.5" />
 							{removing ? t('common.loading') : t('dialogs.edit_playlist.remove_cover')}
 						</Button>
 					{/if}

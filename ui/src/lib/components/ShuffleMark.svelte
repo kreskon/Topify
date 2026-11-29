@@ -1,10 +1,9 @@
 <script lang="ts">
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { ShuffleIcon } from '@hugeicons/core-free-icons';
-	import { DynamicShuffleIcon } from '$lib/shuffleIcons';
-	// The shuffle button's icon. HugeiconsIcon draws `icon` once at mount and only re-renders on
-	// `showAlt`, so dynamic is the alt icon rather than a swapped `icon`.
+	import { Shuffle } from '@lucide/svelte';
+	import { DynamicShuffle } from '$lib/icons';
+	import Icon from '$lib/icons/Icon.svelte';
+	// The shuffle button's icon: plain shuffle, or the one with a sparkle for dynamic shuffle.
 	let { dynamic = false, class: cls = '' }: { dynamic?: boolean; class?: string } = $props();
 </script>
 
-<HugeiconsIcon icon={ShuffleIcon} altIcon={DynamicShuffleIcon} showAlt={dynamic} class={cls} />
+<Icon icon={dynamic ? DynamicShuffle : Shuffle} class={cls} />

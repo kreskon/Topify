@@ -6,27 +6,27 @@
 	// them. The popup is `fixed`, anchored at the trigger and moved to <body> (`toBody`), so no
 	// scroll container clips it and no contained ancestor becomes its containing block.
 	import { goto } from '$app/navigation';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		MoreHorizontalIcon,
-		MoreVerticalIcon,
-		PlayListAddIcon,
-		PlayListRemoveIcon,
-		BookmarkMinus02Icon,
-		BookPlusIcon,
-		ArrowUpNarrowWideIcon,
-		ArrowDownWideNarrowIcon,
-		Radio02Icon,
-		ThumbsUpIcon,
-		ThumbsDownIcon,
-		UserListIcon,
-		UserBlock01Icon,
-		Vynil02Icon,
-		DashboardSquare02Icon,
-		Share08Icon,
-		PreferenceVerticalIcon,
-		PencilEdit02Icon
-	} from '@hugeicons/core-free-icons';
+		Ellipsis,
+		EllipsisVertical,
+		ListPlus,
+		ListX,
+		BookmarkMinus,
+		BookmarkPlus,
+		ArrowUpNarrowWide,
+		ArrowDownWideNarrow,
+		Radio,
+		ThumbsUp,
+		ThumbsDown,
+		User,
+		UserX,
+		Disc3,
+		LayoutGrid,
+		Share2,
+		SlidersVertical,
+		SquarePen
+	} from '@lucide/svelte';
+	import Icon from '$lib/icons/Icon.svelte';
 	import * as api from '$lib/api';
 	import type { SongItem } from '$lib/api';
 	import { anchorMenu, ctxHost, fitMenu, NO_ANCHOR, toBody } from '$lib/menu';
@@ -217,13 +217,7 @@
 	aria-label={t('a11y.track_options')}
 	{@attach ctxHost(openMenu)}
 >
-	<!-- icon swap via altIcon/showAlt — `icon` is frozen at mount -->
-	<HugeiconsIcon
-		icon={MoreHorizontalIcon}
-		altIcon={MoreVerticalIcon}
-		showAlt={linksOnly}
-		class="h-4 w-4"
-	/>
+	<Icon icon={linksOnly ? EllipsisVertical : Ellipsis} class="h-4 w-4" />
 </button>
 
 {#if menuOpen}
@@ -252,13 +246,13 @@
 				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
 				onclick={(e) => run(e, playNext)}
 			>
-				<HugeiconsIcon icon={ArrowUpNarrowWideIcon} class="h-4 w-4" /> {t('player.play_next')}
+				<ArrowUpNarrowWide class="h-4 w-4" /> {t('player.play_next')}
 			</button>
 			<button
 				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
 				onclick={(e) => run(e, () => enqueue([song], false))}
 			>
-				<HugeiconsIcon icon={ArrowDownWideNarrowIcon} class="h-4 w-4" /> {t('player.add_to_queue')}
+				<ArrowDownWideNarrow class="h-4 w-4" /> {t('player.add_to_queue')}
 			</button>
 		{/if}
 		<!-- Radio is the one action worth having in the player bar too (`linksOnly`): it's how you
@@ -268,7 +262,7 @@
 				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
 				onclick={(e) => run(e, () => startRadio('song', song.video_id, song.title))}
 			>
-				<HugeiconsIcon icon={Radio02Icon} class="h-4 w-4" /> {t('player.start_radio')}
+				<Radio class="h-4 w-4" /> {t('player.start_radio')}
 			</button>
 		{/if}
 		<!-- In the player bar (`linksOnly`) like has its own button, which drops below lg to leave the
@@ -281,18 +275,14 @@
 					: 'flex'}"
 				onclick={(e) => run(e, () => toggleRating(song, 'like'))}
 			>
-				<HugeiconsIcon
-					icon={ThumbsUpIcon}
-					class="h-4 w-4 {rated === 'like' ? 'fill-current text-primary' : ''}"
-				/>
+				<ThumbsUp class="h-4 w-4 {rated === 'like' ? 'fill-current text-primary' : ''}" />
 				{rated === 'like' ? t('player.remove_from_liked') : t('player.save_to_liked')}
 			</button>
 			<button
 				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
 				onclick={(e) => run(e, () => toggleRating(song, 'dislike'))}
 			>
-				<HugeiconsIcon
-					icon={ThumbsDownIcon}
+				<ThumbsDown
 					class="h-4 w-4 {rated === 'dislike' ? 'fill-current text-foreground' : ''}"
 				/>
 				{rated === 'dislike' ? t('player.remove_dislike') : t('common.dislike')}
@@ -304,13 +294,7 @@
 				disabled={!libraryToken}
 				onclick={(e) => run(e, () => toggleSongLibrary(song))}
 			>
-				<!-- altIcon/showAlt, not a ternary: `icon` is read once at mount. -->
-				<HugeiconsIcon
-					icon={BookPlusIcon}
-					altIcon={BookmarkMinus02Icon}
-					showAlt={inLib}
-					class="h-4 w-4"
-				/>
+				<Icon icon={inLib ? BookmarkMinus : BookmarkPlus} class="h-4 w-4" />
 				{inLib ? t('library.remove_from_library') : t('library.save_to_library')}
 			</button>
 		{/if}
@@ -319,7 +303,7 @@
 				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
 				onclick={(e) => run(e, () => goto(`/artist/${encodeURIComponent(song.artist_id!)}`))}
 			>
-				<HugeiconsIcon icon={UserListIcon} class="h-4 w-4" /> {t('player.go_to_artist')}
+				<User class="h-4 w-4" /> {t('player.go_to_artist')}
 			</button>
 		{/if}
 		<!-- Not gated on `artist_id`: a row whose byline links nothing is exactly the case this
@@ -337,7 +321,7 @@
 							: blockArtist(song.artist_id, song.artists);
 					})}
 			>
-				<HugeiconsIcon icon={UserBlock01Icon} class="h-4 w-4" /> {t('player.block_artist')}
+				<UserX class="h-4 w-4" /> {t('player.block_artist')}
 			</button>
 		{/if}
 		<!-- Local files carry no album_id (local.rs). Checked here too: a queue restored from before
@@ -347,7 +331,7 @@
 				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
 				onclick={(e) => run(e, () => goto(`/album/${encodeURIComponent(song.album_id!)}`))}
 			>
-				<HugeiconsIcon icon={Vynil02Icon} class="h-4 w-4" /> {t('player.go_to_album')}
+				<Disc3 class="h-4 w-4" /> {t('player.go_to_album')}
 			</button>
 		{/if}
 		<button
@@ -365,7 +349,7 @@
 							})
 				)}
 		>
-			<HugeiconsIcon icon={DashboardSquare02Icon} class="h-4 w-4" />
+			<LayoutGrid class="h-4 w-4" />
 			{isPick ? t('home.remove_shortcut') : t('home.add_shortcut')}
 		</button>
 		{#if !isLocal}
@@ -382,7 +366,7 @@
 						})
 					)}
 			>
-				<HugeiconsIcon icon={Share08Icon} class="h-4 w-4" /> {t('player.share')}
+				<Share2 class="h-4 w-4" /> {t('player.share')}
 			</button>
 		{/if}
 		<!-- #404: fix how this track scrobbles, for good. Opens the Scrobbling tab on it, where the
@@ -398,7 +382,7 @@
 						ui.settingsOpen = true;
 					})}
 			>
-				<HugeiconsIcon icon={PencilEdit02Icon} class="h-4 w-4" /> {t('player.edit_scrobble')}
+				<SquarePen class="h-4 w-4" /> {t('player.edit_scrobble')}
 			</button>
 		{/if}
 		{#if linksOnly}
@@ -406,7 +390,7 @@
 				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
 				onclick={(e) => run(e, () => (ui.tempoPitchOpen = true))}
 			>
-				<HugeiconsIcon icon={PreferenceVerticalIcon} class="h-4 w-4" /> {t('dialogs.tempo_pitch.title')}
+				<SlidersVertical class="h-4 w-4" /> {t('dialogs.tempo_pitch.title')}
 			</button>
 		{/if}
 		<!-- Always here, including the player bar at full width where the + button is right there:
@@ -416,7 +400,7 @@
 				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent/10"
 				onclick={(e) => run(e, onAdd)}
 			>
-				<HugeiconsIcon icon={PlayListAddIcon} class="h-4 w-4" /> {t('player.save_to_playlist')}
+				<ListPlus class="h-4 w-4" /> {t('player.save_to_playlist')}
 			</button>
 		{/if}
 		{#if onRemove}
@@ -424,7 +408,7 @@
 				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-destructive hover:bg-destructive/10"
 				onclick={(e) => run(e, onRemove)}
 			>
-				<HugeiconsIcon icon={PlayListRemoveIcon} class="h-4 w-4" /> {removeLabel}
+				<ListX class="h-4 w-4" /> {removeLabel}
 			</button>
 		{/if}
 		{#if removable}
@@ -432,7 +416,7 @@
 				class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-destructive hover:bg-destructive/10"
 				onclick={(e) => run(e, removeFromPlaylist)}
 			>
-				<HugeiconsIcon icon={PlayListRemoveIcon} class="h-4 w-4" />
+				<ListX class="h-4 w-4" />
 				{t('player.remove_from_this_playlist')}
 			</button>
 		{/if}

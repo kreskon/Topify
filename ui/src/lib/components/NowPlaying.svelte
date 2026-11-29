@@ -2,23 +2,23 @@
 	import { fade, fly, scale } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import { beforeNavigate, goto } from '$app/navigation';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		ArrowDown01Icon,
-		FavouriteIcon,
-		Comment01Icon,
-		Maximize01Icon,
-		Minimize01Icon,
-		FullScreenIcon,
-		Mic01Icon,
-		PlayIcon,
-		PauseIcon,
-		Queue01Icon,
-		Video01Icon,
-		VideoOffIcon,
-		VolumeHighIcon,
-		VolumeMute02Icon
-	} from '@hugeicons/core-free-icons';
+		ChevronDown,
+		Heart,
+		MessageSquareText,
+		Maximize2,
+		Minimize2,
+		Maximize,
+		Mic,
+		Play,
+		Pause,
+		ListVideo,
+		Video,
+		VideoOff,
+		Volume2,
+		VolumeX
+	} from '@lucide/svelte';
+	import Icon from '$lib/icons/Icon.svelte';
 	import LogoMark from './LogoMark.svelte';
 	import * as Tabs from '$lib/components/ui/tabs';
 	import * as api from '$lib/api';
@@ -274,12 +274,7 @@
 		transition:fade={{ duration: 120 }}
 		class="pointer-events-none absolute left-3 top-1/2 z-10 flex -translate-y-1/2 flex-col items-center gap-2 rounded-full border bg-popover/90 px-2 py-3 text-popover-foreground"
 	>
-		<HugeiconsIcon
-			icon={VolumeHighIcon}
-			altIcon={VolumeMute02Icon}
-			showAlt={playback.volume === 0}
-			class="h-4 w-4"
-		/>
+		<Icon icon={playback.volume === 0 ? VolumeX : Volume2} class="h-4 w-4" />
 		<div class="relative h-24 w-1 overflow-hidden rounded-full bg-muted">
 			<div
 				class="absolute inset-x-0 bottom-0 rounded-full bg-primary"
@@ -303,13 +298,7 @@
 				class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center"
 			>
 				<div class="rounded-full bg-black/55 p-3.5 text-white">
-					<!-- icon is frozen at mount, so swap via showAlt, not a ternary. -->
-					<HugeiconsIcon
-						icon={PauseIcon}
-						altIcon={PlayIcon}
-						showAlt={flash === 'play'}
-						class="h-7 w-7"
-					/>
+					<Icon icon={flash === 'play' ? Play : Pause} class="h-7 w-7" />
 				</div>
 			</div>
 		{/if}
@@ -411,16 +400,16 @@
 					class={big ? 'hidden' : stage ? 'flex-1 justify-start gap-5' : 'flex-1'}
 				>
 					<Tabs.Trigger value="queue" class={stage ? 'flex-none gap-2 px-0.5' : 'gap-2.5'}>
-						<HugeiconsIcon icon={Queue01Icon} class="h-4 w-4" />
+						<ListVideo class="h-4 w-4" />
 						{t('player.queue')}
 					</Tabs.Trigger>
 					<Tabs.Trigger value="lyrics" class={stage ? 'flex-none gap-2 px-0.5' : 'gap-2.5'}>
-						<HugeiconsIcon icon={Mic01Icon} class="h-4 w-4" />
+						<Mic class="h-4 w-4" />
 						{t('player.lyrics')}
 					</Tabs.Trigger>
 					{#if !api.isLocalId(playback.now?.videoId)}
 						<Tabs.Trigger value="comments" class={stage ? 'flex-none gap-2 px-0.5' : 'gap-2.5'}>
-							<HugeiconsIcon icon={Comment01Icon} class="h-4 w-4" />
+							<MessageSquareText class="h-4 w-4" />
 							{t('player.comments')}
 						</Tabs.Trigger>
 					{/if}
@@ -435,13 +424,7 @@
 						aria-label={big ? t('player.shrink_lyrics') : t('player.enlarge_lyrics')}
 						title={big ? t('player.shrink_lyrics') : t('player.enlarge_lyrics')}
 					>
-						<!-- icon swap via altIcon/showAlt: `icon` is frozen at mount -->
-						<HugeiconsIcon
-							icon={Maximize01Icon}
-							altIcon={Minimize01Icon}
-							showAlt={big}
-							class="h-4 w-4"
-						/>
+						<Icon icon={big ? Minimize2 : Maximize2} class="h-4 w-4" />
 					</button>
 				{/if}
 			</div>
@@ -549,7 +532,7 @@
 						aria-label={t('player.minimize_player')}
 						title={t('player.minimize_player')}
 					>
-						<HugeiconsIcon icon={ArrowDown01Icon} class="h-5 w-5" />
+						<ChevronDown class="h-5 w-5" />
 					</button>
 					<!-- The user's choice, not what is on screen: "Video" stays picked while the
 					     picture is still loading, and the artwork stands in until it arrives. -->
@@ -639,8 +622,7 @@
 											class:animate-heart-pop={justLiked}
 											onanimationend={() => (justLiked = false)}
 										>
-											<HugeiconsIcon
-												icon={FavouriteIcon}
+											<Heart
 												class="h-5 w-5 {playback.rating === 'like'
 													? 'fill-current text-primary'
 													: ''}"
@@ -663,7 +645,7 @@
 										title="{t('player.fullscreen_video')} (F)"
 										data-np-keep
 									>
-										<HugeiconsIcon icon={FullScreenIcon} class="h-5 w-5" />
+										<Maximize class="h-5 w-5" />
 									</button>
 								{/if}
 								{#if currentSong}
@@ -764,13 +746,7 @@
 									aria-label={showVideo() ? t('a11y.show_artwork') : t('a11y.show_video')}
 									class="cursor-pointer rounded-md bg-black/40 p-1.5 text-white/70 transition-colors hover:text-white"
 								>
-									<!-- icon swap via altIcon/showAlt: `icon` is frozen at mount -->
-									<HugeiconsIcon
-										icon={Video01Icon}
-										altIcon={VideoOffIcon}
-										showAlt={showVideo()}
-										class="h-4 w-4"
-									/>
+									<Icon icon={showVideo() ? VideoOff : Video} class="h-4 w-4" />
 								</button>
 							{/if}
 							{#if showVideo()}
@@ -785,7 +761,7 @@
 									title="{t('player.fullscreen_video')} (F)"
 									class="cursor-pointer rounded-md bg-black/40 p-1.5 text-white/70 transition-colors hover:text-white"
 								>
-									<HugeiconsIcon icon={FullScreenIcon} class="h-4 w-4" />
+									<Maximize class="h-4 w-4" />
 								</button>
 							{/if}
 						</div>

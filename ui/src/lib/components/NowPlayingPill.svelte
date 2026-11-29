@@ -5,8 +5,8 @@
 	// blank its scrollbar on WebKitGTK (docs/UI-PERFORMANCE.md). Opacity only.
 	import { fade } from 'svelte/transition';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { ArrowDown01Icon, ArrowUp01Icon } from '@hugeicons/core-free-icons';
+	import { ChevronDown, ChevronUp } from '@lucide/svelte';
+	import Icon from '$lib/icons/Icon.svelte';
 	import { t } from '$lib/i18n.svelte';
 
 	let { above, onclick }: { above: boolean; onclick: () => void } = $props();
@@ -23,8 +23,7 @@
 		class="pointer-events-auto flex cursor-pointer items-center gap-1.5 rounded-full border bg-popover px-3 py-1.5 text-xs font-medium text-popover-foreground shadow-lg hover:bg-accent"
 		{onclick}
 	>
-		<!-- altIcon/showAlt: `icon` is frozen at mount. -->
-		<HugeiconsIcon icon={ArrowDown01Icon} altIcon={ArrowUp01Icon} showAlt={above} class="size-3.5" />
+		<Icon icon={above ? ChevronUp : ChevronDown} class="size-3.5" />
 		{t('player.now_playing')}
 	</button>
 </div>

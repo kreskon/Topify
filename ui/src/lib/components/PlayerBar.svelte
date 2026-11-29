@@ -1,26 +1,25 @@
 <script lang="ts">
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		PreviousIcon,
-		NextIcon,
-		PlayIcon,
-		PauseIcon,
-		RepeatIcon,
-		RepeatOne01Icon,
-		Queue01Icon,
-		Comment01Icon,
-		Mic01Icon,
-		VolumeHighIcon,
-		VolumeMute02Icon,
-		FavouriteIcon,
-		Add01Icon,
-		InfinityIcon,
-		ArrowUp01Icon,
-		ArrowDown01Icon,
-		PreferenceVerticalIcon,
-		GoBackward15SecIcon,
-		GoForward15SecIcon
-	} from '@hugeicons/core-free-icons';
+		SkipBack,
+		SkipForward,
+		Play,
+		Pause,
+		Repeat,
+		Repeat1,
+		ListVideo,
+		MessageSquareText,
+		Mic,
+		Volume2,
+		VolumeX,
+		Heart,
+		Plus,
+		Infinity as InfinityIcon,
+		ChevronUp,
+		ChevronDown,
+		SlidersVertical
+	} from '@lucide/svelte';
+	import { GoBackward15, GoForward15, Suggested } from '$lib/icons';
+	import Icon from '$lib/icons/Icon.svelte';
 	import LogoMark from './LogoMark.svelte';
 	import { fade } from 'svelte/transition';
 	import { goto } from '$app/navigation';
@@ -50,7 +49,6 @@
 	import { currentLocale, t } from '$lib/i18n.svelte';
 	import LiveBadge from './LiveBadge.svelte';
 	import ShuffleMark from './ShuffleMark.svelte';
-	import { SuggestedIcon } from '$lib/shuffleIcons';
 
 	let {
 		onToggleQueue,
@@ -231,7 +229,7 @@
 						title={t('player.autoplay_notice')}
 						in:fade={{ duration: 200 }}
 					>
-						<HugeiconsIcon icon={InfinityIcon} class="h-3.5 w-3.5" />
+						<InfinityIcon class="h-3.5 w-3.5" />
 					</span>
 				{:else if suggestedTrack}
 					<span
@@ -239,7 +237,7 @@
 						title={t('player.suggested')}
 						in:fade={{ duration: 200 }}
 					>
-						<HugeiconsIcon icon={SuggestedIcon} class="h-3 w-3" />
+						<Suggested class="h-3 w-3" />
 					</span>
 				{/if}
 			</div>
@@ -270,8 +268,7 @@
 							class:animate-heart-pop={justLiked}
 							onanimationend={() => (justLiked = false)}
 						>
-							<HugeiconsIcon
-								icon={FavouriteIcon}
+							<Heart
 								class="h-4 w-4 {playback.rating === 'like' ? 'fill-current text-primary' : 'text-muted-foreground'}"
 							/>
 						</span>
@@ -298,7 +295,7 @@
 					}}
 					aria-label={t('player.save_to_playlist')}
 				>
-					<HugeiconsIcon icon={Add01Icon} class="h-4 w-4 text-muted-foreground" />
+					<Plus class="h-4 w-4 text-muted-foreground" />
 				</Button>
 				{#if currentSong}
 					<TrackMenu
@@ -337,7 +334,7 @@
 				</Button>
 			{/if}
 			<Button variant="ghost" size="icon-sm" onclick={() => api.prevTrack()} aria-label={t('player.previous')}>
-				<HugeiconsIcon icon={PreviousIcon} class="h-5 w-5" />
+				<SkipBack class="h-5 w-5" />
 			</Button>
 			{#if episode}
 				<Button
@@ -346,7 +343,7 @@
 					onclick={() => skipBy(-SKIP_SECS)}
 					aria-label={t('player.skip_back', { seconds: SKIP_SECS })}
 				>
-					<HugeiconsIcon icon={GoBackward15SecIcon} class="h-5 w-5" />
+					<GoBackward15 class="h-5 w-5" />
 				</Button>
 			{/if}
 			<Button
@@ -357,14 +354,7 @@
 				onclick={() => api.togglePause()}
 				aria-label={playback.paused ? t('player.play') : t('player.pause')}
 			>
-				<!-- HugeiconsIcon only re-renders `altIcon`/`showAlt`, not `icon` (frozen at mount) —
-			     so toggle via showAlt, not a ternary on `icon`. -->
-			<HugeiconsIcon
-				icon={PauseIcon}
-				altIcon={PlayIcon}
-				showAlt={playback.paused}
-				class="h-5 w-5"
-			/>
+				<Icon icon={playback.paused ? Play : Pause} class="h-5 w-5" />
 			</Button>
 			{#if episode}
 				<Button
@@ -373,11 +363,11 @@
 					onclick={() => skipBy(SKIP_SECS)}
 					aria-label={t('player.skip_forward', { seconds: SKIP_SECS })}
 				>
-					<HugeiconsIcon icon={GoForward15SecIcon} class="h-5 w-5" />
+					<GoForward15 class="h-5 w-5" />
 				</Button>
 			{/if}
 			<Button variant="ghost" size="icon-sm" onclick={() => api.nextTrack()} aria-label={t('player.next')}>
-				<HugeiconsIcon icon={NextIcon} class="h-5 w-5" />
+				<SkipForward class="h-5 w-5" />
 			</Button>
 			<Button
 				variant="ghost"
@@ -388,11 +378,8 @@
 				})}
 				aria-pressed={repeat !== 'off'}
 			>
-				<!-- icon swap via altIcon/showAlt — `icon` is frozen at mount (see play/pause above) -->
-				<HugeiconsIcon
-					icon={RepeatIcon}
-					altIcon={RepeatOne01Icon}
-					showAlt={repeat === 'one'}
+				<Icon
+					icon={repeat === 'one' ? Repeat1 : Repeat}
 					class="h-4 w-4 {repeat !== 'off' ? 'text-primary' : 'text-muted-foreground'}"
 				/>
 			</Button>
@@ -446,13 +433,7 @@
 				onclick={toggleMute}
 				aria-label={playback.volume === 0 ? t('player.unmute') : t('player.mute')}
 			>
-				<!-- icon swap via altIcon/showAlt — `icon` is frozen at mount (see play/pause above) -->
-				<HugeiconsIcon
-					icon={VolumeHighIcon}
-					altIcon={VolumeMute02Icon}
-					showAlt={playback.volume === 0}
-					class="h-4 w-4"
-				/>
+				<Icon icon={playback.volume === 0 ? VolumeX : Volume2} class="h-4 w-4" />
 			</Button>
 			<input
 				type="range"
@@ -485,10 +466,7 @@
 				aria-label={t('dialogs.tempo_pitch.title')}
 				aria-expanded={ui.tempoPitchOpen}
 			>
-				<HugeiconsIcon
-					icon={PreferenceVerticalIcon}
-					class="h-5 w-5 {effectsOn ? 'text-primary' : ''}"
-				/>
+				<SlidersVertical class="h-5 w-5 {effectsOn ? 'text-primary' : ''}" />
 			</Button>
 			<Button
 				variant={lyricsOpen ? 'secondary' : 'ghost'}
@@ -498,7 +476,7 @@
 				aria-label={t('player.lyrics')}
 				title={playback.karaoke ? t('karaoke.lyrics_hint') : undefined}
 			>
-				<HugeiconsIcon icon={Mic01Icon} class="h-5 w-5" />
+				<Mic class="h-5 w-5" />
 				<!-- Karaoke's switch is in the lyrics footer; the dot says it's on, and where. -->
 				{#if playback.karaoke}
 					<span class="absolute right-1 top-1 size-1.5 rounded-full bg-primary" aria-hidden="true"></span>
@@ -512,7 +490,7 @@
 					onclick={onToggleComments}
 					aria-label={t('player.comments')}
 				>
-					<HugeiconsIcon icon={Comment01Icon} class="h-5 w-5" />
+					<MessageSquareText class="h-5 w-5" />
 				</Button>
 			{/if}
 			<Button
@@ -521,7 +499,7 @@
 				onclick={onToggleQueue}
 				aria-label={t('player.queue')}
 			>
-				<HugeiconsIcon icon={Queue01Icon} class="h-5 w-5" />
+				<ListVideo class="h-5 w-5" />
 			</Button>
 			<!-- The keyboard (and discoverable) way in and out of the now-playing view; clicking the
 			     bar's empty space does the same thing. -->
@@ -532,13 +510,7 @@
 				aria-label={np.open ? t('player.minimize_player') : t('player.open_player')}
 				aria-expanded={np.open}
 			>
-				<!-- icon swap via altIcon/showAlt — `icon` is frozen at mount (see play/pause above) -->
-				<HugeiconsIcon
-					icon={ArrowUp01Icon}
-					altIcon={ArrowDown01Icon}
-					showAlt={np.open}
-					class="h-5 w-5"
-				/>
+				<Icon icon={np.open ? ChevronDown : ChevronUp} class="h-5 w-5" />
 			</Button>
 		</div>
 	</div>

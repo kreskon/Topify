@@ -3,16 +3,15 @@
 	import { windowCorners } from '$lib/win.svelte';
 	import { fade, fly, scale } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		Add01Icon,
-		ArrowLeft01Icon,
-		Cancel01Icon,
-		ComputerIcon,
-		Copy01Icon,
-		SquareArrowRightDoubleIcon,
-		Tick02Icon
-	} from '@hugeicons/core-free-icons';
+		Plus,
+		ChevronLeft,
+		X,
+		Monitor,
+		Copy,
+		SquareChevronsRight,
+		Check
+	} from '@lucide/svelte';
 	import * as api from '$lib/api';
 	import { thumb } from '$lib/thumb';
 	import { t } from '$lib/i18n.svelte';
@@ -158,7 +157,7 @@
 						onclick={() => (step = 'pick')}
 						aria-label={t('common.back')}
 					>
-						<HugeiconsIcon icon={ArrowLeft01Icon} class="h-4 w-4" />
+						<ChevronLeft class="h-4 w-4" />
 					</button>
 				{/if}
 				<div class="min-w-0 flex-1">
@@ -176,7 +175,7 @@
 					onclick={close}
 					aria-label={t('a11y.close')}
 				>
-					<HugeiconsIcon icon={Cancel01Icon} class="h-4 w-4" />
+					<X class="h-4 w-4" />
 				</button>
 			</div>
 			{#if step === 'pick'}
@@ -185,7 +184,7 @@
 					onclick={createNew}
 				>
 					<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-						<HugeiconsIcon icon={Add01Icon} class="h-5 w-5" />
+						<Plus class="h-5 w-5" />
 					</div>
 					<span class="text-sm font-medium">{t('nav.new_playlist')}</span>
 				</button>
@@ -220,7 +219,7 @@
 									class="flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border {selectedIds.includes(pl.id) ? 'bg-primary text-primary-foreground border-primary' : ''}"
 								>
 									{#if selectedIds.includes(pl.id)}
-										<HugeiconsIcon icon={Tick02Icon} strokeWidth={2.5} class="h-3 w-3" />
+										<Check strokeWidth={2.5} class="h-3 w-3" />
 									{/if}
 								</span>
 								{#if pl.thumbnail}
@@ -234,7 +233,7 @@
 									{#if pl.subtitle}
 										<div class="flex items-center gap-1 truncate text-xs text-muted-foreground">
 											{#if api.isLocalPlaylist(pl.id)}
-												<HugeiconsIcon icon={ComputerIcon} class="h-3 w-3 shrink-0" />
+												<Monitor class="h-3 w-3 shrink-0" />
 											{/if}
 											<span class="truncate">{pl.subtitle}</span>
 										</div>
@@ -288,7 +287,7 @@
 									<div class="truncate text-sm font-medium">{pl.title}</div>
 									<div class="flex items-center gap-1 text-xs text-muted-foreground">
 										{#if api.isLocalPlaylist(pl.id)}
-											<HugeiconsIcon icon={ComputerIcon} class="h-3 w-3 shrink-0" />
+											<Monitor class="h-3 w-3 shrink-0" />
 										{/if}
 										<span class="truncate">
 											{songs.length === 1
@@ -313,7 +312,7 @@
 							onclick={() => add('skip')}
 						>
 							<span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-foreground/15">
-								<HugeiconsIcon icon={SquareArrowRightDoubleIcon} class="h-4 w-4" />
+								<SquareChevronsRight class="h-4 w-4" />
 							</span>
 							<span class="min-w-0 flex-1">
 								<span class="block text-sm font-semibold">{t('add_playlist.dupes_skip')}</span>
@@ -333,7 +332,7 @@
 								onclick={() => add('anyway')}
 							>
 								<span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted">
-									<HugeiconsIcon icon={Copy01Icon} class="h-4 w-4" />
+									<Copy class="h-4 w-4" />
 								</span>
 								<span class="min-w-0 flex-1">
 									<span class="block text-sm font-semibold">{t('add_playlist.dupes_add')}</span>

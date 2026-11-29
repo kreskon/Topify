@@ -8,8 +8,8 @@
 	// the raw query locally would hide results whose title doesn't contain what you typed.
 	// vimBindings={false}: those bind ctrl+k to "move up", which is the key that opens this.
 	import { goto } from '$app/navigation';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { Search01Icon, HistoryIcon } from '@hugeicons/core-free-icons';
+	import { Search, RotateCcwClock } from '@lucide/svelte';
+	import Icon from '$lib/icons/Icon.svelte';
 	import LogoMark from './LogoMark.svelte';
 	import * as Command from '$lib/components/ui/command/index.js';
 	import { Skeleton } from '$lib/components/ui/skeleton';
@@ -192,11 +192,8 @@
 							onmouseenter={() => (ctxItem = null)}
 							class="gap-3 px-2 py-2"
 						>
-							<!-- altIcon/showAlt, not a ternary: HugeiconsIcon freezes `icon` at mount. -->
-							<HugeiconsIcon
-								icon={Search01Icon}
-								altIcon={HistoryIcon}
-								showAlt={q.history}
+							<Icon
+								icon={q.history ? RotateCcwClock : Search}
 								class="h-4 w-4 shrink-0 text-muted-foreground"
 							/>
 							<span class="truncate text-sm">{q.text}</span>
@@ -213,7 +210,7 @@
 					onSelect={() => search(query.trim())}
 					class="gap-2 text-muted-foreground"
 				>
-					<HugeiconsIcon icon={Search01Icon} class="h-3.5 w-3.5" />
+					<Search class="h-3.5 w-3.5" />
 					<span class="truncate">{t('common.all_results_for', { query: query.trim() })}</span>
 				</Command.Item>
 			</Command.Group>

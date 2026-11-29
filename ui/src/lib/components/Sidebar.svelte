@@ -5,26 +5,26 @@
 	import { flip } from 'svelte/animate';
 	import { cubicOut } from 'svelte/easing';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		Home01Icon,
-		Search01Icon,
-		LibraryIcon,
-		Settings01Icon,
-		Sun01Icon,
-		Moon02Icon,
-		Add01Icon,
-		PinIcon,
-		ListRestartIcon,
-		ComputerIcon,
-		SquareArrowLeft01Icon,
-		SquareArrowRight01Icon,
-		SpotifyIcon,
-		Chart02Icon,
-		VolumeHighIcon,
-		PlayIcon,
-		PauseIcon
-	} from '@hugeicons/core-free-icons';
+		House,
+		Search,
+		Library,
+		Settings,
+		Sun,
+		Moon,
+		Plus,
+		Pin,
+		ListRestart,
+		Monitor,
+		SquareChevronLeft,
+		SquareChevronRight,
+		ChartNoAxesCombined,
+		Volume2,
+		Play,
+		Pause
+	} from '@lucide/svelte';
+	import { Spotify } from '$lib/icons';
+	import Icon from '$lib/icons/Icon.svelte';
 	import LogoMark from './LogoMark.svelte';
 	import TopifyLoader from './TopifyLoader.svelte';
 	import { playItem } from '$lib/browse';
@@ -46,10 +46,10 @@
 	import { imp } from '$lib/import.svelte';
 
 	const nav = $derived([
-		{ href: '/', label: t('nav.home'), icon: Home01Icon },
-		{ href: '/search', label: t('nav.search'), icon: Search01Icon },
-		{ href: '/library', label: t('nav.library'), icon: LibraryIcon },
-		{ href: '/stats', label: t('nav.stats'), icon: Chart02Icon }
+		{ href: '/', label: t('nav.home'), icon: House },
+		{ href: '/search', label: t('nav.search'), icon: Search },
+		{ href: '/library', label: t('nav.library'), icon: Library },
+		{ href: '/stats', label: t('nav.stats'), icon: ChartNoAxesCombined }
 	]);
 	const isActive = (href: string) =>
 		href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href);
@@ -159,11 +159,8 @@
 				onclick={toggleSidebar}
 				aria-label={collapsed ? t('a11y.expand_sidebar') : t('a11y.collapse_sidebar')}
 			>
-				<!-- altIcon/showAlt, not a ternary: `icon` is read once at mount. -->
-				<HugeiconsIcon
-					icon={SquareArrowLeft01Icon}
-					altIcon={SquareArrowRight01Icon}
-					showAlt={collapsed}
+				<Icon
+					icon={collapsed ? SquareChevronRight : SquareChevronLeft}
 					strokeWidth={2}
 					class="h-4 w-4"
 				/>
@@ -175,8 +172,8 @@
 				onclick={toggleMode}
 				aria-label={t('a11y.toggle_theme')}
 			>
-				<HugeiconsIcon icon={Sun01Icon} strokeWidth={2} class="h-4 w-4 dark:hidden" />
-				<HugeiconsIcon icon={Moon02Icon} strokeWidth={2} class="hidden h-4 w-4 dark:block" />
+				<Sun strokeWidth={2} class="h-4 w-4 dark:hidden" />
+				<Moon strokeWidth={2} class="hidden h-4 w-4 dark:block" />
 			</Button>
 		</div>
 	</div>
@@ -210,10 +207,7 @@
 						class="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-primary"
 					></span>
 				{/if}
-				<HugeiconsIcon
-					icon={n.icon}
-					class="h-5 w-5 shrink-0"
-				/>
+				<Icon icon={n.icon} class="h-5 w-5 shrink-0" />
 				<span class="hidden {wide('lg:inline')}">{n.label}</span>
 			</a>
 		{/each}
@@ -224,10 +218,7 @@
 				'lg:justify-start'
 			)}"
 		>
-			<HugeiconsIcon
-				icon={Settings01Icon}
-				class="h-5 w-5 shrink-0"
-			/>
+			<Settings class="h-5 w-5 shrink-0" />
 			<span class="hidden {wide('lg:inline')}">{t('nav.settings')}</span>
 		</button>
 	</nav>
@@ -239,7 +230,7 @@
 			class="mt-2 flex flex-col gap-1.5 rounded-lg bg-primary/10 px-3 py-2 text-left text-xs font-medium text-primary transition-colors hover:bg-primary/15"
 		>
 			<span class="flex items-center justify-center gap-3 {wide('lg:justify-start')}">
-				<HugeiconsIcon icon={SpotifyIcon} class="h-5 w-5 shrink-0" />
+				<Spotify class="h-5 w-5 shrink-0" />
 				<span class="hidden truncate {wide('lg:inline')}">{importing.label}</span>
 			</span>
 			{#if importing.progress !== null}
@@ -258,7 +249,7 @@
 	     made on this machine without an account (#251). -->
 	<div data-nav-playlists class="mt-3 hidden min-h-0 flex-1 flex-col border-t pt-3 {wide('lg:flex')}">
 		<Button variant="outline" size="sm" class="mb-2 w-full gap-2" onclick={() => openNewPlaylist()}>
-			<HugeiconsIcon icon={Add01Icon} class="h-4 w-4" /> {t('nav.new_playlist')}
+			<Plus class="h-4 w-4" /> {t('nav.new_playlist')}
 		</Button>
 		<!-- `relative z-0` gives the list its own stacking context, which keeps its scrollbar on
 		     screen. Without it, the ⋯ button fading in on a hovered row blanks the thumb on WebKitGTK
@@ -299,7 +290,7 @@
 											: 'text-muted-foreground/20'}"
 									>
 										{#if pl.id === ON_REPEAT_ID}
-											<HugeiconsIcon icon={ListRestartIcon} class="h-5 w-5" />
+											<ListRestart class="h-5 w-5" />
 										{:else}
 											<LogoMark class="size-3/4" />
 										{/if}
@@ -310,7 +301,7 @@
 								<span
 									class="absolute left-9 top-0.5 z-10 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-primary-foreground shadow"
 								>
-									<HugeiconsIcon icon={PinIcon} class="h-2.5 w-2.5" />
+									<Pin class="h-2.5 w-2.5" />
 								</span>
 							{/if}
 							<div class="min-w-0 flex-1">
@@ -325,7 +316,7 @@
 									     where it lives with an icon instead of the words. -->
 									<div class="flex items-center gap-1 text-xs text-muted-foreground">
 										{#if isLocalPlaylist(pl.id)}
-											<HugeiconsIcon icon={ComputerIcon} class="h-3 w-3 shrink-0" />
+											<Monitor class="h-3 w-3 shrink-0" />
 										{/if}
 										<span class="truncate">{rowSubtitle(pl.subtitle)}</span>
 									</div>
@@ -350,11 +341,8 @@
 								{#if starting === pl.id}
 									<TopifyLoader class="size-6 text-white" />
 								{:else}
-									<!-- altIcon/showAlt, not a ternary: `icon` is read once at mount. -->
-									<HugeiconsIcon
-										icon={PlayIcon}
-										altIcon={PauseIcon}
-										showAlt={current && !playback.paused}
+									<Icon
+										icon={current && !playback.paused ? Pause : Play}
 										class="h-5 w-5"
 									/>
 								{/if}
@@ -366,7 +354,7 @@
 							<span
 								class="pointer-events-none absolute inset-y-0 right-1 flex w-7 items-center justify-center text-primary group-hover/row:invisible"
 							>
-								<HugeiconsIcon icon={VolumeHighIcon} class="h-4 w-4" />
+								<Volume2 class="h-4 w-4" />
 							</span>
 						{/if}
 						<PlaylistMenu item={pl} />

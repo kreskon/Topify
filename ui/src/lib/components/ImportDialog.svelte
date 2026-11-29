@@ -3,22 +3,22 @@
 	// so closing the dialog mid-import and coming back (from the sidebar, after a toast) lands on
 	// whatever the import is doing now. Closing never stops anything; Stop does.
 	import { untrack } from 'svelte';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		AlertCircleIcon,
-		Cancel01Icon,
-		CheckmarkCircle02Icon,
-		CloudIcon,
-		ComputerIcon,
-		Copy01Icon,
-		FileImportIcon,
-		Link01Icon,
-		MusicNote01Icon,
-		PlayIcon,
-		Search01Icon,
-		SpotifyIcon,
-		Tick02Icon
-	} from '@hugeicons/core-free-icons';
+		CircleExclamationPoint,
+		X,
+		CircleCheck,
+		Cloud,
+		Monitor,
+		Copy,
+		FileInput,
+		Link,
+		EighthNotes,
+		Play,
+		Search,
+		Check
+	} from '@lucide/svelte';
+	import { Spotify } from '$lib/icons';
+	import Icon from '$lib/icons/Icon.svelte';
 	import { goto } from '$app/navigation';
 	import { open as pickFile } from '@tauri-apps/plugin-dialog';
 	import * as Dialog from '$lib/components/ui/dialog';
@@ -259,11 +259,11 @@
 
 {#snippet tierIcon(tier: api.ImportTier)}
 	{#if tier === 'matched'}
-		<HugeiconsIcon icon={CheckmarkCircle02Icon} class="h-4 w-4 shrink-0 text-primary" />
+		<CircleCheck class="h-4 w-4 shrink-0 text-primary" />
 	{:else if tier === 'check'}
-		<HugeiconsIcon icon={AlertCircleIcon} class="h-4 w-4 shrink-0 text-foreground" />
+		<CircleExclamationPoint class="h-4 w-4 shrink-0 text-foreground" />
 	{:else}
-		<HugeiconsIcon icon={Cancel01Icon} class="h-4 w-4 shrink-0 text-muted-foreground" />
+		<X class="h-4 w-4 shrink-0 text-muted-foreground" />
 	{/if}
 {/snippet}
 
@@ -272,7 +272,7 @@
 		<img src={thumb(url, 96)} alt="" class="{cls} shrink-0 rounded-md object-cover" loading="lazy" />
 	{:else}
 		<div class="{cls} flex shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-			<HugeiconsIcon icon={MusicNote01Icon} class="h-4 w-4" />
+			<EighthNotes class="h-4 w-4" />
 		</div>
 	{/if}
 {/snippet}
@@ -301,7 +301,7 @@
 	>
 		<Dialog.Header>
 			<Dialog.Title class="flex items-center gap-2">
-				<HugeiconsIcon icon={SpotifyIcon} class="h-5 w-5 text-primary" />
+				<Spotify class="h-5 w-5 text-primary" />
 				{#if view === 'matching'}{t('import.matching_title')}
 				{:else if view === 'review'}{t('import.review_title')}
 				{:else if view === 'creating'}{t('import.creating_title')}
@@ -320,7 +320,7 @@
 			<div class="flex flex-col gap-3 {dragging ? 'rounded-2xl ring-2 ring-primary ring-offset-4 ring-offset-background' : ''}">
 				<form class="flex flex-col gap-2 rounded-2xl border p-4" onsubmit={submitLink}>
 					<div class="flex items-center gap-2 text-sm font-medium">
-						<HugeiconsIcon icon={Link01Icon} class="h-4 w-4 text-muted-foreground" />
+						<Link class="h-4 w-4 text-muted-foreground" />
 						{t('import.link_title')}
 					</div>
 					<p class="text-xs text-muted-foreground">{t('import.link_desc')}</p>
@@ -333,7 +333,7 @@
 				</form>
 				<div class="flex flex-col gap-2 rounded-2xl border p-4">
 					<div class="flex items-center gap-2 text-sm font-medium">
-						<HugeiconsIcon icon={FileImportIcon} class="h-4 w-4 text-muted-foreground" />
+						<FileInput class="h-4 w-4 text-muted-foreground" />
 						{t('import.data_title')}
 					</div>
 					<p class="text-xs text-muted-foreground">{t('import.data_desc')}</p>
@@ -369,7 +369,7 @@
 				</div>
 				{#if l.truncated}
 					<p class="flex items-start gap-2 text-xs text-muted-foreground">
-						<HugeiconsIcon icon={AlertCircleIcon} class="mt-px h-3.5 w-3.5 shrink-0" />
+						<CircleExclamationPoint class="mt-px h-3.5 w-3.5 shrink-0" />
 						{t('import.truncated')}
 					</p>
 				{/if}
@@ -431,7 +431,7 @@
 				</div>
 				{#if job.waitingUntil}
 					<p class="flex items-start gap-2 text-xs text-muted-foreground">
-						<HugeiconsIcon icon={AlertCircleIcon} class="mt-px h-3.5 w-3.5 shrink-0" />
+						<CircleExclamationPoint class="mt-px h-3.5 w-3.5 shrink-0" />
 						{t('import.waiting', { time: clockTime(job.waitingUntil) })}
 					</p>
 				{/if}
@@ -485,7 +485,7 @@
 									aria-label={t('import.preview_play')}
 									onclick={() => row.pick && api.play(row.pick)}
 								>
-									<HugeiconsIcon icon={PlayIcon} class="h-4 w-4" />
+									<Play class="h-4 w-4" />
 								</Button>
 							{/if}
 							<Popover.Root open={open === row.key} onOpenChange={(v) => (open = v ? row.key : null)}>
@@ -500,7 +500,7 @@
 									<form class="flex gap-2 p-1" onsubmit={search}>
 										<Input bind:value={query} class="h-8" aria-label={t('import.search_ytm')} />
 										<Button type="submit" size="icon-sm" variant="outline" aria-label={t('import.search_ytm')} disabled={searching}>
-											<HugeiconsIcon icon={Search01Icon} class="h-4 w-4" />
+											<Search class="h-4 w-4" />
 										</Button>
 									</form>
 									<p class="px-1 pb-1 text-xs text-muted-foreground">{t('import.paste_link_hint')}</p>
@@ -528,7 +528,7 @@
 									aria-label={t('import.keep')}
 									onclick={() => choose(row, row.pick ?? null)}
 								>
-									<HugeiconsIcon icon={Tick02Icon} class="h-4 w-4" />
+									<Check class="h-4 w-4" />
 								</Button>
 							{/if}
 							{#if mark !== 'out' && row.pick}
@@ -539,7 +539,7 @@
 									aria-label={t('import.skip')}
 									onclick={() => choose(row, null)}
 								>
-									<HugeiconsIcon icon={Cancel01Icon} class="h-4 w-4" />
+									<X class="h-4 w-4" />
 								</Button>
 							{/if}
 						</div>
@@ -561,17 +561,17 @@
 						class="grid grid-cols-2 gap-2"
 						aria-label={t('dialogs.new_playlist.where')}
 					>
-						{#each [{ v: 'account', icon: CloudIcon }, { v: 'device', icon: ComputerIcon }] as o (o.v)}
+						{#each [{ v: 'account', icon: Cloud }, { v: 'device', icon: Monitor }] as o (o.v)}
 							<label class="flex cursor-pointer items-center gap-3 rounded-2xl border px-3 py-2 transition-colors hover:bg-accent/10 has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-primary/5">
 								<RadioGroup.Item value={o.v} />
-								<HugeiconsIcon icon={o.icon} class="h-4 w-4 shrink-0 text-muted-foreground" />
+								<Icon icon={o.icon} class="h-4 w-4 shrink-0 text-muted-foreground" />
 								<span class="text-sm">{t(o.v === 'account' ? 'dialogs.new_playlist.account' : 'dialogs.new_playlist.device')}</span>
 							</label>
 						{/each}
 					</RadioGroup.Root>
 				{:else}
 					<p class="flex items-start gap-2 text-xs text-muted-foreground">
-						<HugeiconsIcon icon={ComputerIcon} class="mt-px h-3.5 w-3.5 shrink-0" />
+						<Monitor class="mt-px h-3.5 w-3.5 shrink-0" />
 						{t('import.device_only')}
 					</p>
 				{/if}
@@ -611,7 +611,7 @@
 				<div class="flex flex-col gap-1">
 					{#each job.results as r (r.id)}
 						<div class="flex items-center gap-3 rounded-xl px-2 py-2">
-							<HugeiconsIcon icon={r.local ? ComputerIcon : CloudIcon} class="h-5 w-5 shrink-0 text-muted-foreground" />
+							<Icon icon={r.local ? Monitor : Cloud} class="h-5 w-5 shrink-0 text-muted-foreground" />
 							<div class="min-w-0 flex-1">
 								<div class="truncate text-sm font-medium">{r.name}</div>
 								<div class="text-xs text-muted-foreground">
@@ -626,7 +626,7 @@
 			<Dialog.Footer>
 				{#if job.missing}
 					<Button variant="outline" class="gap-2" onclick={copyMissing}>
-						<HugeiconsIcon icon={Copy01Icon} class="h-4 w-4" />
+						<Copy class="h-4 w-4" />
 						{t('import.copy_missing')}
 					</Button>
 				{/if}

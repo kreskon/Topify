@@ -4,15 +4,14 @@
 	// for the Last.fm menu; a second menu in that file would fight over them.
 	// Multi-account: below the active account the menu lists the *other* saved Google accounts, one
 	// click each to switch to, plus Add account (Google's AddSession flow) and per-account removal.
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		UserCircleIcon,
-		Logout01Icon,
-		ArrowDown01Icon,
-		Add01Icon,
-		Cancel01Icon,
-		UserMinus01Icon
-	} from '@hugeicons/core-free-icons';
+		CircleUser,
+		LogOut,
+		ChevronDown,
+		Plus,
+		X,
+		UserMinus
+	} from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog';
 	import * as api from '$lib/api';
@@ -135,13 +134,12 @@
 			class="shrink-0 rounded-full object-cover ring-1 ring-border"
 		/>
 	{:else}
-		<HugeiconsIcon icon={UserCircleIcon} class="h-5 w-5 shrink-0 text-muted-foreground" />
+		<CircleUser class="h-5 w-5 shrink-0 text-muted-foreground" />
 	{/if}
 	<span class="hidden max-w-28 truncate font-medium lg:block">
 		{auth.account?.signedIn ? (auth.account.name ?? t('nav.account')) : t('nav.sign_in')}
 	</span>
-	<HugeiconsIcon
-		icon={ArrowDown01Icon}
+	<ChevronDown
 		class="hidden h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform duration-200 lg:block {menuOpen
 			? 'rotate-180'
 			: ''}"
@@ -188,10 +186,7 @@
 									class="shrink-0 rounded-full object-cover ring-1 ring-border"
 								/>
 							{:else}
-								<HugeiconsIcon
-									icon={UserCircleIcon}
-									class="h-5 w-5 shrink-0 text-muted-foreground"
-								/>
+								<CircleUser class="h-5 w-5 shrink-0 text-muted-foreground" />
 							{/if}
 							<span class="min-w-0 flex-1">
 								<span class="block truncate text-xs font-medium">
@@ -212,7 +207,7 @@
 							aria-label={t('nav.remove_account')}
 							class="shrink-0 cursor-pointer rounded p-0.5 text-muted-foreground transition-colors hover:text-destructive disabled:cursor-wait"
 						>
-							<HugeiconsIcon icon={Cancel01Icon} class="h-3.5 w-3.5" />
+							<X class="h-3.5 w-3.5" />
 						</button>
 					</div>
 				{/each}
@@ -224,18 +219,18 @@
 			     the labels are different widths. Left-aligned, the icons share a column and so do
 			     the labels, lining up with the saved-account rows above. -->
 			<Button variant="outline" size="sm" class="mb-2 w-full justify-start gap-2" onclick={addAccount}>
-				<HugeiconsIcon icon={Add01Icon} class="size-5 shrink-0" />
+				<Plus class="size-5 shrink-0" />
 				{t('nav.add_account')}
 			</Button>
 			<!-- Always offered, never gated on a stored "you have one channel": that answer comes from
 			     a single accounts_list call at sign-in, and when it fails the switcher used to vanish
 			     for good. The picker fetches the list live and shows its own error. -->
 			<Button variant="outline" size="sm" class="mb-2 w-full justify-start gap-2" onclick={switchChannel}>
-				<HugeiconsIcon icon={UserCircleIcon} class="size-5 shrink-0" />
+				<CircleUser class="size-5 shrink-0" />
 				{t('nav.switch_channel')}
 			</Button>
 			<Button variant="outline" size="sm" class="w-full justify-start gap-2" onclick={doSignOut}>
-				<HugeiconsIcon icon={Logout01Icon} class="size-5 shrink-0" />
+				<LogOut class="size-5 shrink-0" />
 				{t('nav.sign_out')}
 			</Button>
 		{:else}
@@ -254,7 +249,7 @@
 			<Button class="mt-3 w-full" onclick={signInGoogle}>{t('common.sign_in_google')}</Button>
 			{#if others.length > 0}
 				<Button variant="outline" size="sm" class="mt-2 w-full justify-start gap-2" onclick={addAccount}>
-					<HugeiconsIcon icon={Add01Icon} class="size-5 shrink-0" />
+					<Plus class="size-5 shrink-0" />
 					{t('nav.add_account')}
 				</Button>
 			{/if}
@@ -270,7 +265,7 @@
 			<!-- Muted, not destructive red: this deletes a row from a list, and dressing it as a
 			     danger reads as "delete your Google account". -->
 			<AlertDialog.Media class="text-muted-foreground">
-				<HugeiconsIcon icon={UserMinus01Icon} />
+				<UserMinus />
 			</AlertDialog.Media>
 			<AlertDialog.Title>{t('nav.remove_account_title')}</AlertDialog.Title>
 			<AlertDialog.Description>

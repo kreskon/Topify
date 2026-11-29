@@ -57,16 +57,17 @@
 
 <script lang="ts">
 	import { MediaQuery } from 'svelte/reactivity';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		CharacterPhoneticIcon,
-		MinusSignIcon,
-		MusicNote01Icon,
-		PlusSignIcon,
-		Search01Icon,
-		TextFontIcon,
-		TranslateIcon
-	} from '@hugeicons/core-free-icons';
+		Letters,
+		Minus,
+		EighthNotes,
+		Plus,
+		Search,
+		ALargeSmall,
+		Languages
+	} from '@lucide/svelte';
+	import type { AppIcon } from '$lib/icons';
+	import Icon from '$lib/icons/Icon.svelte';
 	import * as api from '$lib/api';
 	import { playback } from '$lib/player.svelte';
 	import { currentLocale, t } from '$lib/i18n.svelte';
@@ -569,8 +570,7 @@
 						<!-- An instrumental break: a timed line with no text. An icon, not the font's
 						     ♪, which the heading face lacks and a fallback draws thin and small. It
 						     pulses while the break plays, like the line under the cover. -->
-						<HugeiconsIcon
-							icon={MusicNote01Icon}
+						<EighthNotes
 							class="inline-block size-[1.1em] {isActive
 								? `motion-safe:animate-note-pulse ${playback.paused ? '[animation-play-state:paused]' : ''}`
 								: ''}"
@@ -638,7 +638,7 @@
 					onclick={() => (pickerOpen = true)}
 					class="mt-2 flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-foreground/5"
 				>
-					<HugeiconsIcon icon={Search01Icon} class="h-3.5 w-3.5" />
+					<Search class="h-3.5 w-3.5" />
 					{t('lyrics.find')}
 				</button>
 			{/if}
@@ -657,7 +657,7 @@
 			{@render prefToggle(
 				'translated',
 				showTranslation,
-				TranslateIcon,
+				Languages,
 				t('lyrics.translation'),
 				t('lyrics.translation_hint')
 			)}
@@ -666,7 +666,7 @@
 			{@render prefToggle(
 				'romanized',
 				showRomanized,
-				CharacterPhoneticIcon,
+				Letters,
 				t('lyrics.romanize'),
 				t('lyrics.romanize_hint')
 			)}
@@ -684,11 +684,11 @@
 					title={t('lyrics.text_size_hint')}
 					aria-label={t('lyrics.text_size')}
 				>
-					<HugeiconsIcon icon={TextFontIcon} class="h-3.5 w-3.5" />
+					<ALargeSmall class="h-3.5 w-3.5" />
 				</Popover.Trigger>
 				<Popover.Content side="top" align="end" sideOffset={8} class="w-auto gap-0 p-0">
 					<div class="flex items-center gap-3 px-4 py-3">
-						<HugeiconsIcon icon={TextFontIcon} class="h-4 w-4 shrink-0 text-muted-foreground" />
+						<ALargeSmall class="h-4 w-4 shrink-0 text-muted-foreground" />
 						<div class="min-w-0 flex-1">
 							<p class="text-sm font-medium">{t('lyrics.text_size')}</p>
 							<p class="text-xs leading-snug text-muted-foreground">
@@ -703,7 +703,7 @@
 								title={t('lyrics.text_size_smaller')}
 								onclick={() => nudgeSize(-1)}
 							>
-								<HugeiconsIcon icon={MinusSignIcon} class="h-3.5 w-3.5" />
+								<Minus class="h-3.5 w-3.5" />
 							</button>
 							<span
 								class="w-14 text-center text-xs font-medium tabular-nums {sizeChanged
@@ -720,7 +720,7 @@
 								title={t('lyrics.text_size_larger')}
 								onclick={() => nudgeSize(1)}
 							>
-								<HugeiconsIcon icon={PlusSignIcon} class="h-3.5 w-3.5" />
+								<Plus class="h-3.5 w-3.5" />
 							</button>
 						</div>
 					</div>
@@ -730,7 +730,7 @@
 	</div>
 {/if}
 
-{#snippet prefToggle(pref: Pref, on: boolean, icon: typeof TranslateIcon, label: string, hint: string)}
+{#snippet prefToggle(pref: Pref, on: boolean, icon: AppIcon, label: string, hint: string)}
 	<button
 		onclick={() => toggle(pref)}
 		class="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2 py-0.5 transition-colors hover:bg-foreground/10 {on
@@ -739,7 +739,7 @@
 		aria-pressed={on}
 		title={hint}
 	>
-		<HugeiconsIcon {icon} class="h-3.5 w-3.5" />
+		<Icon {icon} class="h-3.5 w-3.5" />
 		{label}
 	</button>
 {/snippet}

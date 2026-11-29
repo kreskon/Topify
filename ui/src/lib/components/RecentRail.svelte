@@ -7,12 +7,11 @@
 	// chose are elevated, the ones the app noticed for you are not. The caller drops anything that
 	// is already a shortcut before it gets here — otherwise this is the same eight items again in a
 	// different shape, which is exactly what it was.
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		PlayIcon,
-		ListRestartIcon,
-		ArrowTurnBackwardIcon
-	} from '@hugeicons/core-free-icons';
+		Play,
+		ListRestart,
+		Undo2
+	} from '@lucide/svelte';
 	import LogoMark from './LogoMark.svelte';
 	import TopifyLoader from './TopifyLoader.svelte';
 	import SectionHeading from './SectionHeading.svelte';
@@ -47,7 +46,7 @@
 </script>
 
 <section>
-	<SectionHeading title={t('home.jump_back_in')} icon={ArrowTurnBackwardIcon} />
+	<SectionHeading title={t('home.jump_back_in')} icon={Undo2} />
 	<!-- CSS columns, same idiom as Forgotten favourites: fills top-to-bottom, balances the last
 	     column itself, and needs no row count per breakpoint. -->
 	<div class="columns-1 gap-x-6 md:columns-2 xl:columns-3">
@@ -94,7 +93,7 @@
 								: 'text-muted-foreground/20'}"
 						>
 							{#if onRepeat}
-								<HugeiconsIcon icon={ListRestartIcon} class="h-4 w-4" />
+								<ListRestart class="h-4 w-4" />
 							{:else}
 								<LogoMark class="size-3/4" />
 							{/if}
@@ -131,7 +130,7 @@
 						{#if busy === item.id}
 							<TopifyLoader class="size-5 text-primary-foreground" />
 						{:else}
-							<HugeiconsIcon icon={PlayIcon} class="h-3.5 w-3.5" />
+							<Play class="h-3.5 w-3.5" />
 						{/if}
 					</button>
 				{/if}

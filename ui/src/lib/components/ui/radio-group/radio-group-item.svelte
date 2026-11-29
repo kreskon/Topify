@@ -20,7 +20,7 @@
 >
 	{#snippet children({ checked })}
 		<!-- The dot is the control itself, not an icon: a div, the way switch.svelte draws its thumb.
-		     shadcn ships a lucide circle here; this project uses HugeIcons and neither set owns this. -->
+		     shadcn ships a lucide circle here. -->
 		<div class="flex items-center justify-center">
 			{#if checked}
 				<div class="size-2 rounded-full bg-primary"></div>

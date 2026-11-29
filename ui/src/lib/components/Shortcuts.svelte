@@ -17,14 +17,13 @@
 	// ponytail: drag is the only way to reorder (no keyboard equivalent). Add/remove/open all work
 	// from the keyboard; wire arrow-key moves onto the tiles if anyone actually needs it.
 	import { flip } from 'svelte/animate';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import {
-		Cancel01Icon,
-		Add01Icon,
-		DashboardSquare02Icon,
-		PlayIcon,
-		ListRestartIcon
-	} from '@hugeicons/core-free-icons';
+		X,
+		Plus,
+		LayoutGrid,
+		Play,
+		ListRestart
+	} from '@lucide/svelte';
 	import LogoMark from './LogoMark.svelte';
 	import TopifyLoader from './TopifyLoader.svelte';
 	import SectionHeading from './SectionHeading.svelte';
@@ -98,7 +97,7 @@
 <svelte:window ondragend={() => (before = undefined)} />
 
 <section>
-	<SectionHeading title={t('home.shortcuts')} icon={DashboardSquare02Icon}>
+	<SectionHeading title={t('home.shortcuts')} icon={LayoutGrid}>
 		{#if picks.length && picks.length < MAX_PICKS}
 			<!-- Adding is an action, not a tile: as a trailing "+" square it left a dashed hole at the
 			     end of the grid forever, and a ragged one whenever the last row was short. -->
@@ -106,7 +105,7 @@
 				onclick={() => (picking = true)}
 				class="flex shrink-0 cursor-pointer items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
 			>
-				<HugeiconsIcon icon={Add01Icon} class="h-3.5 w-3.5" />
+				<Plus class="h-3.5 w-3.5" />
 				{t('common.add')}
 			</button>
 		{/if}
@@ -141,7 +140,7 @@
 				<span
 					class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-dashed text-muted-foreground"
 				>
-					<HugeiconsIcon icon={Add01Icon} class="h-5 w-5" />
+					<Plus class="h-5 w-5" />
 				</span>
 				<span class="min-w-0">
 					<span class="block text-sm font-medium">{t('home.add_shortcut')}</span>
@@ -202,7 +201,7 @@
 											: 'text-muted-foreground/20'}"
 									>
 										{#if onRepeat}
-											<HugeiconsIcon icon={ListRestartIcon} class="h-7 w-7" />
+											<ListRestart class="h-7 w-7" />
 										{:else}
 											<LogoMark class="size-3/4" />
 										{/if}
@@ -221,7 +220,7 @@
 										{#if busy === item.id}
 											<TopifyLoader class="size-7 text-white" />
 										{:else}
-											<HugeiconsIcon icon={PlayIcon} class="h-5 w-5" />
+											<Play class="h-5 w-5" />
 										{/if}
 									</button>
 								{/if}
@@ -244,7 +243,7 @@
 							aria-label={t('home.remove_shortcut')}
 							class="absolute right-1 top-1 z-10 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground opacity-0 transition hover:bg-muted hover:text-foreground focus-visible:shown focus-visible:ring-2 focus-visible:ring-ring group-hover/pick:shown"
 						>
-							<HugeiconsIcon icon={Cancel01Icon} class="h-3 w-3" />
+							<X class="h-3 w-3" />
 						</button>
 					</div>
 				{/each}

@@ -7,8 +7,7 @@
 	// SQLite once typing stops, and the presence thread re-pushes the card at once from there
 	// (`set_discord_config`). Discord drops updates that arrive too close together, which is the
 	// other reason not to write on every keystroke.
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { ArrowTurnBackwardIcon } from '@hugeicons/core-free-icons';
+	import { Undo2 } from '@lucide/svelte';
 	import { untrack, type Snippet } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -310,7 +309,7 @@
 			disabled={isDefault}
 			onclick={reset}
 		>
-			<HugeiconsIcon icon={ArrowTurnBackwardIcon} class="h-3.5 w-3.5" />
+			<Undo2 class="h-3.5 w-3.5" />
 			{t('settings.discord.reset')}
 		</Button>
 	</aside>

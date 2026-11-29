@@ -1,12 +1,13 @@
-// Self-check for the icon set (`mapping.ts`, `index.ts`, `Icon.svelte` and the brand logos), run
-// by `pnpm test`:
+// Self-check for the icon set (`mapping.ts`, `index.ts`, `Icon.svelte`, the brand logos and the
+// app's own icons in `local/`), run by `pnpm test`:
 //
 //     node --experimental-strip-types ui/src/lib/icons/icons.check.ts
 //
 // What it guards: the move from HugeIcons to Lucide is a codemod driven by ICON_MAP, so a name
 // with no entry, or an entry pointing at a Lucide export that isn't there, would only show up as a
-// broken import in some file far from here. And the brand logos are passed around as if they were
-// Lucide icons (a settings tab takes either), so they have to answer to the same props.
+// broken import in some file far from here. And the brand logos and local icons are passed around
+// as if they were Lucide icons (a settings tab takes either), so they have to answer to the same
+// props.
 //
 // @ts-nocheck: it reads the sources with node:fs, and ui/ has no Node types for svelte-check.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -51,18 +52,26 @@ const lucide = new Set(
 );
 ok(lucide.size > 1000, 'found the Lucide icon index');
 
-// A brand target has to be a component that `$lib/icons` exports, backed by a file that is there.
+// A brand or local target has to be a component that `$lib/icons` exports, backed by a file that
+// is there: a logo in brands/, one of the app's own icons in local/.
 const BRAND = 'brand:';
+const LOCAL = 'local:';
+const FOLDER: Record<string, string> = { [BRAND]: 'brands', [LOCAL]: 'local' };
 const index = read(here, 'index.ts');
 const exported = new Set(
 	[...index.matchAll(/export \{([^}]*)\}/g)].flatMap((m) => m[1].split(',').map((s) => s.trim()))
 );
-const brandFile = (name: string): string | undefined => {
-	const file = index.match(new RegExp(`import ${name} from '\\./(brands/\\w+\\.svelte)'`))?.[1];
+const ownFile = (prefix: string, name: string): string | undefined => {
+	const re = new RegExp(`import ${name} from '\\./(${FOLDER[prefix]}/\\w+\\.svelte)'`);
+	const file = index.match(re)?.[1];
 	return file && exported.has(name) && existsSync(join(here, file)) ? file : undefined;
 };
+const prefixOf = (to: string) => [BRAND, LOCAL].find((p) => to.startsWith(p));
 const dangling = Object.entries(ICON_MAP)
-	.filter(([, to]) => (to.startsWith(BRAND) ? !brandFile(to.slice(BRAND.length)) : !lucide.has(to)))
+	.filter(([, to]) => {
+		const prefix = prefixOf(to);
+		return prefix ? !ownFile(prefix, to.slice(prefix.length)) : !lucide.has(to);
+	})
 	.map(([from, to]) => `${from} → ${to}`);
 ok(dangling.length === 0, `ICON_MAP targets that don't exist:\n  ${dangling.join('\n  ')}`);
 
@@ -79,14 +88,16 @@ const load = async (file: string) => {
 	return (await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)).default;
 };
 const Icon = await load('Icon.svelte');
-const brands = new Set(
-	Object.values(ICON_MAP)
-		.filter((to) => to.startsWith(BRAND))
-		.map((to) => to.slice(BRAND.length))
-);
+const targets = (prefix: string) =>
+	new Set(
+		Object.values(ICON_MAP)
+			.filter((to) => to.startsWith(prefix))
+			.map((to) => to.slice(prefix.length))
+	);
+const brands = targets(BRAND);
 ok(brands.size === 4, 'the four brand logos are mapped');
 for (const name of brands) {
-	const Logo = await load(brandFile(name)!);
+	const Logo = await load(ownFile(BRAND, name)!);
 	const plain = render(Logo).body;
 	ok(plain.includes('width="24"') && plain.includes('height="24"'), `${name} is 24px by default`);
 	ok(plain.includes('fill="currentColor"'), `${name} takes the text colour by default`);
@@ -100,6 +111,26 @@ for (const name of brands) {
 	ok(sized.includes('fill="#1db954"'), `${name} takes color`);
 	ok(sized.includes('class="h-4 w-4"'), `${name} takes class`);
 	ok(!/stroke/i.test(sized), `${name} accepts strokeWidth and ignores it`);
+}
+
+// --- so does a local icon, drawn with a stroke like Lucide's -------------------------------------
+const locals = targets(LOCAL);
+ok(locals.size === 2, 'the two 15-second skips are mapped');
+for (const name of locals) {
+	const Glyph = await load(ownFile(LOCAL, name)!);
+	const plain = render(Glyph).body;
+	ok(plain.includes('width="24"') && plain.includes('height="24"'), `${name} is 24px by default`);
+	ok(plain.includes('stroke="currentColor"') && plain.includes('fill="none"'), `${name} is a stroke in the text colour`);
+	ok(plain.includes('stroke-width="2"'), `${name} has Lucide's stroke width by default`);
+	ok(plain.includes('aria-hidden="true"'), `${name} is decorative`);
+	ok(/<path d="M[^"]+"/.test(plain), `${name} carries its paths`);
+
+	const props = { icon: Glyph, size: 16, color: '#1db954', class: 'h-4 w-4', strokeWidth: 1.5 };
+	const sized = render(Icon, { props }).body;
+	ok(sized.includes('width="16"') && sized.includes('height="16"'), `${name} takes size`);
+	ok(sized.includes('stroke="#1db954"'), `${name} takes color`);
+	ok(sized.includes('class="h-4 w-4"'), `${name} takes class`);
+	ok(sized.includes('stroke-width="1.5"'), `${name} takes strokeWidth`);
 }
 
 console.log('ok');

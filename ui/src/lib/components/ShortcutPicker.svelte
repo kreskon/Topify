@@ -5,8 +5,8 @@
 	// grid, or ⋯ → Add to shortcuts — wire a search box in here if that turns out to be the common case.
 	import { fade, scale } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { Cancel01Icon, Tick02Icon, Add01Icon } from '@hugeicons/core-free-icons';
+	import { X, Check, Plus } from '@lucide/svelte';
+	import Icon from '$lib/icons/Icon.svelte';
 	import { thumb } from '$lib/thumb';
 	import { addPick, library, loadLibrary, personal } from '$lib/player.svelte';
 	import { mergeSaved } from '$lib/personal';
@@ -44,7 +44,7 @@
 				onclick={onclose}
 				aria-label={t('a11y.close')}
 			>
-				<HugeiconsIcon icon={Cancel01Icon} class="h-4 w-4" />
+				<X class="h-4 w-4" />
 			</button>
 		</div>
 		<!-- svelte-ignore a11y_autofocus -->
@@ -80,11 +80,8 @@
 								<div class="truncate text-xs text-muted-foreground">{item.subtitle}</div>
 							{/if}
 						</div>
-						<!-- altIcon/showAlt, not a ternary on `icon`: HugeiconsIcon freezes `icon` at mount. -->
-						<HugeiconsIcon
-							icon={Add01Icon}
-							altIcon={Tick02Icon}
-							showAlt={on}
+						<Icon
+							icon={on ? Check : Plus}
 							class="h-4 w-4 shrink-0 {on ? 'text-primary' : 'text-muted-foreground'}"
 						/>
 					</button>
