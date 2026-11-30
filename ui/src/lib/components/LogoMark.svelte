@@ -1,23 +1,22 @@
 <script module lang="ts">
-	// Topify's logo (`assets/favicon.svg`): six pieces of a pinwheel, clockwise from the top, in the
-	// mark's own 270x265 units; VIEWBOX centres it in a 270x270 square, 2.5 units clear top and
-	// bottom. `tone` stands in for each piece's pink in one colour, from the darkest (#C21F7A, 1) to
-	// the lightest (#FF9BC8, .45), evenly by lightness. The two fillets ride with the square of their
-	// colour, in one outline with it. Pieces that touch share their edge to the hundredth and never
-	// overlap: being translucent, an overlap would show darker.
+	// Topify's logo (`assets/favicon.svg`): six pieces of a pinwheel, clockwise from the top, on a
+	// square grid of 85-unit cells with a 100x100 opening in the middle, 270x270 in all. The corner
+	// quarters are true arcs of radius 85; the two inner fillets are arcs of radius 30, tangent to the
+	// edges they join. `tone` stands in for each piece's pink in one colour, from the darkest
+	// (#C2026B, 1) to the lightest (#FE8EBE, .45), evenly by lightness. The two fillets ride with the
+	// square of their colour, in one outline with it. Pieces that touch share their edge exactly and
+	// never overlap: being translucent, an overlap would show darker. The same paths are repeated in
+	// favicon.svg, the Discord badge and the app icon source; `logo.check.mjs` keeps them in step.
 	export const PIECES = [
-		{ d: 'M100 0H185V84H100Z', tone: 0.45 },
-		{ d: 'M185 0C231.105 0 270 40.1451 270 84H185Z', tone: 0.63 },
-		{
-			d: 'M153.95 84H270V168H185V113.98C179.18 96.48 173.27 88.84 153.95 84Z',
-			tone: 0.82
-		},
-		{ d: 'M85 181H170V265H85Z', tone: 1 },
-		{ d: 'M85 265C39.08 265 0.57 225.01 0 181H85Z', tone: 0.63 },
-		{ d: 'M0 97H85V154.83C90.31 169.36 96.14 176.45 112.15 181H0Z', tone: 1 }
+		{ d: 'M100 0H185V85H100Z', tone: 0.45 },
+		{ d: 'M185 0A85 85 0 0 1 270 85H185Z', tone: 0.63 },
+		{ d: 'M155 85H270V170H185V115A30 30 0 0 0 155 85Z', tone: 0.82 },
+		{ d: 'M85 185H170V270H85Z', tone: 1 },
+		{ d: 'M85 270A85 85 0 0 1 0 185H85Z', tone: 0.63 },
+		{ d: 'M0 100H85V155A30 30 0 0 0 115 185H0Z', tone: 1 }
 	] as const;
 
-	export const VIEWBOX = '0 -2.5 270 270';
+	export const VIEWBOX = '0 0 270 270';
 
 	// Where two shapes meet, each covers the pixel on the edge only in part, so the page shows
 	// through a hairline between them. One path is one shape to the rasteriser (the pieces all run
