@@ -30,7 +30,7 @@
 >
 	<path d={SILHOUETTE} fill-opacity={DIM} />
 	<path class="rest" d={SOLID} fill-opacity="0" />
-	<!-- At rest (reduced motion) each piece keeps its tone, so the loader is the logo. -->
+	<!-- At rest (reduced motion) each piece keeps its tone: the logo in blocks, one shade a piece. -->
 	<g>
 		{#each PIECES as { d, tone } (d)}
 			<path {d} fill-opacity={over(tone, DIM)} class:solid={tone === 1} />
