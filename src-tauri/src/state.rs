@@ -5018,9 +5018,33 @@ impl AppState {
     /// Every writer of the player's crossfade routes through here (startup is the exception: no
     /// room can exist yet), or turning the setting on from Settings mid-room would put the fade
     /// straight back. Per `Player::set_crossfade`, this takes effect from the next transition.
-    pub async fn apply_crossfade(&self) {
+    pub async fn apply_crossfade(self: &Arc<Self>) {
         let secs = if self.lt.in_room().await { None } else { saved_crossfade(&self.db) };
-        self.player.set_crossfade(secs);
+        if !self.player.set_crossfade(secs) {
+            return;
+        }
+        // Crossfading turned on or off with the next track already primed for the other mode.
+        // Turning it off drops the idle deck's preload while `lookahead_loaded` still names that
+        // track, so at EOF `on_track_ended` takes it as primed and trusts `is_idle()`, which can
+        // still read false right at EOF: nothing loads, and the new title sits over a silent
+        // player. Turning it on leaves an mpv append where a preload belongs (no fade). Prime it
+        // again in the new mode, the way the karaoke model switch does. The same holds for the
+        // Settings switch and for a host opening a room mid-song.
+        // Spawned: callers don't wait on a resolve.
+        let me = self.clone();
+        tauri::async_runtime::spawn(async move {
+            let gen = me.generation.load(Ordering::SeqCst);
+            {
+                let mut q = me.queue.lock().await;
+                if q.lookahead_loaded.take().is_none() {
+                    return;
+                }
+                q.lookahead_is_karaoke = false;
+                q.lookahead_karaoke_model = None;
+                let _ = me.player.clear_playlist();
+            }
+            me.prime_lookahead(gen).await;
+        });
     }
 
     /// Host: seed a freshly-created room with whatever we're currently playing.
