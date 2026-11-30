@@ -104,9 +104,10 @@ done < <(gh release list --repo "$REPO" --limit 50 --json tagName --jq '.[].tagN
 [ -z "$HIGHEST" ] || semver_gt "$VERSION" "$HIGHEST" \
   || die "$VERSION is not above the newest published release (${HIGHEST:-none}). Installed users would never be prompted"
 
-# The beta channel's manifest lives on this release, and the workflows fail an RC without it.
-gh release view beta --repo "$REPO" >/dev/null 2>&1 \
-  || die "no \`beta\` release to hold the beta channel's manifest. Create it once, see RELEASING.md §8"
+# The beta channel's manifest lives on this release, and the workflows fail an RC without it. Only
+# an RC: a release never touches it, and Topify has no beta channel yet.
+[ "$RC" = 0 ] || gh release view beta --repo "$REPO" >/dev/null 2>&1 \
+  || die "no \`beta\` release to hold the beta channel's manifest. Create it once before an RC"
 
 echo "    clean tree, pushed, $VERSION > ${HIGHEST:-none}"
 
