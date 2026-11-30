@@ -930,7 +930,7 @@ impl Orchestrator {
         // Dev builds only: refuse every file's tail, the way the networks in #802 do, so the HLS
         // fallback can be walked through on a network that doesn't cut anything off.
         #[cfg(debug_assertions)]
-        if content_length.is_some() && std::env::var_os("LIMUSIC_CUT_FILE_STREAMS").is_some() {
+        if content_length.is_some() && std::env::var_os("TOPIFY_CUT_FILE_STREAMS").is_some() {
             return false;
         }
         match req.send().await {
