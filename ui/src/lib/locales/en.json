@@ -682,6 +682,8 @@
 			"blur_playlist_header_hint": "Show a playlist's cover blurred behind its header. Smooths out covers that look pixelated stretched to the full width.",
 			"now_playing_pill": "Now playing button",
 			"now_playing_pill_hint": "Show a button to jump back to the playing song when it's scrolled out of view, in a playlist or the queue.",
+			"smooth_sidebar": "Smooth sidebar",
+			"smooth_sidebar_hint": "Slide the sidebar open and shut. Off, it snaps to its new width at once.",
 			"theater_clock": "Theater mode clock",
 			"theater_clock_hint": "Show the time in a corner of theater mode, for when it fills a screen and the system clock is out of sight.",
 			"theater_clock_side": "Clock corner",

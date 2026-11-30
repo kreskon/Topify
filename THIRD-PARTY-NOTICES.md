@@ -145,3 +145,25 @@ SOFTWARE.
 ## Simple Icons
 
 - The Discord, Last.fm, Spotify and YouTube logos (`ui/src/lib/icons/brands/`) use path data from [Simple Icons](https://github.com/simple-icons/simple-icons) 16.39.0, under CC0 1.0, which asks for no notice; the logos themselves are their owners' trademarks.
+
+# Third-party notices: fonts and colour themes
+
+## Fonts
+
+- The interface fonts bundled with the app, unmodified, from the [Fontsource](https://fontsource.org)
+  packages: Onest, Inter, Open Sans, Montserrat, Nunito, IBM Plex Sans, Roboto Condensed, Exo 2,
+  JetBrains Mono, Google Sans and Syne. Each is under the
+  [SIL Open Font License 1.1](https://openfontlicense.org), © its authors as named in the font files.
+
+## Colour themes
+
+- The Lo-fi, Nocturne, City Pop, Vinyl, Ambient and Acoustic themes take their colours from open
+  palettes. Some in-between shades are mixed from them, and some accent and text colours are darkened
+  in light mode for contrast (`ui/src/routes/layout.css`).
+  - Lo-fi: [Catppuccin](https://github.com/catppuccin/catppuccin) Latte and Mocha, MIT.
+  - Nocturne: [Dracula](https://github.com/dracula/dracula-theme) and its light Alucard, MIT.
+  - City Pop: [Tokyo Night](https://github.com/enkia/tokyo-night-vscode-theme), MIT; the light
+    variant from the Day style of [tokyonight.nvim](https://github.com/folke/tokyonight.nvim), Apache-2.0.
+  - Vinyl: [Gruvbox](https://github.com/morhetz/gruvbox), MIT/X11.
+  - Ambient: [Nord](https://github.com/nordtheme/nord), MIT.
+  - Acoustic: [Everforest](https://github.com/sainnhe/everforest), MIT.

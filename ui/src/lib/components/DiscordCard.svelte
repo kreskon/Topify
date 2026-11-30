@@ -11,11 +11,11 @@
 	import { Ellipsis, EighthNotes } from '@lucide/svelte';
 	import { t } from '$lib/i18n.svelte';
 	import { thumb } from '$lib/thumb';
-	// The bundled logo, not `appIcon.src`: the badge Rust sends is a fixed URL to the repo's own
-	// icon, so a user who replaced their app icon (#173) must not see that reflected here.
+	// The badge Rust sends (a fixed URL to the repo's own), not `appIcon.src`: a user who replaced
+	// their app icon (#173) must not see that reflected here. Offline, the bundled logo stands in.
 	import topifyLogo from '$lib/assets/favicon.svg';
 	import type { DiscordConfig, PreviewTrack } from '$lib/discord';
-	import { cardText, cardLink, BUTTON_LABELS } from '$lib/discord';
+	import { cardText, cardLink, BADGE_URL, BUTTON_LABELS } from '$lib/discord';
 
 	let {
 		cfg,
@@ -82,6 +82,7 @@
 
 	const art = $derived(thumb(track.thumbnail, 128));
 	const badge = $derived(cfg.cover && cfg.badge);
+	let badgeFailed = $state(false);
 	const pct = $derived(duration > 0 ? Math.min(100, (position / duration) * 100) : 0);
 
 	function clock(secs: number) {
@@ -127,7 +128,8 @@
 				{#if badge}
 					<!-- Discord draws `small_image` as a circle clipped to the artwork's bottom-right. -->
 					<img
-						src={topifyLogo}
+						src={badgeFailed ? topifyLogo : BADGE_URL}
+						onerror={() => (badgeFailed = true)}
 						alt=""
 						class="absolute -right-1 -bottom-1 size-[22px] rounded-full ring-2 ring-[#232428]"
 						draggable="false"

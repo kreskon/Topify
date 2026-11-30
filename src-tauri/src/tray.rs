@@ -201,7 +201,7 @@ mod imp {
     }
 
     pub fn init(app: &AppHandle) -> tauri::Result<()> {
-        let icon = crate::appicon::current(app).map(|i| icon_pixmap(&i)).unwrap_or_default();
+        let icon = crate::appicon::tray(app).map(|i| icon_pixmap(&i)).unwrap_or_default();
         let tray = TopifyTray { app: app.clone(), playing: false, icon };
         // Registering with the StatusNotifierWatcher is async and can outlive setup(); a failure
         // here costs the tray, not the app, so it's logged rather than propagated.
@@ -296,7 +296,7 @@ mod imp {
                     show_main(tray.app_handle());
                 }
             });
-        if let Some(icon) = crate::appicon::current(app) {
+        if let Some(icon) = crate::appicon::tray(app) {
             builder = builder.icon(sized(&icon));
         }
         let tray = builder.build(app)?;

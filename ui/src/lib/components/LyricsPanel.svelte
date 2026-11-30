@@ -7,6 +7,7 @@
 	import LyricsView from './LyricsView.svelte';
 	import { ui } from '$lib/player.svelte';
 	import { t } from '$lib/i18n.svelte';
+	import { appearance } from '$lib/theme.svelte';
 
 	let { onClose, queueOpen = false }: { onClose: () => void; queueOpen?: boolean } = $props();
 
@@ -34,7 +35,7 @@
 	class={expanded
 		? // ponytail: left offsets mirror Sidebar's w-16/lg:w-60 (and its manual collapse), right
 			// offset mirrors QueuePanel's w-80 — keep in sync if those change.
-			`absolute inset-y-0 left-16 right-0 z-30 flex h-full flex-col border-l bg-card/95 shadow-2xl ${ui.sidebarCollapsed ? '' : 'lg:left-60'} ${queueOpen ? 'lg:right-80' : ''}`
+			`absolute inset-y-0 left-16 right-0 z-30 flex h-full flex-col border-l bg-card/95 shadow-2xl ${ui.sidebarCollapsed ? '' : 'lg:left-60'} ${appearance.smoothSidebar ? 'transition-[left] duration-200 ease-out motion-reduce:transition-none' : ''} ${queueOpen ? 'lg:right-80' : ''}`
 		: `absolute inset-y-0 right-0 z-30 flex h-full w-80 max-w-[80vw] flex-col border-l bg-card/95 shadow-2xl ${queueOpen ? 'lg:right-80' : ''}`}
 >
 	<div data-side-panel-header class="flex items-center justify-between border-b px-4 py-3">

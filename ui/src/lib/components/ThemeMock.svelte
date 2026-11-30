@@ -35,6 +35,7 @@
 
 <div
 	class="mock theme-{id} {dark ? 'dark' : ''}"
+	class:hue-tint={overrides.hue !== null}
 	style:--primary={isM3 ? null : overrides.accent}
 	style:--primary-foreground={fg}
 	style:--accent={isM3 ? null : overrides.accent}

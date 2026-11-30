@@ -82,7 +82,8 @@ const TABLE: [SettingsTab, K | null, Row[]][] = [
 			['settings.themes.zoom', 'settings.themes.zoom_hint'],
 			['settings.themes.app_icon', 'settings.themes.app_icon_hint'],
 			['settings.themes.blur_playlist_header', 'settings.themes.blur_playlist_header_hint'],
-			['settings.themes.now_playing_pill', 'settings.themes.now_playing_pill_hint']
+			['settings.themes.now_playing_pill', 'settings.themes.now_playing_pill_hint'],
+			['settings.themes.smooth_sidebar', 'settings.themes.smooth_sidebar_hint']
 		]
 	],
 	[

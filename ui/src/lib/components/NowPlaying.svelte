@@ -474,7 +474,9 @@
 		? ''
 		: 'bg-background'} {stage ? '' : 'justify-center px-4 py-4 sm:px-6 sm:py-6 lg:px-10'} {ui.sidebarCollapsed
 		? ''
-		: 'lg:left-60'} {inset}"
+		: 'lg:left-60'} {appearance.smoothSidebar
+		? 'transition-[left] duration-200 ease-out motion-reduce:transition-none'
+		: ''} {inset}"
 >
 	<!-- The ambient light (Settings > Video): the video's colours spilling into the view around it. Not
 	     under theater mode, which covers this view. -->

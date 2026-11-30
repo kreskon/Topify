@@ -17,6 +17,7 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 import { logUi } from './errlog';
 import { hexToHsv, hexToOklch, isLight } from './color';
 import { artworkAccent, toAccent, warmAccent } from './artcolor';
+import { migrateFont, migrateThemeId } from './theme-migrate';
 import {
 	allowFontFile,
 	getMatugenTheme,
@@ -27,24 +28,28 @@ import {
 
 export type ThemeId =
 	| 'default'
-	| 'catppuccin'
-	| 'tokyonight'
-	| 'caffeine'
-	| 'neon'
-	| 'breeze'
+	| 'lofi'
+	| 'nocturne'
+	| 'citypop'
+	| 'vinyl'
+	| 'ambient'
+	| 'acoustic'
 	| 'amoled'
 	| 'material';
 
-// `color` is just the picker swatch.
+// `color` is just the picker swatch: the theme's dark-mode accent.
 type Theme = { id: ThemeId; label: string; color: string };
 
+// Labels are names, the same in every language. A renamed or removed id is mapped over in
+// theme-migrate.ts.
 export const THEMES: Theme[] = [
-	{ id: 'default', label: 'Default', color: 'oklch(0.514 0.222 16.935)' },
-	{ id: 'catppuccin', label: 'Catppuccin', color: 'oklch(0.5547 0.2503 297.0156)' },
-	{ id: 'tokyonight', label: 'Tokyo Night', color: 'oklch(0.3593 0.0513 273.1802)' },
-	{ id: 'caffeine', label: 'Caffeine', color: 'oklch(0.4341 0.0392 41.9938)' },
-	{ id: 'neon', label: 'Neon', color: 'oklch(0.6726 0.2904 341.4084)' },
-	{ id: 'breeze', label: 'Breeze', color: 'oklch(0.7227 0.1920 149.5793)' },
+	{ id: 'default', label: 'Default', color: 'oklch(0.7 0.218 355)' },
+	{ id: 'lofi', label: 'Lo-fi', color: 'oklch(0.7871 0.1187 304.77)' },
+	{ id: 'nocturne', label: 'Nocturne', color: 'oklch(0.7420 0.1485 301.88)' },
+	{ id: 'citypop', label: 'City Pop', color: 'oklch(0.7190 0.1322 264.20)' },
+	{ id: 'vinyl', label: 'Vinyl', color: 'oklch(0.7311 0.1820 51.69)' },
+	{ id: 'ambient', label: 'Ambient', color: 'oklch(0.7746 0.0622 217.47)' },
+	{ id: 'acoustic', label: 'Acoustic', color: 'oklch(0.7732 0.0906 125.78)' },
 	{ id: 'amoled', label: 'AMOLED', color: 'oklch(0 0 0)' },
 	{ id: 'material', label: 'Material You', color: 'oklch(0.4955 0.1305 293.7091)' }
 ];
@@ -60,14 +65,20 @@ const LEGACY_ACCENTS: Record<string, string | null> = {
 	teal: '#54e9d2'
 };
 
-/** Font stacks bundled with the app (imported in layout.css). "System" needs no download. */
+/** Font stacks bundled with the app (imported in layout.css). "System" needs no download. Chosen
+ *  by npm downloads among fonts with Cyrillic, one per style: modern grotesk (Onest, the
+ *  default), neutral grotesk, humanist, geometric, rounded, technical, condensed, futuristic and
+ *  monospace. */
 export const FONTS: { label: string; value: string }[] = [
-	{ label: 'Oxanium', value: "'Oxanium Variable', sans-serif" },
-	{ label: 'IBM Plex Sans', value: "'IBM Plex Sans Variable', sans-serif" },
+	{ label: 'Onest', value: "'Onest Variable', sans-serif" },
+	{ label: 'Inter', value: "'Inter Variable', sans-serif" },
+	{ label: 'Open Sans', value: "'Open Sans Variable', sans-serif" },
 	{ label: 'Montserrat', value: "'Montserrat Variable', sans-serif" },
-	{ label: 'Outfit', value: "'Outfit Variable', sans-serif" },
-	{ label: 'DM Sans', value: "'DM Sans Variable', sans-serif" },
-	{ label: 'Google Sans', value: "'Google Sans Variable', sans-serif" },
+	{ label: 'Nunito', value: "'Nunito Variable', sans-serif" },
+	{ label: 'IBM Plex Sans', value: "'IBM Plex Sans Variable', sans-serif" },
+	{ label: 'Roboto Condensed', value: "'Roboto Condensed Variable', sans-serif" },
+	{ label: 'Exo 2', value: "'Exo 2 Variable', sans-serif" },
+	{ label: 'JetBrains Mono', value: "'JetBrains Mono Variable', monospace" },
 	{ label: 'System', value: 'ui-sans-serif, system-ui, sans-serif' }
 ];
 
@@ -89,6 +100,8 @@ const APPEARANCE_KEY = 'appearance';
 const PALETTE_CLASSES = THEMES.map((t) => `theme-${t.id}`);
 /** Set on <html> while the artwork tint is live; the fill rules in layout.css hang off it. */
 const TINT_CLASS = 'art-tint';
+/** Set on <html> while the background tint (`custom.hue`) is: gives the default greys a chroma. */
+const HUE_TINT_CLASS = 'hue-tint';
 const MATUGEN_STYLE_ID = 'topify-matugen';
 const ACCENT_VARS = ['--primary', '--primary-foreground', '--accent', '--accent-foreground'];
 const M3_SEED_VARS = ['--m3-seed-h', '--m3-c'];
@@ -131,6 +144,8 @@ export const appearance = $state({
 	/** The "Now playing" pill a list floats over its rows while the playing one is off screen, in
 	 *  the queue and on a playlist (#366). Off for whoever finds it in the way. */
 	nowPlayingPill: true,
+	/** The sidebar slides open and shut instead of jumping (Sidebar.svelte). Off for "instant". */
+	smoothSidebar: true,
 	/** The original now-playing view, before the redesign (title and album under the picture, a
 	 *  lit backdrop, a full-height queue/lyrics column) became the default. A new key rather than
 	 *  `stagePlayer` flipped: that one was saved as `false` for everyone, so a new default would
@@ -270,7 +285,7 @@ function apply(): void {
 	[...ACCENT_VARS, ...M3_SEED_VARS, ...CUSTOM_VARS, '--art-h'].forEach((v) =>
 		root.style.removeProperty(v)
 	);
-	root.classList.remove(...PALETTE_CLASSES, TINT_CLASS);
+	root.classList.remove(...PALETTE_CLASSES, TINT_CLASS, HUE_TINT_CLASS);
 	root.classList.add(`theme-${t.id}`); // 'default' has no rule: :root/.dark are its tokens
 
 	// The Matugen palette brings its own accent (its stylesheet sets it), so the custom one steps aside.
@@ -279,6 +294,7 @@ function apply(): void {
 	if (art) setArtVars(art);
 	if (custom.hue !== null && !(art && theme.id === 'material')) {
 		root.style.setProperty('--hue', String(custom.hue));
+		root.classList.add(HUE_TINT_CLASS);
 	}
 	if (custom.radius !== null) root.style.setProperty('--radius', `${custom.radius}rem`);
 	if (custom.fontSans) root.style.setProperty('--font-sans', custom.fontSans);
@@ -560,7 +576,10 @@ export function syncMatugen(): Promise<void> {
 /** Apply the stored theme + customization on startup (defaults to the default palette, no overrides). */
 export function initTheme(): void {
 	const stored = localStorage.getItem(KEY);
-	theme.id = THEMES.some((t) => t.id === stored) ? (stored as ThemeId) : 'default';
+	theme.id = migrateThemeId(
+		stored,
+		THEMES.map((t) => t.id)
+	) as ThemeId;
 	try {
 		const saved = JSON.parse(localStorage.getItem(CUSTOM_KEY) ?? '{}');
 		// Only keys we know about, only the shape we expect: a hand-edited or older localStorage
@@ -577,20 +596,26 @@ export function initTheme(): void {
 	} catch {
 		// unparseable — start clean
 	}
+	const [sans, heading] = [custom.fontSans, custom.fontHeading];
+	custom.fontSans = migrateFont(sans);
+	custom.fontHeading = migrateFont(heading);
+	if (custom.fontSans !== sans || custom.fontHeading !== heading) persist();
 	if (stored && stored in LEGACY_ACCENTS) {
 		const hex = LEGACY_ACCENTS[stored];
 		if (hex && !custom.accent) {
 			custom.accent = hex;
 			persist();
 		}
-		localStorage.setItem(KEY, theme.id); // migrated once, not on every launch
 	}
+	// A renamed, removed or legacy id: migrated once, not on every launch.
+	if (stored !== null && stored !== theme.id) localStorage.setItem(KEY, theme.id);
 	try {
 		const saved = JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? '{}');
 		for (const k of [
 			'artworkBackground',
 			'blurPlaylistHeader',
 			'nowPlayingPill',
+			'smoothSidebar',
 			'classicPlayer',
 			'coverLyric',
 			'coverLyricRomanized',

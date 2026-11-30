@@ -28,14 +28,33 @@ pub fn custom_path(app: &AppHandle) -> Option<PathBuf> {
 
 /// The icon the app should be wearing: the user's, or the bundled one.
 pub fn current(app: &AppHandle) -> Option<Image<'static>> {
-    let custom = custom_path(app).and_then(|p| match Image::from_path(&p) {
+    custom(app).or_else(|| bundled(app))
+}
+
+/// The tray's icon: the user's if they picked one, as everywhere else, or else the bundled mark.
+///
+/// Not the app icon: that one sets the mark on a round dark plate at about half its width, which
+/// at the notification area's 16px is a dot. A tray icon is a shape edge to edge with no plate,
+/// as Windows and macOS menu-bar guidance both have it, so the tray gets the flat mark alone.
+pub fn tray(app: &AppHandle) -> Option<Image<'static>> {
+    custom(app).or_else(bundled_tray).or_else(|| bundled(app))
+}
+
+fn custom(app: &AppHandle) -> Option<Image<'static>> {
+    custom_path(app).and_then(|p| match Image::from_path(&p) {
         Ok(img) => Some(img),
         Err(e) => {
             tracing::warn!(error = %e, path = %p.display(), "custom app icon unreadable");
             None
         }
-    });
-    custom.or_else(|| bundled(app))
+    })
+}
+
+/// The flat mark at 256px (`scripts/logo-assets.mjs`), scaled down per DPI by the tray.
+fn bundled_tray() -> Option<Image<'static>> {
+    Image::from_bytes(include_bytes!("../icons/tray.png"))
+        .inspect_err(|e| tracing::warn!(error = %e, "bundled tray mark unreadable"))
+        .ok()
 }
 
 /// The bundled icon, at a resolution worth scaling down from.
@@ -116,7 +135,9 @@ pub fn apply(app: &AppHandle) {
         crate::taskbar::set_icons(&w, &icon);
     }
     // The mini player is `skip_taskbar(true)` and undecorated, so its icon is never drawn.
-    crate::tray::set_icon(app, &icon);
+    if let Some(tray) = tray(app) {
+        crate::tray::set_icon(app, &tray);
+    }
 }
 
 /// Straight-alpha RGBA to premultiplied BGRA, one `u32` per pixel (`0xAARRGGBB`, little-endian, so
@@ -176,5 +197,31 @@ mod tests {
         assert_eq!(super::premultiplied_bgra(&[255, 255, 255, 128]), vec![0x8080_8080]);
         // Fully transparent pixels carry no colour at all.
         assert_eq!(super::premultiplied_bgra(&[255, 255, 255, 0]), vec![0]);
+    }
+
+    /// The tray's own mark decodes, is square, and is large enough to scale *down* to every tray
+    /// size (16 to 32px), never up.
+    #[test]
+    fn bundled_tray_mark_is_a_large_square() {
+        let img = super::bundled_tray().expect("tray.png decodes");
+        assert_eq!(img.width(), img.height());
+        assert!(img.width() >= 128, "tray mark is only {}px", img.width());
+    }
+
+    /// The mark reaches the edges: a tray icon is a shape, not a shape on a plate. Some pixel in
+    /// the outer eighth on each side is opaque.
+    #[test]
+    fn bundled_tray_mark_fills_its_square() {
+        let img = super::bundled_tray().expect("tray.png decodes");
+        let (w, h) = (img.width() as usize, img.height() as usize);
+        let alpha = |x: usize, y: usize| img.rgba()[(y * w + x) * 4 + 3];
+        let band = w / 8;
+        let opaque_in = |xs: std::ops::Range<usize>, ys: std::ops::Range<usize>| {
+            ys.clone().any(|y| xs.clone().any(|x| alpha(x, y) > 200))
+        };
+        assert!(opaque_in(0..band, 0..h), "left edge empty");
+        assert!(opaque_in(w - band..w, 0..h), "right edge empty");
+        assert!(opaque_in(0..w, 0..band), "top edge empty");
+        assert!(opaque_in(0..w, h - band..h), "bottom edge empty");
     }
 }
