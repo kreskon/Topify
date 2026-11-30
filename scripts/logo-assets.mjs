@@ -4,8 +4,8 @@
 //   assets/discord/badge.svg        the mark on the badge's dark disc
 //   assets/app-icon.svg             the app icon: the mark raised on a round near-black plate
 //
-// then renders them with `cargo tauri icon`: src-tauri/icons, the website's favicon and logo,
-// and the badge PNG.
+// then renders them with `cargo tauri icon`: src-tauri/icons, the tray's mark
+// (src-tauri/icons/tray.png), the website's favicon and logo, and the badge PNG.
 //
 //     node scripts/logo-assets.mjs
 //
@@ -139,13 +139,22 @@ function tauriIcon(input, out, pngSizes) {
 	execFileSync('cargo', args, { cwd: ROOT, stdio: 'inherit' });
 }
 
+const TRAY = 'tray.png';
+
 function renderPngs() {
 	const tmp = mkdtempSync(join(tmpdir(), 'topify-logo-'));
 	try {
 		// tauri makes every platform's set; keep only the files src-tauri/icons already has.
 		tauriIcon('assets/app-icon.svg', join(tmp, 'app'));
 		const icons = join(ROOT, 'src-tauri', 'icons');
-		for (const f of readdirSync(icons)) copyFileSync(join(tmp, 'app', f), join(icons, f));
+		for (const f of readdirSync(icons)) {
+			if (f !== TRAY) copyFileSync(join(tmp, 'app', f), join(icons, f));
+		}
+
+		// The tray takes the flat mark edge to edge, not the app icon: on its plate the mark is
+		// about half the icon's width, which at the tray's 16px is a dot (appicon.rs).
+		tauriIcon('ui/src/lib/assets/favicon.svg', join(tmp, 'tray'), '256');
+		copyFileSync(join(tmp, 'tray', '256x256.png'), join(icons, TRAY));
 
 		tauriIcon('ui/src/lib/assets/favicon.svg', join(tmp, 'web'), '32,128');
 		copyFileSync(join(tmp, 'web', '32x32.png'), join(ROOT, 'website', 'public', 'favicon.png'));
