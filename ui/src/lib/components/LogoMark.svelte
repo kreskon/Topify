@@ -2,19 +2,17 @@
 	// Topify's logo: six pieces of a pinwheel, clockwise from the top, on a square grid of 85-unit
 	// cells with a 100x100 opening in the middle, 270x270 in all. The corner quarters are true arcs
 	// of radius 85; the two inner fillets are arcs of radius 30, tangent to the edges they join, and
-	// ride with the square of their colour, in one outline with it. Pieces that touch share their
-	// edge exactly and never overlap. `tone` is each piece's shade in one colour, from the lightest
-	// (.45) to the darkest (1), evenly by lightness: the loader (TopifyLoader) lights the pieces one
-	// by one at these tones. The logo itself is one shape with its shade running round it.
+	// ride with the square next to them, in one outline with it. Pieces that touch share their edge
+	// exactly and never overlap. The logo is drawn as one shape with its shade running round it.
 	// scripts/logo-assets.mjs builds favicon.svg, the Discord badge and the app icon from these
 	// paths; `logo.check.mjs` fails when one of them is stale.
 	export const PIECES = [
-		{ d: 'M100 0H185V85H100Z', tone: 0.45 },
-		{ d: 'M185 0A85 85 0 0 1 270 85H185Z', tone: 0.63 },
-		{ d: 'M155 85H270V170H185V115A30 30 0 0 0 155 85Z', tone: 0.82 },
-		{ d: 'M85 185H170V270H85Z', tone: 1 },
-		{ d: 'M85 270A85 85 0 0 1 0 185H85Z', tone: 0.63 },
-		{ d: 'M0 100H85V155A30 30 0 0 0 115 185H0Z', tone: 1 }
+		{ d: 'M100 0H185V85H100Z' },
+		{ d: 'M185 0A85 85 0 0 1 270 85H185Z' },
+		{ d: 'M155 85H270V170H185V115A30 30 0 0 0 155 85Z' },
+		{ d: 'M85 185H170V270H85Z' },
+		{ d: 'M85 270A85 85 0 0 1 0 185H85Z' },
+		{ d: 'M0 100H85V155A30 30 0 0 0 115 185H0Z' }
 	] as const;
 
 	export const VIEWBOX = '0 0 270 270';
@@ -24,10 +22,8 @@
 	// clockwise, so an edge two of them share cancels out): no hairlines inside it.
 	export const SILHOUETTE = PIECES.map((p) => p.d).join('');
 
-	/** The fill-opacity that takes a piece drawn over the silhouette at `base` to `tone`. */
-	export const over = (tone: number, base: number) => (tone - base) / (1 - base);
-
-	const LIGHTEST = Math.min(...PIECES.map((p) => p.tone));
+	// The light end of the shade, as a fraction of the full colour.
+	const LIGHTEST = 0.45;
 </script>
 
 <script lang="ts">
