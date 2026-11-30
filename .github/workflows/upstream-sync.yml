@@ -9,14 +9,17 @@ name: Upstream sync
 # quickly, usually on `dev` first, and porting by hand only happened when somebody noticed. The
 # six fixes cherry-picked by hand before this workflow existed are recognised by their trailers.
 #
-# WHAT IS PICKED: commits on upstream `dev` or `master` that our master does not have, oldest
+# WHAT IS PICKED: commits on upstream `dev` or `master` that our `dev` does not have, oldest
 # first, that are not merges, not already here (a `(cherry picked from commit ...)` trailer on
-# master or the sync branch, or an identical patch), not in `.github/upstream-skip.txt`, and typed
+# dev or the sync branch, or an identical patch), not in `.github/upstream-skip.txt`, and typed
 # fix, perf or security. A revert of a fix we took is picked too, or we would keep upstream's
 # mistake. A fix that touches only what Topify removed (the author's lyrics service, device link,
 # upstream's website: REMOVED_AREAS in the script) is listed as not applicable instead.
 #
-# HOW: `git cherry-pick -x` onto `upstream/fixes-<date>` from master, keeping the upstream author
+# WHERE THEY LAND: the pull request goes into `dev`, not `master`. Upstream's fixes are often
+# hours old and untried, so they wait on dev for a test build and reach master with a release.
+#
+# HOW: `git cherry-pick -x` onto `upstream/fixes-<date>` from dev, keeping the upstream author
 # with a bot committer, then `scripts/rebrand.pl` over the files the pick touched and closing
 # keywords in its message ("Closes #788", which merged here would close Topify's #788) turned
 # into plain "Upstream issue: limusic 788" (no link, so nothing shows on upstream's issue either),
@@ -25,7 +28,7 @@ name: Upstream sync
 # open, later runs add to its branch instead of opening another. Conflicts and upstream's open
 # `bug` issues go to one tracking issue labelled `upstream`, whose body each run rewrites.
 #
-# RE-RUNNING IS SAFE: what is already on master or the branch is never picked twice, the pull
+# RE-RUNNING IS SAFE: what is already on dev or the branch is never picked twice, the pull
 # request and the issue are found again rather than recreated, and a body is only edited when its
 # content changed. Closing the pull request unmerged does not turn its fixes down: the next run
 # picks them again. To turn one down, add it to the skip list with the reason.

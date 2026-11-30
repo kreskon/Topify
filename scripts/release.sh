@@ -76,8 +76,9 @@ CARGO_VERSION="$(sed -n 's/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -1)"
 git diff --quiet && git diff --cached --quiet \
   || die "uncommitted changes to tracked files. Commit or stash them first"
 
-# THE rule. `gh release create` creates the tag from whatever the REMOTE master points at, so
-# releasing without pushing tags code the binaries were not built from.
+# THE rule. `gh release create --target master` creates the tag from whatever the REMOTE master
+# points at, so releasing without pushing tags code the binaries were not built from. The target
+# is spelled out: without it the tag goes on the default branch, and work in progress lives on dev.
 git fetch --quiet origin master
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/master)" ] \
   || die "HEAD ($(git rev-parse --short HEAD)) is not origin/master ($(git rev-parse --short origin/master)). Run: git push origin master"
@@ -126,6 +127,7 @@ echo "==> Publishing GitHub release $TAG…"
 PRE=(); [ "$RC" = 0 ] || PRE=(--prerelease)
 gh release create "$TAG" \
   --repo "$REPO" \
+  --target master \
   --title "$TAG" \
   --notes "$NOTES" \
   --latest=false \
