@@ -1,0 +1,58 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+<!-- Source of the app icon (src-tauri/icons). Regenerate with `cargo tauri icon assets/app-icon.svg -o <dir>`
+     and copy over only the files src-tauri/icons already has. The mark is LogoMark.svelte's, at x2 (540 px),
+     lifted 4 px off centre to sit over its own shadow, on a round near-black plate. -->
+<defs>
+  <linearGradient id="plate-fill" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#34333a"/><stop offset=".5" stop-color="#151417"/><stop offset="1" stop-color="#050506"/>
+  </linearGradient>
+  <radialGradient id="dome" cx=".5" cy=".1" r=".8">
+    <stop offset="0" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#fff" stop-opacity=".32"/><stop offset=".45" stop-color="#fff" stop-opacity=".03"/><stop offset="1" stop-color="#fff" stop-opacity=".08"/>
+  </linearGradient>
+  <linearGradient id="gloss" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="270">
+    <stop offset="0" stop-color="#fff" stop-opacity=".24"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".16"/>
+  </linearGradient>
+  <clipPath id="mark"><path d="M100 0H185V85H100ZM185 0A85 85 0 0 1 270 85H185ZM155 85H270V170H185V115A30 30 0 0 0 155 85ZM85 185H170V270H85ZM85 270A85 85 0 0 1 0 185H85ZM0 100H85V155A30 30 0 0 0 115 185H0Z"/></clipPath>
+  <filter id="plate-shadow" x="-10%" y="-10%" width="120%" height="125%" color-interpolation-filters="sRGB">
+    <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#000" flood-opacity=".4"/>
+  </filter>
+  <!-- Raised mark: a soft light along its top edges, a shade along its bottom edges, a shadow under it. -->
+  <filter id="emboss" x="-20%" y="-20%" width="140%" height="150%" color-interpolation-filters="sRGB">
+    <feOffset in="SourceAlpha" dy="8" result="down"/>
+    <feComposite in="SourceAlpha" in2="down" operator="out"/>
+    <feGaussianBlur stdDeviation="2.5" result="top-edge"/>
+    <feFlood flood-color="#fff" flood-opacity=".5"/>
+    <feComposite in2="top-edge" operator="in"/>
+    <feComposite in2="SourceAlpha" operator="in" result="light"/>
+    <feOffset in="SourceAlpha" dy="-10" result="up"/>
+    <feComposite in="SourceAlpha" in2="up" operator="out"/>
+    <feGaussianBlur stdDeviation="4" result="bottom-edge"/>
+    <feFlood flood-color="#3a0020" flood-opacity=".38"/>
+    <feComposite in2="bottom-edge" operator="in"/>
+    <feComposite in2="SourceAlpha" operator="in" result="shade"/>
+    <feGaussianBlur in="SourceAlpha" stdDeviation="14"/>
+    <feOffset dy="16" result="drop"/>
+    <feFlood flood-color="#000" flood-opacity=".55"/>
+    <feComposite in2="drop" operator="in" result="shadow"/>
+    <feMerge><feMergeNode in="shadow"/><feMergeNode in="SourceGraphic"/><feMergeNode in="shade"/><feMergeNode in="light"/></feMerge>
+  </filter>
+</defs>
+<circle cx="512" cy="512" r="460" fill="url(#plate-fill)" filter="url(#plate-shadow)"/>
+<circle cx="512" cy="512" r="460" fill="url(#dome)"/>
+<circle cx="512" cy="512" r="457" fill="none" stroke="url(#rim)" stroke-width="6"/>
+<g filter="url(#emboss)">
+  <g transform="translate(242 238) scale(2)">
+    <path d="M100 0H185V85H100ZM185 0A85 85 0 0 1 270 85H185ZM155 85H270V170H185V115A30 30 0 0 0 155 85ZM85 185H170V270H85ZM85 270A85 85 0 0 1 0 185H85ZM0 100H85V155A30 30 0 0 0 115 185H0Z" fill="#EB1287"/>
+    <path d="M100 0H185V85H100Z" fill="#FE8EBE"/>
+    <path d="M185 0A85 85 0 0 1 270 85H185Z" fill="#FF54A5"/>
+    <path d="M155 85H270V170H185V115A30 30 0 0 0 155 85Z" fill="#EB1287"/>
+    <path d="M85 185H170V270H85Z" fill="#C2026B"/>
+    <path d="M85 270A85 85 0 0 1 0 185H85Z" fill="#FF54A5"/>
+    <path d="M0 100H85V155A30 30 0 0 0 115 185H0Z" fill="#C2026B"/>
+    <rect width="270" height="270" fill="url(#gloss)" clip-path="url(#mark)"/>
+  </g>
+</g>
+</svg>
