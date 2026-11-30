@@ -73,6 +73,9 @@ pub struct AppState {
     pub lt: Arc<LtSession>,
     // Serialize effect commands with the room's tempo reset, including requests already pending.
     playback_effects: Mutex<()>,
+    /// One [`Self::apply_crossfade`] at a time. Each reads its inputs (the room, the setting)
+    /// inside its turn, so the last one to write is also the last one to read.
+    crossfade_apply: Mutex<()>,
     /// mpv's on-disk audio cache dir (context/14) — wiped by the settings "Clear caches" action.
     cache_dir: std::path::PathBuf,
     /// OS media integration (MPRIS/SMTC/NowPlaying). `None` if it failed to init. context/16.
@@ -444,6 +447,24 @@ struct PrevContext {
 }
 
 impl QueueState {
+    /// Forget the primed next track and its karaoke marks, so an EOF loads it explicitly instead
+    /// of trusting a preload that is gone. True if one was primed (the caller clears the player).
+    fn forget_lookahead(&mut self) -> bool {
+        let primed = self.lookahead_loaded.take().is_some();
+        self.lookahead_is_karaoke = false;
+        self.lookahead_karaoke_model = None;
+        primed
+    }
+
+    /// A `load` just replaced mpv's playlist with the current track: nothing is primed behind it,
+    /// and the karaoke slots name only it.
+    fn loaded(&mut self, cur: crate::karaoke::PrepareRequest) {
+        self.forget_lookahead();
+        self.karaoke_cur = Some(cur);
+        self.karaoke_next = None;
+        self.karaoke_next2 = None;
+    }
+
     /// Take one row out of the queue, and its copy out of the pre-shuffle snapshot, or turning
     /// shuffle off rebuilds the queue with it back in. Matched whole, so of two copies of a song
     /// (two playlist rows, different `set_video_id`) the right one goes. Never by video id alone:
@@ -672,6 +693,7 @@ impl AppState {
             lastfm,
             queue: Mutex::new(QueueState::default()),
             playback_effects: Mutex::new(()),
+            crossfade_apply: Mutex::new(()),
             auth: tokio::sync::Mutex::default(),
             reload_mutex: tokio::sync::Mutex::default(),
             history_pinged: AtomicBool::new(false),
@@ -2480,6 +2502,8 @@ impl AppState {
                 }
             }
         };
+        // Held across the load, as `enqueue_lookahead` holds it for its enqueue and record.
+        let load_guard = self.reload_mutex.lock().await;
         if self.generation.load(Ordering::SeqCst) != gen {
             return false; // user moved on
         }
@@ -2506,7 +2530,9 @@ impl AppState {
         );
         let play_u = self.play_url(PinSlot::Current, &item.video_id, &stream_url);
         let is_karaoke = play_u != stream_url;
-        // `load` replaces mpv's playlist: nothing is queued next any more.
+        // `load` replaces mpv's playlist: nothing is queued next any more. A prime that enqueued
+        // behind the old track during the resolve must not leave its marker on a playlist this
+        // load wipes, hence the guard and `loaded` right after it.
         self.unpin_karaoke(PinSlot::Next);
         if let Some(engine) = self.karaoke_engine() {
             engine.set_playing_stream(None);
@@ -2521,6 +2547,8 @@ impl AppState {
             self.emit_error(&item.video_id, &e.to_string());
             return false;
         }
+        self.queue.lock().await.loaded(req);
+        drop(load_guard);
         // Where mpv starts, from now on: its first tick comes after the unpause, and that pause
         // flag's Play (`lt_on_play_state`) reads this. Left at the last track's position, that Play
         // told the room the music was back where this desktop last stopped.
@@ -2546,9 +2574,6 @@ impl AppState {
             let mut q = self.queue.lock().await;
             q.current_client = Some(data.stream_client.clone());
             q.current_loudness_db = data.loudness_db;
-            q.karaoke_cur = Some(req);
-            q.karaoke_next = None;
-            q.karaoke_next2 = None;
             let engine_model = self.karaoke_engine().map(|e| e.model());
             q.current_is_karaoke = is_karaoke;
             q.current_karaoke_model = if is_karaoke { engine_model } else { None };
@@ -4767,11 +4792,13 @@ impl AppState {
             // sends one too, which is why `apply_crossfade` re-reads the role instead of
             // assuming this means the room is over.
             SyncCommand::Release => {
-                self.apply_crossfade().await;
                 // Guests never prime, so whoever stops being one (promoted, or out of the room)
                 // has no gapless next track, and a new host's first track change would otherwise
-                // be a reload with a gap.
-                self.prime_lookahead(self.generation.load(Ordering::SeqCst)).await;
+                // be a reload with a gap. A crossfade flip already primes; priming again here
+                // would run two at once (`resolve` has no in flight dedupe).
+                if !self.apply_crossfade().await {
+                    self.prime_lookahead(self.generation.load(Ordering::SeqCst)).await;
+                }
             }
             SyncCommand::ApplyState(state) => {
                 self.apply_crossfade().await;
@@ -5018,9 +5045,39 @@ impl AppState {
     /// Every writer of the player's crossfade routes through here (startup is the exception: no
     /// room can exist yet), or turning the setting on from Settings mid-room would put the fade
     /// straight back. Per `Player::set_crossfade`, this takes effect from the next transition.
-    pub async fn apply_crossfade(&self) {
+    ///
+    /// One apply at a time ([`Self::crossfade_apply`]), with the inputs read inside that turn, so
+    /// a settings change and a room change landing together cannot leave a stale value last. The
+    /// mode itself only changes under the queue lock, together with forgetting the primed track:
+    /// `on_track_ended` and `enqueue_lookahead` read it under that lock, so neither ever sees the
+    /// new mode with a lookahead primed for the old one. Never call this with the queue lock held.
+    /// Lock order: `crossfade_apply`, then `lt.inner` (released again), then `queue`.
+    ///
+    /// Returns true when crossfading turned on or off, in which case a re-prime is already on its
+    /// way (spawned: callers don't wait on a resolve).
+    pub async fn apply_crossfade(self: &Arc<Self>) -> bool {
+        let _turn = self.crossfade_apply.lock().await;
         let secs = if self.lt.in_room().await { None } else { saved_crossfade(&self.db) };
-        self.player.set_crossfade(secs);
+        // On a flip, the next track was primed (or refused) for the other mode. Turning it off
+        // drops the idle deck's preload while `lookahead_loaded` still names that track, so at
+        // EOF `on_track_ended` takes it as primed and trusts `is_idle()`, which can still read
+        // false right at EOF: nothing loads, and the new title sits over a silent player. Turning
+        // it on leaves an mpv append where a preload belongs (no fade), or nothing at all where
+        // `can_enqueue` refused the append (#802). Forget it and prime again in the new mode, the
+        // way the karaoke model switch does.
+        let gen = {
+            let mut q = self.queue.lock().await;
+            if !self.player.set_crossfade(secs) {
+                return false;
+            }
+            if q.forget_lookahead() {
+                let _ = self.player.clear_playlist();
+            }
+            self.generation.load(Ordering::SeqCst)
+        };
+        let me = self.clone();
+        tauri::async_runtime::spawn(async move { me.prime_lookahead(gen).await });
+        true
     }
 
     /// Host: seed a freshly-created room with whatever we're currently playing.
@@ -6514,12 +6571,12 @@ mod tests {
     use super::{
         adopt_playlist_twins, adopt_twin, append_page, backfill_metadata, cache_horizon,
         drop_duplicates, enqueue_at, format_duration, freshen, get_url, guest_insert_index,
-        history_threshold, interleave_suggestions, is_mix, loudness_gain, merge_radio, next_index,
-        parse_duration_ms, persist_fingerprint, playlist_context, prefer_version, prev_track_title,
-        put_url, queue_fingerprint, radio_seed_for, retain_upcoming, shuffle_new_queue,
-        shuffle_upcoming, splice_radio_into, suggestion_anchor, swap_version, trim_played,
-        twin_position, unshuffled, upcoming_queued, QueueState, RepeatMode, Shuffle, VideoUrls,
-        KEEP_PLAYED, LOCAL_PLAYLIST_PREFIX, MAX_BOOST_DB,
+        history_threshold, interleave_suggestions, is_mix, karaoke_prepare_request, loudness_gain,
+        merge_radio, next_index, parse_duration_ms, persist_fingerprint, playlist_context,
+        prefer_version, prev_track_title, put_url, queue_fingerprint, radio_seed_for,
+        retain_upcoming, shuffle_new_queue, shuffle_upcoming, splice_radio_into, suggestion_anchor,
+        swap_version, trim_played, twin_position, unshuffled, upcoming_queued, QueueState,
+        RepeatMode, Shuffle, VideoUrls, KEEP_PLAYED, LOCAL_PLAYLIST_PREFIX, MAX_BOOST_DB,
     };
 
     /// The whole point of the video-URL map is answering a reopen without a round trip, so a live
@@ -7699,6 +7756,66 @@ mod tests {
         assert_eq!(q.suggestion_pivot(), 1, "nothing primed yet: the next track is held anyway");
         let q = QueueState { lookahead_loaded: Some(1), ..q };
         assert_eq!(q.suggestion_pivot(), 1);
+    }
+
+    // A crossfade flip forgets the primed next track with its karaoke marks, so the EOF that
+    // follows no longer takes it as primed and loads it explicitly instead (#694).
+    #[test]
+    fn a_crossfade_flip_forgets_the_primed_track() {
+        let mut q = QueueState {
+            items: playlist(2),
+            current: 0,
+            lookahead_loaded: Some(1),
+            lookahead_is_karaoke: true,
+            lookahead_karaoke_model: Some(karaoke::models::ModelId::DEFAULT),
+            ..QueueState::default()
+        };
+        assert!(q.forget_lookahead(), "one was primed");
+        assert_eq!(q.lookahead_loaded, None);
+        assert!(!q.lookahead_is_karaoke);
+        assert_eq!(q.lookahead_karaoke_model, None);
+        assert_ne!(
+            q.lookahead_loaded,
+            next_index(q.items.len(), q.current, q.repeat),
+            "on_track_ended's primed check"
+        );
+
+        let mut q = QueueState { items: playlist(2), current: 0, ..QueueState::default() };
+        assert!(!q.forget_lookahead(), "nothing primed");
+    }
+
+    // `start_current`'s load wipes whatever a prime appended behind the old track while the new
+    // one resolved, so the marker and the karaoke next slots go with it and the follow-up prime
+    // queues the next track again behind the new one.
+    #[test]
+    fn a_load_forgets_what_was_primed_behind_the_old_track() {
+        let req = |id: &str| {
+            let url = format!("https://example.invalid/{id}");
+            karaoke_prepare_request(id, url.clone(), &url, &std::collections::HashMap::new(), 0)
+        };
+        let mut q = QueueState {
+            items: playlist(3),
+            current: 1,
+            lookahead_loaded: Some(2),
+            lookahead_is_karaoke: true,
+            lookahead_karaoke_model: Some(karaoke::models::ModelId::DEFAULT),
+            karaoke_cur: Some(req("now")),
+            karaoke_next: Some(req("p1")),
+            karaoke_next2: Some(req("p2")),
+            ..QueueState::default()
+        };
+        q.loaded(req("p0"));
+        assert_eq!(q.lookahead_loaded, None);
+        assert!(!q.lookahead_is_karaoke);
+        assert_eq!(q.lookahead_karaoke_model, None);
+        assert!(q.karaoke_next.is_none());
+        assert!(q.karaoke_next2.is_none());
+        assert_eq!(q.karaoke_cur.as_ref().map(|r| r.video_id.as_str()), Some("p0"));
+        assert_ne!(
+            q.lookahead_loaded,
+            next_index(q.items.len(), q.current, q.repeat),
+            "on_track_ended's primed check"
+        );
     }
 
     #[test]

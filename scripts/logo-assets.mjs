@@ -80,9 +80,30 @@ ${mark}
 </g>
 </svg>
 `,
-		'assets/app-icon.svg': `<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
-<!-- Built by scripts/logo-assets.mjs from LogoMark.svelte's pieces: edit those, not this. The mark at x2
-     (540 px), lifted 4 px off centre to sit over its own shadow, on a round near-black plate. -->
+		'assets/app-icon.svg': appIcon(clip, mark, {
+			note: `The mark at x2
+     (540 px), lifted 4 px off centre to sit over its own shadow, on a round near-black plate.`,
+			r: 460,
+			place: 'translate(242 238) scale(2)'
+		}),
+		// The taskbar's cut, for 16 to 32 px, where the big one's margin and plate left the mark a
+		// third of the button: the plate edge to edge and the mark at x2.7 (729 px), still lifted.
+		'assets/app-icon-small.svg': appIcon(clip, mark, {
+			note: `The taskbar's cut
+     (16 to 32 px): the plate edge to edge and the mark at x2.7 (729 px), lifted 5 px off centre.`,
+			r: 500,
+			place: 'translate(147.5 142) scale(2.7)'
+		})
+	};
+}
+
+/**
+ * The app icon: the mark raised on a round near-black plate. `note` ends the file's comment, `r` is
+ * the plate's radius on the 1024 canvas and `place` puts the 270-unit mark on it.
+ */
+function appIcon(clip, mark, { note, r, place }) {
+	return `<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+<!-- Built by scripts/logo-assets.mjs from LogoMark.svelte's pieces: edit those, not this. ${note} -->
 <defs>
   <linearGradient id="plate-fill" x1="0" y1="0" x2="0" y2="1">
     <stop offset="0" stop-color="#34333a"/><stop offset=".5" stop-color="#151417"/><stop offset="1" stop-color="#050506"/>
@@ -121,18 +142,17 @@ ${mark}
     <feMerge><feMergeNode in="shadow"/><feMergeNode in="SourceGraphic"/><feMergeNode in="shade"/><feMergeNode in="light"/></feMerge>
   </filter>
 </defs>
-<circle cx="512" cy="512" r="460" fill="url(#plate-fill)" filter="url(#plate-shadow)"/>
-<circle cx="512" cy="512" r="460" fill="url(#dome)"/>
-<circle cx="512" cy="512" r="457" fill="none" stroke="url(#rim)" stroke-width="6"/>
+<circle cx="512" cy="512" r="${r}" fill="url(#plate-fill)" filter="url(#plate-shadow)"/>
+<circle cx="512" cy="512" r="${r}" fill="url(#dome)"/>
+<circle cx="512" cy="512" r="${r - 3}" fill="none" stroke="url(#rim)" stroke-width="6"/>
 <g filter="url(#emboss)">
-<g transform="translate(242 238) scale(2)">
+<g transform="${place}">
 ${mark}
 <rect width="270" height="270" fill="url(#gloss)" clip-path="url(#mark)"/>
 </g>
 </g>
 </svg>
-`
-	};
+`;
 }
 
 function tauriIcon(input, out, pngSizes) {
@@ -141,6 +161,25 @@ function tauriIcon(input, out, pngSizes) {
 }
 
 const TRAY = 'tray.png';
+const TASKBAR = 'taskbar.png';
+
+/** An .ico of PNG entries, `[size, png]`, in this order: tauri's codegen takes the first. */
+function writeIco(path, entries) {
+	const head = Buffer.alloc(6 + 16 * entries.length);
+	head.writeUInt16LE(1, 2);
+	head.writeUInt16LE(entries.length, 4);
+	let offset = head.length;
+	entries.forEach(([size, png], i) => {
+		const e = 6 + 16 * i;
+		head[e] = head[e + 1] = size >= 256 ? 0 : size;
+		head.writeUInt16LE(1, e + 4);
+		head.writeUInt16LE(32, e + 6);
+		head.writeUInt32LE(png.length, e + 8);
+		head.writeUInt32LE(offset, e + 12);
+		offset += png.length;
+	});
+	writeFileSync(path, Buffer.concat([head, ...entries.map(([, png]) => png)]));
+}
 
 function renderPngs() {
 	const tmp = mkdtempSync(join(tmpdir(), 'topify-logo-'));
@@ -149,8 +188,19 @@ function renderPngs() {
 		tauriIcon('assets/app-icon.svg', join(tmp, 'app'));
 		const icons = join(ROOT, 'src-tauri', 'icons');
 		for (const f of readdirSync(icons)) {
-			if (f !== TRAY) copyFileSync(join(tmp, 'app', f), join(icons, f));
+			if (f !== TRAY && f !== TASKBAR) copyFileSync(join(tmp, 'app', f), join(icons, f));
 		}
+
+		// The taskbar and Alt-Tab draw 16 to 32 px: those entries of icon.ico, and the window icon
+		// (taskbar.png, appicon.rs), are the taskbar's cut. 48 px and up stay the big icon.
+		tauriIcon('assets/app-icon-small.svg', join(tmp, 'small'), '16,24,32,256');
+		tauriIcon('assets/app-icon.svg', join(tmp, 'big'), '48,64,256');
+		const png = (cut, size) => readFileSync(join(tmp, cut, `${size}x${size}.png`));
+		writeIco(join(icons, 'icon.ico'), [
+			[32, png('small', 32)], [16, png('small', 16)], [24, png('small', 24)],
+			[48, png('big', 48)], [64, png('big', 64)], [256, png('big', 256)]
+		]);
+		copyFileSync(join(tmp, 'small', '256x256.png'), join(icons, TASKBAR));
 
 		// The tray takes the flat mark edge to edge, not the app icon: on its plate the mark is
 		// about half the icon's width, which at the tray's 16px is a dot (appicon.rs).
