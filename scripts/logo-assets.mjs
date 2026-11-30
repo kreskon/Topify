@@ -168,16 +168,53 @@ function renderPngs() {
 	}
 }
 
-// The Windows installer's pictures (tauri.windows.conf.json): the flat mark at the top of a white
-// sidebar for the welcome and finish pages, with a hairline where the page starts, and the app icon
-// at the right of the white header on the others. NSIS takes 24-bit BMPs at 164x314 and 150x57;
-// `cargo tauri icon` only renders squares, so each is drawn on a square canvas that ffmpeg (on PATH)
-// crops to the BMP.
+// The sidebar's mosaic: tiles densest at the top right, deep plum through the four pinks, fading to
+// light grey and white towards the bottom left. Seeded, so every run draws the same tiles.
+const MOSAIC = [[0, '#f4f4f5'], [0.22, '#fbe6ef'], [0.4, PINK[0]], [0.56, PINK[1]], [0.7, PINK[2]], [0.84, PINK[3]], [1, '#4a0830']];
+
+function blend(stops, t) {
+	t = Math.min(1, Math.max(0, t));
+	let i = 0;
+	while (i < stops.length - 2 && t > stops[i + 1][0]) i++;
+	const [[t0, c0], [t1, c1]] = [stops[i], stops[i + 1]];
+	const [a, b] = [c0, c1].map((h) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16)));
+	return '#' + a.map((v, k) => Math.round(v + ((b[k] - v) * (t - t0)) / (t1 - t0)).toString(16).padStart(2, '0')).join('');
+}
+
+/** mulberry32: a small seeded generator, uniform in [0, 1). */
+function seeded(seed) {
+	return () => {
+		seed = (seed + 0x6d2b79f5) | 0;
+		let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+}
+
+/** cols x rows tiles over a width x height strip starting at x; tile edges are whole pixels, so no seams. */
+function mosaic(x, width, height, cols, rows, seed) {
+	const random = seeded(seed), tiles = [];
+	const edge = (i, n, size) => Math.round((i * size) / n);
+	for (let j = 0; j < rows; j++) {
+		for (let i = 0; i < cols; i++) {
+			const t = 1.05 - (j / (rows - 1)) * 1.9 - (1 - i / (cols - 1)) * 0.5 + (random() - 0.5) * 0.36;
+			const fill = t < 0 ? (random() < 0.5 ? '#f7f7f8' : '#f1f1f2') : blend(MOSAIC, t);
+			const [x0, x1, y0, y1] = [edge(i, cols, width), edge(i + 1, cols, width), edge(j, rows, height), edge(j + 1, rows, height)];
+			tiles.push(`<rect x="${x + x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" fill="${fill}"/>`);
+		}
+	}
+	return tiles.join('\n');
+}
+
+// The Windows installer's pictures (tauri.windows.conf.json): the mosaic with the flat mark at its
+// bottom left on the sidebar of the welcome and finish pages, and the app icon at the right of the
+// white header on the others. NSIS takes 24-bit BMPs at 164x314 and 150x57; `cargo tauri icon` only
+// renders squares, so each is drawn on a square canvas that ffmpeg (on PATH) crops to the BMP.
 const INSTALLER_ART = [
 	{
 		file: 'installer-sidebar.bmp', size: 314, crop: '164:314:75:0',
-		src: 'ui/src/lib/assets/favicon.svg', icon: [64, 125, 18],
-		background: '<rect width="314" height="314" fill="#fff"/><rect x="238" width="1" height="314" fill="#ececec"/>'
+		src: 'ui/src/lib/assets/favicon.svg', icon: [48, 93, 244],
+		background: `<rect width="314" height="314" fill="#fff"/>\n${mosaic(75, 164, 314, 11, 21, 3)}`
 	},
 	{
 		file: 'installer-header.bmp', size: 150, crop: '150:57:0:47',
