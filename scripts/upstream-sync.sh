@@ -14,6 +14,9 @@ UPSTREAM=SimoHypers/limusic
 # Fixes land on dev, where a test build checks them, and reach master with a release: upstream
 # often fixes on its own dev first, so a pick can be fresh and untried.
 BASE=dev
+# A pick is authored by Topify's maintainer and names its upstream author in an "Original author:"
+# line, so upstream's authors credited there are not listed as Topify contributors.
+PORT_AUTHOR='webwispxyz <287988161+webwispxyz@users.noreply.github.com>'
 DRY_RUN=${DRY_RUN:-false}
 SKIP_FILE=.github/upstream-skip.txt
 ISSUE_TITLE='Upstream Limusic: fixes to port by hand and open bugs'
@@ -161,10 +164,10 @@ verdict() {
 	fi
 }
 
-# Runs rebrand.pl over the files the last pick touched and upstream_refs over its message, and
-# amends the pick once if either changed something.
+# Runs rebrand.pl over the files the last pick touched and upstream_refs over its message, then
+# amends the pick to PORT_AUTHOR with its upstream author named in the message.
 fixup_head() {
-	local added _deleted path files=() old new amend=
+	local added _deleted path files=() old new upstream_author
 	while IFS=$'\t' read -r -d '' added _deleted path; do
 		# `-` is a binary file, and a deleted file has nothing left to rebrand.
 		if [ "$added" != - ] && [ -f "$path" ]; then files+=("$path"); fi
@@ -175,7 +178,6 @@ fixup_head() {
 			echo "Rebranded:"
 			git diff --stat -- "${files[@]}"
 			git add -- "${files[@]}"
-			amend=1
 		fi
 	fi
 	old=$(git log -1 --format=%B HEAD)
@@ -184,12 +186,10 @@ fixup_head() {
 		echo "Closing keywords now name upstream:"
 		# diff exits 1 when the two differ, which is the case here.
 		diff <(echo "$old") <(echo "$new") | sed -n 's/^> /  /p' || true
-		amend=1
 	fi
-	if [ -n "$amend" ]; then
-		printf '%s\n' "$new" >"$TMP/msg"
-		git commit --quiet --amend --cleanup=verbatim -F "$TMP/msg"
-	fi
+	upstream_author=$(git log -1 --format=%an HEAD)
+	printf '%s\nOriginal author: %s (Limusic)\n' "$new" "$upstream_author" >"$TMP/msg"
+	git commit --quiet --amend --cleanup=verbatim --author="$PORT_AUTHOR" -F "$TMP/msg"
 }
 
 # A Markdown table of upstream commits from "<sha>" lines on stdin, with a third column taken from
@@ -231,7 +231,7 @@ pr_body() {
 	echo "<!-- upstream-sync -->"
 	echo "_Opened by [upstream-sync.yml]($SERVER/$REPO/blob/$BASE/.github/workflows/upstream-sync.yml), whose runs rewrite this description. $STAMP]($RUN_URL)._"
 	echo
-	echo "Bug fixes from upstream [Limusic](https://github.com/$UPSTREAM), cherry-picked with \`-x\` in upstream order and with their upstream authors. \`scripts/rebrand.pl\` went over the files each pick touched, closing keywords in the messages became plain \`Upstream issue: limusic N\` so merging closes no Topify issue, and a pick either changed was amended. An upstream fix can lean on code Topify changed or removed, so review and test it like any other change. Do not squash: the \`cherry picked from commit\` trailers are how the sync knows a fix is here."
+	echo "Bug fixes from upstream [Limusic](https://github.com/$UPSTREAM), cherry-picked with \`-x\` in upstream order, each naming its upstream author in an \`Original author:\` line. \`scripts/rebrand.pl\` went over the files each pick touched and closing keywords in the messages became plain \`Upstream issue: limusic N\`, so merging closes no Topify issue. An upstream fix can lean on code Topify changed or removed, so review and test it like any other change. Do not squash: the \`cherry picked from commit\` trailers are how the sync knows a fix is here."
 	echo
 	echo "Pushes by a workflow start no other workflow, so the sync dispatches \`checks.yml\` on this branch after each of its pushes; a push by a person runs the checks as usual."
 	echo
@@ -256,7 +256,7 @@ issue_body() {
 	echo "Upstream \`dev\` is at $(commit_link "$(git rev-parse limusic/dev)"), \`master\` at $(commit_link "$(git rev-parse limusic/master)"). Open sync pull request: $pr."
 	echo
 	echo "### Fixes to port by hand (${#conflicts[@]})"
-	echo "These did not cherry-pick cleanly onto \`$BASE\` (or the open sync branch). Port one with \`git cherry-pick -x <sha>\`, resolve, run \`perl scripts/rebrand.pl\` over the files it touched and commit, so its trailer marks it done; or add it to \`$SKIP_FILE\` with the reason Topify does not need it. Either way it leaves this list on the next run."
+	echo "These did not cherry-pick cleanly onto \`$BASE\` (or the open sync branch). Port one with \`git cherry-pick -x <sha>\`, resolve, run \`perl scripts/rebrand.pl\` over the files it touched and commit it as yourself with an \`Original author: <name> (Limusic)\` line, so its trailer marks it done; or add it to \`$SKIP_FILE\` with the reason Topify does not need it. Either way it leaves this list on the next run."
 	echo
 	conflict_table
 	echo
@@ -287,7 +287,16 @@ git remote get-url limusic >/dev/null 2>&1 || git remote add limusic "https://gi
 git fetch --no-tags limusic '+refs/heads/master:refs/remotes/limusic/master' '+refs/heads/dev:refs/remotes/limusic/dev'
 echo "limusic/dev    $(git rev-parse --short limusic/dev)"
 echo "limusic/master $(git rev-parse --short limusic/master)"
-echo "merge base     $(git merge-base "origin/$BASE" limusic/dev | cut -c1-8)"
+# Topify's history starts at one commit importing Limusic, so it shares no commits with upstream.
+# That commit's Limusic-Base trailer names the upstream commit it was taken at: upstream's history
+# up to there is already here.
+limusic_base=$(git log -n1 --grep='^Limusic-Base: ' --format=%B "origin/$BASE" |
+	sed -n 's/^Limusic-Base: \([0-9a-f]\{40\}\)$/\1/p')
+if [ -z "$limusic_base" ] || ! git cat-file -e "$limusic_base^{commit}" 2>/dev/null; then
+	echo "::error::origin/$BASE has no Limusic-Base trailer naming a fetched upstream commit"
+	exit 1
+fi
+echo "Limusic base   ${limusic_base:0:8}"
 cp scripts/rebrand.pl "$TMP/rebrand.pl"
 load_skips
 endgroup
@@ -330,11 +339,14 @@ endgroup
 group "Classify upstream commits"
 # Already here: named by a trailer on master or the branch, or the same patch (`git cherry`).
 for sha in $(git log --format=%B HEAD "origin/$BASE" | trailers); do covered[$sha]=1; done
-for sha in $({ git cherry HEAD limusic/dev; git cherry HEAD limusic/master; } | sed -n 's/^- //p'); do
+for sha in $({
+	git cherry HEAD limusic/dev "$limusic_base"
+	git cherry HEAD limusic/master "$limusic_base"
+} | sed -n 's/^- //p'); do
 	covered[$sha]=1
 done
 mapfile -t commits < <(git rev-list --reverse --date-order --no-merges limusic/dev limusic/master \
-	"^origin/$BASE" ^HEAD)
+	"^$limusic_base")
 to_pick=() conflicts=() not_applicable=()
 declare -A conflict_why=() tally=()
 for sha in "${commits[@]}"; do

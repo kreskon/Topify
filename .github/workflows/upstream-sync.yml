@@ -19,11 +19,12 @@ name: Upstream sync
 # WHERE THEY LAND: the pull request goes into `dev`, not `master`. Upstream's fixes are often
 # hours old and untried, so they wait on dev for a test build and reach master with a release.
 #
-# HOW: `git cherry-pick -x` onto `upstream/fixes-<date>` from dev, keeping the upstream author
-# with a bot committer, then `scripts/rebrand.pl` over the files the pick touched and closing
-# keywords in its message ("Closes #788", which merged here would close Topify's #788) turned
-# into plain "Upstream issue: limusic 788" (no link, so nothing shows on upstream's issue either),
-# amending the pick once when either changed anything.
+# HOW: `git cherry-pick -x` onto `upstream/fixes-<date>` from dev, authored by Topify's maintainer
+# with an "Original author:" line naming the upstream author and a bot committer, then
+# `scripts/rebrand.pl` over the files the pick touched and closing keywords in its message
+# ("Closes #788", which merged here would close Topify's #788) turned into plain
+# "Upstream issue: limusic 788" (no link, so nothing shows on upstream's issue either), all in
+# one amend of the pick.
 # A conflict is aborted and recorded. While the pull request is
 # open, later runs add to its branch instead of opening another. Conflicts and upstream's open
 # `bug` issues go to one tracking issue labelled `upstream`, whose body each run rewrites.
@@ -84,7 +85,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           # Empty on a schedule, which means a real run.
           DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
-          # Only the committer: a cherry-pick keeps the upstream author.
+          # Only the committer: the script sets the author of each pick.
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
         run: bash scripts/upstream-sync.sh
