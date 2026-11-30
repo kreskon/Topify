@@ -72,17 +72,19 @@ CARGO_VERSION="$(sed -n 's/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -1)"
 [ "$CARGO_VERSION" = "$VERSION" ] \
   || die "Cargo.toml says $CARGO_VERSION but src-tauri/tauri.conf.json says $VERSION. Bump both"
 
-# The version is read from this working tree; the tag is cut from remote master. Anything
+# The version is read from this working tree; the tag is cut from the remote branch. Anything
 # uncommitted means the version released and the source the tag names can disagree.
 git diff --quiet && git diff --cached --quiet \
   || die "uncommitted changes to tracked files. Commit or stash them first"
 
-# THE rule. `gh release create --target master` creates the tag from whatever the REMOTE master
-# points at, so releasing without pushing tags code the binaries were not built from. The target
-# is spelled out: without it the tag goes on the default branch, and work in progress lives on dev.
-git fetch --quiet origin master
-[ "$(git rev-parse HEAD)" = "$(git rev-parse origin/master)" ] \
-  || die "HEAD ($(git rev-parse --short HEAD)) is not origin/master ($(git rev-parse --short origin/master)). Run: git push origin master"
+# THE rule. `gh release create --target <branch>` creates the tag from whatever the REMOTE branch
+# points at, so releasing without pushing tags code the binaries were not built from. A release
+# ships from master; a release candidate is a test build of dev for the beta channel, which is
+# where upstream fixes wait before they reach everyone (docs/VERSIONING.md).
+BRANCH=master; [ "$RC" = 0 ] || BRANCH=dev
+git fetch --quiet origin "$BRANCH"
+[ "$(git rev-parse HEAD)" = "$(git rev-parse "origin/$BRANCH")" ] \
+  || die "HEAD ($(git rev-parse --short HEAD)) is not origin/$BRANCH ($(git rev-parse --short "origin/$BRANCH")). Run: git push origin $BRANCH"
 
 ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 \
   || die "$TAG is already published. Bump the version"
@@ -106,7 +108,7 @@ done < <(gh release list --repo "$REPO" --limit 50 --json tagName --jq '.[].tagN
   || die "$VERSION is not above the newest published release (${HIGHEST:-none}). Installed users would never be prompted"
 
 # The beta channel's manifest lives on this release, and the workflows fail an RC without it. Only
-# an RC: a release never touches it, and Topify has no beta channel yet.
+# an RC needs it: a release's workflows move the pointer when it exists and warn when it doesn't.
 [ "$RC" = 0 ] || gh release view beta --repo "$REPO" >/dev/null 2>&1 \
   || die "no \`beta\` release to hold the beta channel's manifest. Create it once before an RC"
 
@@ -129,7 +131,7 @@ echo "==> Publishing GitHub release $TAG…"
 PRE=(); [ "$RC" = 0 ] || PRE=(--prerelease)
 gh release create "$TAG" \
   --repo "$REPO" \
-  --target master \
+  --target "$BRANCH" \
   --title "$TAG" \
   --notes "$NOTES" \
   --latest=false \
