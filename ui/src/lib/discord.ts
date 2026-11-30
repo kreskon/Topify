@@ -132,6 +132,12 @@ export function cardLink(slot: string, t: PreviewTrack): string | null {
 }
 
 /**
+ * The badge exactly as `BADGE_URL` in discord.rs sends it: the same file off the repo's master, so
+ * the preview shows what friends see, including while master still has an older badge.
+ */
+export const BADGE_URL = 'https://raw.githubusercontent.com/kreskon/Topify/master/assets/discord/badge.png';
+
+/**
  * The button labels exactly as `button_for` sends them. Untranslated on purpose: these strings go
  * over the wire to Discord in English, so a translated preview would show the user something their
  * friends never see. The dropdown that *chooses* a button is translated; this is the card.
