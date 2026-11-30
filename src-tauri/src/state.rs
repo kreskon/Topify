@@ -73,6 +73,9 @@ pub struct AppState {
     pub lt: Arc<LtSession>,
     // Serialize effect commands with the room's tempo reset, including requests already pending.
     playback_effects: Mutex<()>,
+    /// One [`Self::apply_crossfade`] at a time. Each reads its inputs (the room, the setting)
+    /// inside its turn, so the last one to write is also the last one to read.
+    crossfade_apply: Mutex<()>,
     /// mpv's on-disk audio cache dir (context/14) — wiped by the settings "Clear caches" action.
     cache_dir: std::path::PathBuf,
     /// OS media integration (MPRIS/SMTC/NowPlaying). `None` if it failed to init. context/16.
@@ -444,6 +447,15 @@ struct PrevContext {
 }
 
 impl QueueState {
+    /// Forget the primed next track and its karaoke marks, so an EOF loads it explicitly instead
+    /// of trusting a preload that is gone. True if one was primed (the caller clears the player).
+    fn forget_lookahead(&mut self) -> bool {
+        let primed = self.lookahead_loaded.take().is_some();
+        self.lookahead_is_karaoke = false;
+        self.lookahead_karaoke_model = None;
+        primed
+    }
+
     /// Take one row out of the queue, and its copy out of the pre-shuffle snapshot, or turning
     /// shuffle off rebuilds the queue with it back in. Matched whole, so of two copies of a song
     /// (two playlist rows, different `set_video_id`) the right one goes. Never by video id alone:
@@ -672,6 +684,7 @@ impl AppState {
             lastfm,
             queue: Mutex::new(QueueState::default()),
             playback_effects: Mutex::new(()),
+            crossfade_apply: Mutex::new(()),
             auth: tokio::sync::Mutex::default(),
             reload_mutex: tokio::sync::Mutex::default(),
             history_pinged: AtomicBool::new(false),
@@ -4767,11 +4780,13 @@ impl AppState {
             // sends one too, which is why `apply_crossfade` re-reads the role instead of
             // assuming this means the room is over.
             SyncCommand::Release => {
-                self.apply_crossfade().await;
                 // Guests never prime, so whoever stops being one (promoted, or out of the room)
                 // has no gapless next track, and a new host's first track change would otherwise
-                // be a reload with a gap.
-                self.prime_lookahead(self.generation.load(Ordering::SeqCst)).await;
+                // be a reload with a gap. A crossfade flip already primes; priming again here
+                // would run two at once (`resolve` has no in flight dedupe).
+                if !self.apply_crossfade().await {
+                    self.prime_lookahead(self.generation.load(Ordering::SeqCst)).await;
+                }
             }
             SyncCommand::ApplyState(state) => {
                 self.apply_crossfade().await;
@@ -5018,33 +5033,39 @@ impl AppState {
     /// Every writer of the player's crossfade routes through here (startup is the exception: no
     /// room can exist yet), or turning the setting on from Settings mid-room would put the fade
     /// straight back. Per `Player::set_crossfade`, this takes effect from the next transition.
-    pub async fn apply_crossfade(self: &Arc<Self>) {
+    ///
+    /// One apply at a time ([`Self::crossfade_apply`]), with the inputs read inside that turn, so
+    /// a settings change and a room change landing together cannot leave a stale value last. The
+    /// mode itself only changes under the queue lock, together with forgetting the primed track:
+    /// `on_track_ended` and `enqueue_lookahead` read it under that lock, so neither ever sees the
+    /// new mode with a lookahead primed for the old one. Never call this with the queue lock held.
+    /// Lock order: `crossfade_apply`, then `lt.inner` (released again), then `queue`.
+    ///
+    /// Returns true when crossfading turned on or off, in which case a re-prime is already on its
+    /// way (spawned: callers don't wait on a resolve).
+    pub async fn apply_crossfade(self: &Arc<Self>) -> bool {
+        let _turn = self.crossfade_apply.lock().await;
         let secs = if self.lt.in_room().await { None } else { saved_crossfade(&self.db) };
-        if !self.player.set_crossfade(secs) {
-            return;
-        }
-        // Crossfading turned on or off with the next track already primed for the other mode.
-        // Turning it off drops the idle deck's preload while `lookahead_loaded` still names that
-        // track, so at EOF `on_track_ended` takes it as primed and trusts `is_idle()`, which can
-        // still read false right at EOF: nothing loads, and the new title sits over a silent
-        // player. Turning it on leaves an mpv append where a preload belongs (no fade). Prime it
-        // again in the new mode, the way the karaoke model switch does. The same holds for the
-        // Settings switch and for a host opening a room mid-song.
-        // Spawned: callers don't wait on a resolve.
-        let me = self.clone();
-        tauri::async_runtime::spawn(async move {
-            let gen = me.generation.load(Ordering::SeqCst);
-            {
-                let mut q = me.queue.lock().await;
-                if q.lookahead_loaded.take().is_none() {
-                    return;
-                }
-                q.lookahead_is_karaoke = false;
-                q.lookahead_karaoke_model = None;
-                let _ = me.player.clear_playlist();
+        // On a flip, the next track was primed (or refused) for the other mode. Turning it off
+        // drops the idle deck's preload while `lookahead_loaded` still names that track, so at
+        // EOF `on_track_ended` takes it as primed and trusts `is_idle()`, which can still read
+        // false right at EOF: nothing loads, and the new title sits over a silent player. Turning
+        // it on leaves an mpv append where a preload belongs (no fade), or nothing at all where
+        // `can_enqueue` refused the append (#802). Forget it and prime again in the new mode, the
+        // way the karaoke model switch does.
+        let gen = {
+            let mut q = self.queue.lock().await;
+            if !self.player.set_crossfade(secs) {
+                return false;
             }
-            me.prime_lookahead(gen).await;
-        });
+            if q.forget_lookahead() {
+                let _ = self.player.clear_playlist();
+            }
+            self.generation.load(Ordering::SeqCst)
+        };
+        let me = self.clone();
+        tauri::async_runtime::spawn(async move { me.prime_lookahead(gen).await });
+        true
     }
 
     /// Host: seed a freshly-created room with whatever we're currently playing.
@@ -7723,6 +7744,32 @@ mod tests {
         assert_eq!(q.suggestion_pivot(), 1, "nothing primed yet: the next track is held anyway");
         let q = QueueState { lookahead_loaded: Some(1), ..q };
         assert_eq!(q.suggestion_pivot(), 1);
+    }
+
+    // A crossfade flip forgets the primed next track with its karaoke marks, so the EOF that
+    // follows no longer takes it as primed and loads it explicitly instead (#694).
+    #[test]
+    fn a_crossfade_flip_forgets_the_primed_track() {
+        let mut q = QueueState {
+            items: playlist(2),
+            current: 0,
+            lookahead_loaded: Some(1),
+            lookahead_is_karaoke: true,
+            lookahead_karaoke_model: Some(karaoke::models::ModelId::DEFAULT),
+            ..QueueState::default()
+        };
+        assert!(q.forget_lookahead(), "one was primed");
+        assert_eq!(q.lookahead_loaded, None);
+        assert!(!q.lookahead_is_karaoke);
+        assert_eq!(q.lookahead_karaoke_model, None);
+        assert_ne!(
+            q.lookahead_loaded,
+            next_index(q.items.len(), q.current, q.repeat),
+            "on_track_ended's primed check"
+        );
+
+        let mut q = QueueState { items: playlist(2), current: 0, ..QueueState::default() };
+        assert!(!q.forget_lookahead(), "nothing primed");
     }
 
     #[test]
