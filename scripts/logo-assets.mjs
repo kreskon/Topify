@@ -5,7 +5,8 @@
 //   assets/app-icon.svg             the app icon: the mark raised on a round near-black plate
 //
 // then renders them with `cargo tauri icon`: src-tauri/icons, the tray's mark
-// (src-tauri/icons/tray.png), the website's favicon and logo, and the badge PNG.
+// (src-tauri/icons/tray.png), the website's favicon and logo, the badge PNG, and the Windows
+// installer's pictures (src-tauri/windows/installer-*.bmp).
 //
 //     node scripts/logo-assets.mjs
 //
@@ -167,7 +168,50 @@ function renderPngs() {
 	}
 }
 
+// The Windows installer's pictures (tauri.windows.conf.json): the app icon on a dark sidebar for the
+// welcome and finish pages, and at the right of the white header on the others. NSIS takes 24-bit
+// BMPs at 164x314 and 150x57; `cargo tauri icon` only renders squares, so each is drawn on a square
+// canvas that ffmpeg (on PATH) crops to the BMP.
+const INSTALLER_ART = [
+	{
+		file: 'installer-sidebar.bmp', size: 314, crop: '164:314:75:0', icon: [116, 99, 70],
+		background: `<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#1f1e23"/><stop offset="1" stop-color="#09090b"/>
+  </linearGradient>
+  <radialGradient id="glow" cx="157" cy="128" r="130" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#FF54A5" stop-opacity=".28"/><stop offset="1" stop-color="#FF54A5" stop-opacity="0"/>
+  </radialGradient>
+</defs>
+<rect width="314" height="314" fill="url(#bg)"/>
+<rect width="314" height="314" fill="url(#glow)"/>`
+	},
+	{ file: 'installer-header.bmp', size: 150, crop: '150:57:0:47', icon: [46, 96, 52], background: '<rect width="150" height="150" fill="#fff"/>' }
+];
+
+export function renderInstallerArt() {
+	const tmp = mkdtempSync(join(tmpdir(), 'topify-installer-'));
+	const href = 'data:image/svg+xml;base64,' + readFileSync(join(ROOT, 'assets', 'app-icon.svg')).toString('base64');
+	try {
+		for (const { file, size, crop, icon: [width, x, y], background } of INSTALLER_ART) {
+			const svg = join(tmp, file.replace('.bmp', '.svg'));
+			writeFileSync(svg, `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg">
+${background}
+<image href="${href}" x="${x}" y="${y}" width="${width}" height="${width}"/>
+</svg>
+`);
+			const png = join(tmp, `png${size}`);
+			tauriIcon(svg, png, String(size));
+			const out = join(ROOT, 'src-tauri', 'windows', file);
+			execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', join(png, `${size}x${size}.png`), '-vf', `crop=${crop}`, '-pix_fmt', 'bgr24', out]);
+		}
+	} finally {
+		rmSync(tmp, { recursive: true, force: true });
+	}
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
 	for (const [path, svg] of Object.entries(build(readPieces()))) writeFileSync(join(ROOT, path), svg);
 	renderPngs();
+	renderInstallerArt();
 }
