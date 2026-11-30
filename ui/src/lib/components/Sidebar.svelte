@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
+	import { untrack } from 'svelte';
 	import { scale } from 'svelte/transition';
 	import { flip } from 'svelte/animate';
 	import { cubicOut } from 'svelte/easing';
@@ -8,7 +9,7 @@
 	import {
 		House,
 		Search,
-		Library,
+		LibraryBig,
 		Settings,
 		Sun,
 		Moon,
@@ -44,11 +45,12 @@
 	import { mergeSaved, orderLibrary } from '$lib/personal';
 	import { t } from '$lib/i18n.svelte';
 	import { imp } from '$lib/import.svelte';
+	import { appearance } from '$lib/theme.svelte';
 
 	const nav = $derived([
 		{ href: '/', label: t('nav.home'), icon: House },
 		{ href: '/search', label: t('nav.search'), icon: Search },
-		{ href: '/library', label: t('nav.library'), icon: Library },
+		{ href: '/library', label: t('nav.library'), icon: LibraryBig },
 		{ href: '/stats', label: t('nav.stats'), icon: ChartNoAxesCombined }
 	]);
 	const isActive = (href: string) =>
@@ -111,6 +113,37 @@
 	// because the overlays that offset by the sidebar's width read it too.
 	const collapsed = $derived(ui.sidebarCollapsed);
 
+	// Smooth sidebar (Settings > Themes, on by default): the width slides for SLIDE_MS. The rest
+	// of the expanded layout (labels, playlists, where the icons sit) goes by `narrow`, which trails
+	// a collapse by the slide, so the shrinking rail clips the wide layout rather than jumping to
+	// the narrow one first; on the way out it flips at once and the growing rail uncovers it. The
+	// header goes by `collapsed` itself: its buttons stack as the rail starts to close. A slide
+	// lays the page out once a frame for its 200 ms, on a click: an effect that ends, not a loop
+	// (docs/UI-PERFORMANCE.md). NowPlaying and LyricsPanel slide their left edge along with it.
+	const SLIDE_MS = 200;
+	const smooth = $derived(appearance.smoothSidebar && !reducedMotion.current);
+	let narrow = $state(untrack(() => ui.sidebarCollapsed));
+	let sliding = $state(false);
+	let mounted = false;
+	$effect(() => {
+		const target = collapsed;
+		if (!mounted) {
+			mounted = true;
+			return;
+		}
+		if (!untrack(() => smooth)) {
+			narrow = target;
+			return;
+		}
+		sliding = true;
+		if (!target) narrow = false;
+		const timer = setTimeout(() => {
+			narrow = target;
+			sliding = false;
+		}, SLIDE_MS);
+		return () => clearTimeout(timer);
+	});
+
 	// A Spotify import working in the background (#375): what it is doing, and how far along.
 	const importing = $derived.by(() => {
 		const s = imp.snapshot;
@@ -139,17 +172,19 @@
 		if (id) goto(`/playlist/${encodeURIComponent(id)}`);
 		else imp.open = true;
 	}
-	const wide = (cls: string) => (collapsed ? '' : cls);
+	const wide = (cls: string) => (narrow ? '' : cls);
 </script>
 
 <aside
 	data-nav-rail
-	class="flex h-full w-16 shrink-0 flex-col border-r bg-sidebar p-3 text-sidebar-foreground {wide(
-		'lg:w-60'
-	)}"
+	class="flex h-full w-16 shrink-0 flex-col border-r bg-sidebar p-3 text-sidebar-foreground {collapsed
+		? ''
+		: 'lg:w-60'} {smooth ? 'transition-[width] duration-200 ease-out' : ''} {sliding
+		? 'overflow-hidden whitespace-nowrap [&>*:not(:first-child)]:min-w-54'
+		: ''}"
 >
-	<div class="flex items-center justify-center px-2 py-2 {wide('lg:justify-between')}">
-		<span class="hidden font-heading text-lg font-bold tracking-tight {wide('lg:block')}">Topify</span>
+	<div class="flex items-center justify-center px-2 py-2 {collapsed ? '' : 'lg:justify-between'}">
+		<span class="hidden font-brand text-xl font-extrabold {collapsed ? '' : 'lg:block'}">Topify</span>
 		<!-- Column when collapsed: the two buttons don't fit side by side in the 64px rail. -->
 		<div class="flex items-center gap-1 {collapsed ? 'flex-col' : ''}">
 			<Button

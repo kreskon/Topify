@@ -18,7 +18,7 @@
 		Copy,
 		X,
 		Minimize,
-		Cinema,
+		TvMinimalPlay,
 		CircleCheck,
 		Unplug,
 		UserGroup,
@@ -282,7 +282,7 @@
 			title={t('player.theater_mode')}
 			aria-label={t('player.theater_mode')}
 		>
-			<Cinema class="h-4 w-4" />
+			<TvMinimalPlay class="h-4 w-4" />
 		</button>
 
 		<!-- Mini player: hides the app to the tray and hands over to the floating widget (mini.rs).

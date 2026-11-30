@@ -409,6 +409,11 @@
 					desc: t('settings.themes.now_playing_pill_hint'),
 					control: nowPlayingPillSwitch
 				})}
+				{@render row({
+					title: t('settings.themes.smooth_sidebar'),
+					desc: t('settings.themes.smooth_sidebar_hint'),
+					control: smoothSidebarSwitch
+				})}
 			</div>
 		</section>
 
@@ -710,6 +715,10 @@
 {#snippet nowPlayingPillSwitch()}<Switch
 		checked={appearance.nowPlayingPill}
 		onCheckedChange={(on) => setAppearance({ nowPlayingPill: on })}
+	/>{/snippet}
+{#snippet smoothSidebarSwitch()}<Switch
+		checked={appearance.smoothSidebar}
+		onCheckedChange={(on) => setAppearance({ smoothSidebar: on })}
 	/>{/snippet}
 {#snippet theaterClockSwitch()}<Switch
 		checked={appearance.theaterClock}

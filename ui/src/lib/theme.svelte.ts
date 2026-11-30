@@ -39,7 +39,7 @@ export type ThemeId =
 type Theme = { id: ThemeId; label: string; color: string };
 
 export const THEMES: Theme[] = [
-	{ id: 'default', label: 'Default', color: 'oklch(0.514 0.222 16.935)' },
+	{ id: 'default', label: 'Default', color: 'oklch(0.7 0.218 355)' },
 	{ id: 'catppuccin', label: 'Catppuccin', color: 'oklch(0.5547 0.2503 297.0156)' },
 	{ id: 'tokyonight', label: 'Tokyo Night', color: 'oklch(0.3593 0.0513 273.1802)' },
 	{ id: 'caffeine', label: 'Caffeine', color: 'oklch(0.4341 0.0392 41.9938)' },
@@ -62,6 +62,7 @@ const LEGACY_ACCENTS: Record<string, string | null> = {
 
 /** Font stacks bundled with the app (imported in layout.css). "System" needs no download. */
 export const FONTS: { label: string; value: string }[] = [
+	{ label: 'Onest', value: "'Onest Variable', sans-serif" },
 	{ label: 'Oxanium', value: "'Oxanium Variable', sans-serif" },
 	{ label: 'IBM Plex Sans', value: "'IBM Plex Sans Variable', sans-serif" },
 	{ label: 'Montserrat', value: "'Montserrat Variable', sans-serif" },
@@ -89,6 +90,8 @@ const APPEARANCE_KEY = 'appearance';
 const PALETTE_CLASSES = THEMES.map((t) => `theme-${t.id}`);
 /** Set on <html> while the artwork tint is live; the fill rules in layout.css hang off it. */
 const TINT_CLASS = 'art-tint';
+/** Set on <html> while the background tint (`custom.hue`) is: gives the default greys a chroma. */
+const HUE_TINT_CLASS = 'hue-tint';
 const MATUGEN_STYLE_ID = 'topify-matugen';
 const ACCENT_VARS = ['--primary', '--primary-foreground', '--accent', '--accent-foreground'];
 const M3_SEED_VARS = ['--m3-seed-h', '--m3-c'];
@@ -131,6 +134,8 @@ export const appearance = $state({
 	/** The "Now playing" pill a list floats over its rows while the playing one is off screen, in
 	 *  the queue and on a playlist (#366). Off for whoever finds it in the way. */
 	nowPlayingPill: true,
+	/** The sidebar slides open and shut instead of jumping (Sidebar.svelte). Off for "instant". */
+	smoothSidebar: true,
 	/** The original now-playing view, before the redesign (title and album under the picture, a
 	 *  lit backdrop, a full-height queue/lyrics column) became the default. A new key rather than
 	 *  `stagePlayer` flipped: that one was saved as `false` for everyone, so a new default would
@@ -270,7 +275,7 @@ function apply(): void {
 	[...ACCENT_VARS, ...M3_SEED_VARS, ...CUSTOM_VARS, '--art-h'].forEach((v) =>
 		root.style.removeProperty(v)
 	);
-	root.classList.remove(...PALETTE_CLASSES, TINT_CLASS);
+	root.classList.remove(...PALETTE_CLASSES, TINT_CLASS, HUE_TINT_CLASS);
 	root.classList.add(`theme-${t.id}`); // 'default' has no rule: :root/.dark are its tokens
 
 	// The Matugen palette brings its own accent (its stylesheet sets it), so the custom one steps aside.
@@ -279,6 +284,7 @@ function apply(): void {
 	if (art) setArtVars(art);
 	if (custom.hue !== null && !(art && theme.id === 'material')) {
 		root.style.setProperty('--hue', String(custom.hue));
+		root.classList.add(HUE_TINT_CLASS);
 	}
 	if (custom.radius !== null) root.style.setProperty('--radius', `${custom.radius}rem`);
 	if (custom.fontSans) root.style.setProperty('--font-sans', custom.fontSans);
@@ -591,6 +597,7 @@ export function initTheme(): void {
 			'artworkBackground',
 			'blurPlaylistHeader',
 			'nowPlayingPill',
+			'smoothSidebar',
 			'classicPlayer',
 			'coverLyric',
 			'coverLyricRomanized',
