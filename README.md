@@ -1,225 +1,143 @@
 <div align="center">
 
-# Topify
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/header-dark.png">
+  <img alt="Topify" src="assets/readme/header-light.png" width="440">
+</picture>
 
-**A native desktop YouTube Music client. Rust + Tauri, ad-free, no Electron.**
+### YouTube Music, made for your desktop.
 
-<p align="center">
-  <a href="https://github.com/kreskon/Topify/releases/latest"><img alt="GitHub Downloads" src="https://img.shields.io/github/downloads/kreskon/Topify/total?style=for-the-badge&label=DOWNLOADS&color=a4c400"></a>
-  <a href="https://github.com/kreskon/Topify/releases/latest"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/kreskon/Topify?display_name=release&style=for-the-badge&color=a10935"></a>
-  <img alt="License" src="https://img.shields.io/github/license/kreskon/Topify?style=for-the-badge&color=1881cc">
-  <br>
-  <img alt="Linux" src="https://img.shields.io/badge/Linux-FCC624?style=for-the-badge&logo=linux&logoColor=black">
-  <img alt="Windows" src="https://img.shields.io/badge/Windows-0078D6?style=for-the-badge&logoColor=white">
-  <img alt="macOS" src="https://img.shields.io/badge/macOS-000000?style=for-the-badge&logo=apple&logoColor=white">
-  <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri_2-24C8D8?style=for-the-badge&logo=tauri&logoColor=white">
-  <img alt="Rust" src="https://img.shields.io/badge/Rust-000000?style=for-the-badge&logo=rust&logoColor=white">
-</p>
+Native and light: Rust and Tauri, no Electron, no ads in your music.
 
-**Topify** talks directly to YouTube's internal API and plays audio through libmpv: no bundled
-browser runtime, no backend server, no ads in the audio. It started as a desktop rebuild of the
-playback engine behind [Metrolist](https://github.com/mostafaalagamy/Metrolist), an Android
-YouTube Music client, and grew from there.
+**[Download](https://github.com/kreskon/Topify/releases/latest)** &nbsp;·&nbsp; [Website](https://kreskon.github.io/Topify/) &nbsp;·&nbsp; [What's new](https://github.com/kreskon/Topify/releases)
+
+[![Release](https://img.shields.io/github/v/release/kreskon/Topify?style=flat-square&label=release&color=ff54a5)](https://github.com/kreskon/Topify/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/kreskon/Topify/total?style=flat-square&color=2a2730)](https://github.com/kreskon/Topify/releases)
+[![Platforms](https://img.shields.io/badge/Windows%20%C2%B7%20Linux%20%C2%B7%20macOS-2a2730?style=flat-square)](#download)
+[![License](https://img.shields.io/github/license/kreskon/Topify?style=flat-square&color=2a2730)](LICENSE)
+
+<br>
+
+<img alt="Topify playing a song, with its lyrics synced line by line" src="assets/readme/player.png" width="920">
 
 </div>
 
----
-
-## Features
+<br>
 
 <table>
 <tr>
-<td width="50%" valign="top">
+<td width="33%" valign="top">
 
-**Listening**
+### Listening
 
-- Ad-free, straight from YouTube's API
-- Gapless, with loudness normalization
-- Radio and automix keep the queue going
-- Music videos, live radio and podcasts
-- Tempo, pitch and reverb, with presets
-- Your own local files too
+Gapless playback with loudness normalization. Radio and automix keep the queue going.
+Music videos, live radio, podcasts, and your own local files. Tempo, pitch and reverb.
 
 </td>
-<td width="50%" valign="top">
+<td width="33%" valign="top">
 
-**Lyrics**
+### Lyrics & karaoke
 
-- Synced, word by word where the source has it
-- Background vocals and translations
-- Eight sources, in the order you choose
-- Karaoke takes the vocals out, on your computer
+Synced lyrics from eight sources, word by word where they have it, with translations.
+Karaoke takes the vocals out on your own computer.
 
 </td>
-</tr>
-<tr>
-<td valign="top">
+<td width="33%" valign="top">
 
-**Your library**
+### Your library
 
-- Sign in, with several accounts at once
-- Playlists, likes, saved albums and artists, uploads
-- Create, edit and reorder playlists
-- History in YouTube Music's own day buckets
-- Listening stats, counted on your device
-- Search that previews as you type
-
-</td>
-<td valign="top">
-
-**Together**
-
-- Listen Together rooms (off until Topify has its own server)
-- Last.fm and ListenBrainz scrobbling
-- Discord Rich Presence
+Sign in with one account or several. Playlists, likes, albums, artists and uploads,
+your history, and listening stats counted on your device.
 
 </td>
 </tr>
 <tr>
 <td valign="top">
 
-**On your desktop**
+### On your desktop
 
-- Mini player and fullscreen theater mode
-- Tray icon, optional start on login
-- Media keys and now playing on every OS
-- `Ctrl+K` to search, `Ctrl+H` for every shortcut
-- Self-updating builds
+Mini player, fullscreen theater mode, tray icon and media keys. `Ctrl+K` to search,
+`Ctrl+H` for every shortcut. Updates itself.
 
 </td>
 <td valign="top">
 
-**Make it yours**
+### Make it yours
 
-- Accent palettes, custom colors and fonts
-- Adaptive colors from the playing cover
-- Material You, or your wallpaper's colors through Matugen, wallust or pywal
-- A custom app icon
-- Twenty-six languages
+Nine themes, light and dark, colors from the playing cover or your wallpaper, your own
+accent, fonts and app icon. 33 languages.
+
+</td>
+<td valign="top">
+
+### Connected
+
+Last.fm and ListenBrainz scrobbling, and Discord Rich Presence with the cover and a
+progress bar.
 
 </td>
 </tr>
 </table>
 
----
+<div align="center">
 
-<h2 align="center">Download & Install</h2>
+<img alt="Search, in light mode" src="assets/readme/search-light.png" width="32%">&nbsp;
+<img alt="The nine themes in Settings" src="assets/readme/themes.png" width="32%">&nbsp;
+<img alt="The player in the City Pop theme" src="assets/readme/city-pop.png" width="32%">
 
-<p align="center">
-  <a href="https://github.com/kreskon/Topify/releases/latest">
-    <img src="https://img.shields.io/badge/GitHub_Releases-100000?style=for-the-badge&logo=github&logoColor=white" height="40">
-  </a>
-</p>
+<sub>Search in light mode &nbsp;·&nbsp; Nine themes &nbsp;·&nbsp; City Pop</sub>
+
+</div>
+
+## Download
 
 | Platform | File | Notes |
 |---|---|---|
-| Windows | `-setup.exe` | Self-updating |
+| Windows | `-setup.exe` | Updates itself |
 | Windows | `.msi` | Plain installer, no auto-update |
-| Linux | `.AppImage` | Self-updating, libmpv bundled. Needs glibc 2.39+ (Ubuntu 24.04+, Debian 13+, Fedora 40+) |
-| Linux (Ubuntu/Debian) | `.deb` | No self-update. Needs Ubuntu 24.04+ / Debian 13+; apt pulls libmpv and webkit2gtk in for you |
-| Linux (Fedora/RHEL) | `.rpm` | Needs `mpv-libs` installed (`sudo dnf install mpv-libs`). No updates, redownload each release |
-| macOS 15+ (Apple Silicon) | `.dmg` | Self-updating. Unsigned, so the first launch needs `xattr -dr com.apple.quarantine /Applications/topify.app` |
-| macOS (Intel) | none | Build from source, see [docs/BUILD-PLATFORMS.md](docs/BUILD-PLATFORMS.md) |
+| Linux | `.AppImage` | Updates itself, libmpv included. Needs glibc 2.39+ (Ubuntu 24.04+, Debian 13+, Fedora 40+) |
+| Ubuntu / Debian | `.deb` | Ubuntu 24.04+ or Debian 13+; apt pulls in libmpv and webkit2gtk. No auto-update |
+| Fedora / RHEL | `.rpm` | Needs `mpv-libs` (`sudo dnf install mpv-libs`). No auto-update |
+| macOS 15+ (Apple Silicon) | `.dmg` | Updates itself. Unsigned: the first launch needs `xattr -dr com.apple.quarantine /Applications/topify.app` |
+| macOS (Intel) | — | Build from source, see [docs/BUILD-PLATFORMS.md](docs/BUILD-PLATFORMS.md) |
 
----
+Every release is listed on the [releases page](https://github.com/kreskon/Topify/releases), numbered by
+[Semantic Versioning](docs/VERSIONING.md).
 
-## Scrobbling & Discord
+## Themes
 
-Last.fm lives in the title bar, next to the window controls, and ListenBrainz connects from
-Settings ▸ Scrobbling. Both get the same cleaned-up track (the tab's preview shows what each
-play counts as).
-
-- **Last.fm**: click the Last.fm mark, approve Topify in the browser tab that
-  opens, and you're connected for good. Tracks scrobble at the halfway point (or
-  four minutes, whichever comes first), which is Last.fm's own rule. Click again
-  to see the account or disconnect.
-- **ListenBrainz**: open the Scrobbling settings, paste the user token from
-  [listenbrainz.org/settings](https://listenbrainz.org/settings/) and connect.
-  Plays submit as `playing_now` on start and one `single` listen at the same
-  halfway-or-four-minutes point. A new MetaBrainz account has to verify its email first, or
-  ListenBrainz turns every listen away (the Scrobbling tab says so).
-- **Discord**: click the Discord mark to toggle Rich Presence. Green dot means
-  it's live. The card shows the track, artist, album art, and a progress bar, and
-  it disappears when you pause.
-
-Building from source? Last.fm needs your own API credentials, and they are not in
-the repo. Get a key at [last.fm/api/account/create](https://www.last.fm/api/account/create)
-and put it in `src-tauri/lastfm.keys`:
-
-```
-TOPIFY_LASTFM_API_KEY=your_key
-TOPIFY_LASTFM_API_SECRET=your_secret
-```
-
-Without that file everything else still builds and runs; the Last.fm button just
-reports that it isn't configured.
-
----
+Default, Lo-fi, Nocturne, City Pop, Vinyl, Ambient, Acoustic, AMOLED and Material You, each in light
+and dark. Pick one in **Settings ▸ Themes**, then change the accent, the background tint, the corner
+radius or the fonts on top of it. The interface fonts on offer all cover Cyrillic: Onest (the default),
+Inter, Open Sans, Montserrat, Nunito, IBM Plex Sans, Roboto Condensed, Exo 2 and JetBrains Mono.
 
 ## Lyrics
 
-Open the panel with the microphone button in the player bar, next to the queue
-button. It takes the same side of the window as the queue, so opening one closes
-the other.
-
-Eight sources are asked in order: [Boidu](https://boidu.dev), Unison, LyricsPlus, [LRCLIB](https://lrclib.net), YouTube Music's own lyrics,
-then Netease, QQ Music and Kugou. Synced lyrics from any of them beat plain
-text from one higher up, and plain text is the fallback when nobody has a
-synced version. Matching is keyed on the track's exact length, because popular
-songs exist as several cuts and the wrong one drifts a few seconds out. Results
-are cached locally, so replaying a track is instant.
-
-The first three have per-word timings, which is what lets a line highlight word
-by word as it's sung. Reorder the sources or switch any of them off in
-**Settings ▸ Playback ▸ Lyrics sources**, and turn on **Prefer word-by-word
-lyrics** there to have word timings win over line timings from a source above.
-To pick another source for one song, click the source name under the lyrics.
-Netease additionally supplies translations, shown under each line where it has
-them.
-
-Note that YouTube Music's lyrics are licensed per region and are missing
-entirely in some countries. Where that's the case, the other sources do all the
-work.
-
----
+Open them with the microphone in the player bar. Eight sources are asked in order: [Boidu](https://boidu.dev),
+Unison, LyricsPlus, [LRCLIB](https://lrclib.net), YouTube Music's own, then Netease, QQ Music and Kugou.
+Synced lyrics beat plain text, and matching goes by the track's exact length, so the right cut of a song
+gets the right timing. Reorder the sources or switch them off in **Settings ▸ Playback ▸ Lyrics sources**;
+to try another source for one song, click its name under the lyrics.
 
 ## Karaoke
 
-Karaoke takes the vocals out of a song right on your computer, using AI models
-from [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui).
-Nothing is uploaded. It is still marked experimental while it's being tuned.
+Karaoke removes the vocals right on your computer, with models from
+[Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui). Nothing is uploaded. Turn it
+on with the switch under the lyrics: Topify asks before downloading a model (Light, Balanced or Best), then
+prepares the playing song and the next two in the background. Light and Balanced keep up on a processor;
+Best wants a graphics card (DirectML on Windows, Vulkan on Linux, CoreML on Apple Silicon). It is still
+marked experimental.
 
-Turn it on with the switch under the lyrics. The first time, Topify asks
-before downloading a model (Light, Balanced or Best, swappable later in
-**Settings ▸ Playback ▸ Karaoke**) and the runtime that runs it. After that the
-playing song and the next two are prepared in the background, and the vocals
-drop out the moment a song is ready, right where you are in it. Prepared songs
-are kept on disk up to a size you choose, so they play straight away next time.
+## Scrobbling & Discord
 
-Light and Balanced keep up with playback on a processor; Best is meant for a
-graphics card. The **Processor** setting picks one: on Windows Auto uses the
-graphics card through DirectML, on Linux it's an opt-in through Vulkan (Intel,
-AMD and NVIDIA), and on Apple Silicon an opt-in through CoreML. Songs over 15
-minutes keep their vocals, and karaoke is off while a proxy is set.
+- **Last.fm**: click the Last.fm mark in the title bar and approve Topify in your browser. Tracks scrobble
+  at the halfway point or after four minutes, Last.fm's own rule.
+- **ListenBrainz**: paste your token from [listenbrainz.org/settings](https://listenbrainz.org/settings/)
+  in **Settings ▸ Scrobbling**.
+- **Discord**: click the Discord mark. Your status shows the track, the cover and a progress bar, and goes
+  away when you pause.
 
----
-
-## Listen Together
-
-Synced listening with friends is switched off until Topify has its own server.
-Self-hosting a relay with `crates/sync-server` is planned.
-
----
-
-## Translations
-
-Translations live in `ui/src/lib/locales/`, one JSON file per language, with `en.json`
-as the source of truth. Anything untranslated falls back to English. See
-[CONTRIBUTING.md](CONTRIBUTING.md#translations).
-
----
-
-## Building from Source
+## Build from source
 
 Fedora:
 
@@ -230,57 +148,23 @@ cd ui && pnpm install && cd ..
 cargo tauri build --no-bundle
 ```
 
-Signed installers need the updater key, see
-[Release signing](docs/BUILD-PLATFORMS.md#release-signing). Windows and macOS instructions live in
-[docs/BUILD-PLATFORMS.md](docs/BUILD-PLATFORMS.md).
+Windows and macOS: [docs/BUILD-PLATFORMS.md](docs/BUILD-PLATFORMS.md). Last.fm needs your own API key in
+`src-tauri/lastfm.keys` (`TOPIFY_LASTFM_API_KEY=…` and `TOPIFY_LASTFM_API_SECRET=…`); without it the
+rest builds and runs. Translations live in `ui/src/lib/locales/`, see [CONTRIBUTING.md](CONTRIBUTING.md#translations).
 
----
+## How it works
 
-## How It Works, Briefly
-
-- A pure Rust crate speaks YouTube's InnerTube API, impersonating several
-  official client identities and falling back between them when one fails.
-- YouTube's stream URLs are protected by obfuscated JavaScript (the signature
-  cipher and the `n` parameter) and by BotGuard attestation. Topify runs that
-  JavaScript where it expects to run, in a real webview, hidden, and never lets
-  any of it touch the UI process.
-- Audio goes through libmpv: gapless transitions, an on-disk cache, and
-  loudness normalization from YouTube's own metadata.
-- The UI is a SvelteKit SPA that only ever talks to the Rust core. It never
-  contacts YouTube itself.
-
----
-
-## Star History
-
-<a href="https://www.star-history.com/?repos=kreskon%2FTopify&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=kreskon/Topify&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=kreskon/Topify&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=kreskon/Topify&type=date&legend=top-left" />
- </picture>
-</a>
-
----
-
-## Disclaimer
-
-This project is not affiliated with, funded, authorized, endorsed by, or in
-any way associated with YouTube, Google LLC, or any of their affiliates and
-subsidiaries.
-
-All trademarks, service marks, and intellectual property rights referenced in
-this project belong to their respective owners.
-
----
+- A Rust crate speaks YouTube's InnerTube API as several official clients and falls back between them.
+- The obfuscated JavaScript that guards stream URLs runs where it expects to, in a hidden webview, never
+  near the interface.
+- Audio plays through libmpv: gapless, cached on disk, normalized by YouTube's own loudness data.
+- The interface is a SvelteKit app that only talks to the Rust core, never to YouTube.
 
 ## License
 
-[GPL-3.0](LICENSE)
+[GPL-3.0](LICENSE). Topify is based on [Limusic](https://github.com/SimoHypers/limusic) by SimoHypers and
+its contributors (GPL-3.0). The karaoke models, ONNX Runtime and DirectML, the icons, the fonts and the
+theme palettes come from the projects listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
-Karaoke uses the UVR-MDX-NET-Inst_HQ_3, UVR-MDX-NET-Inst_Main and UVR_MDXNET_3_9662 models from
-[Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui) by Anjok07 and aufr33 (MIT) and, on
-Windows, ONNX Runtime and DirectML from Microsoft. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
-
-Icons are [Lucide](https://lucide.dev) (ISC), except three from [Hugeicons](https://hugeicons.com) (MIT) and the brand
-logos from [Simple Icons](https://simpleicons.org) (CC0); see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Topify is not affiliated with, endorsed by, or associated with YouTube or Google. All trademarks belong to
+their owners.
