@@ -168,32 +168,29 @@ function renderPngs() {
 	}
 }
 
-// The Windows installer's pictures (tauri.windows.conf.json): the app icon on a dark sidebar for the
-// welcome and finish pages, and at the right of the white header on the others. NSIS takes 24-bit
-// BMPs at 164x314 and 150x57; `cargo tauri icon` only renders squares, so each is drawn on a square
-// canvas that ffmpeg (on PATH) crops to the BMP.
+// The Windows installer's pictures (tauri.windows.conf.json): the flat mark at the top of a white
+// sidebar for the welcome and finish pages, with a hairline where the page starts, and the app icon
+// at the right of the white header on the others. NSIS takes 24-bit BMPs at 164x314 and 150x57;
+// `cargo tauri icon` only renders squares, so each is drawn on a square canvas that ffmpeg (on PATH)
+// crops to the BMP.
 const INSTALLER_ART = [
 	{
-		file: 'installer-sidebar.bmp', size: 314, crop: '164:314:75:0', icon: [116, 99, 70],
-		background: `<defs>
-  <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#1f1e23"/><stop offset="1" stop-color="#09090b"/>
-  </linearGradient>
-  <radialGradient id="glow" cx="157" cy="128" r="130" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#FF54A5" stop-opacity=".28"/><stop offset="1" stop-color="#FF54A5" stop-opacity="0"/>
-  </radialGradient>
-</defs>
-<rect width="314" height="314" fill="url(#bg)"/>
-<rect width="314" height="314" fill="url(#glow)"/>`
+		file: 'installer-sidebar.bmp', size: 314, crop: '164:314:75:0',
+		src: 'ui/src/lib/assets/favicon.svg', icon: [64, 125, 18],
+		background: '<rect width="314" height="314" fill="#fff"/><rect x="238" width="1" height="314" fill="#ececec"/>'
 	},
-	{ file: 'installer-header.bmp', size: 150, crop: '150:57:0:47', icon: [46, 96, 52], background: '<rect width="150" height="150" fill="#fff"/>' }
+	{
+		file: 'installer-header.bmp', size: 150, crop: '150:57:0:47',
+		src: 'assets/app-icon.svg', icon: [46, 96, 52],
+		background: '<rect width="150" height="150" fill="#fff"/>'
+	}
 ];
 
 export function renderInstallerArt() {
 	const tmp = mkdtempSync(join(tmpdir(), 'topify-installer-'));
-	const href = 'data:image/svg+xml;base64,' + readFileSync(join(ROOT, 'assets', 'app-icon.svg')).toString('base64');
 	try {
-		for (const { file, size, crop, icon: [width, x, y], background } of INSTALLER_ART) {
+		for (const { file, size, crop, src, icon: [width, x, y], background } of INSTALLER_ART) {
+			const href = 'data:image/svg+xml;base64,' + readFileSync(join(ROOT, src)).toString('base64');
 			const svg = join(tmp, file.replace('.bmp', '.svg'));
 			writeFileSync(svg, `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg">
 ${background}
