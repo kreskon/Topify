@@ -11,7 +11,9 @@ set -euo pipefail
 
 REPO=${GITHUB_REPOSITORY:-kreskon/Topify}
 UPSTREAM=SimoHypers/limusic
-BASE=master
+# Fixes land on dev, where a test build checks them, and reach master with a release: upstream
+# often fixes on its own dev first, so a pick can be fresh and untried.
+BASE=dev
 DRY_RUN=${DRY_RUN:-false}
 SKIP_FILE=.github/upstream-skip.txt
 ISSUE_TITLE='Upstream Limusic: fixes to port by hand and open bugs'
