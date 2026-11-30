@@ -22,6 +22,7 @@
 # Usage:  scripts/release.sh ["release notes"]
 # Bump "version" in src-tauri/tauri.conf.json AND Cargo.toml BEFORE running (tauri.conf.json is the
 # app version the updater compares against; the preflight below refuses to run if they disagree).
+# Which number to bump: docs/VERSIONING.md (Semantic Versioning).
 #
 # Requires: `gh` authed, jq, curl. The signing key is only needed by CI, as repo secrets.
 set -euo pipefail
