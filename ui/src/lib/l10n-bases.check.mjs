@@ -6,7 +6,7 @@
 // from upstream's history (a force-push) must not stop the sync.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { SUBJECT, findBases } from '../../../scripts/l10n-bases.mjs';
@@ -15,9 +15,15 @@ const CATALOG = 'ui/src/lib/locales/es.json';
 
 const dir = mkdtempSync(join(tmpdir(), 'l10n-bases-'));
 const repo = join(dir, 'repo');
+// As when run from a git hook, where git exports GIT_DIR and the like for the real repository:
+// the fixture must not follow them. This one would be created if it did.
+const callersGitDir = join(dir, 'callers.git');
+process.env.GIT_DIR = callersGitDir;
 // The fixture's commits are made with no global or system git configuration, so a developer's
-// hooks, signing or line-ending settings cannot change what they are.
+// hooks, signing or line-ending settings cannot change what they are, and with none of the
+// caller's GIT_* variables, which from a hook would point git at the real repository.
 writeFileSync(join(dir, 'empty.gitconfig'), '');
+const callersEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));
 let clock = 1_700_000_000;
 function git(...args) {
 	const at = `${clock++} +0000`;
@@ -25,7 +31,7 @@ function git(...args) {
 		cwd: repo,
 		encoding: 'utf8',
 		env: {
-			...process.env,
+			...callersEnv,
 			GIT_CONFIG_GLOBAL: join(dir, 'empty.gitconfig'),
 			GIT_CONFIG_NOSYSTEM: '1',
 			GIT_AUTHOR_NAME: 'Fixture',
@@ -97,6 +103,11 @@ try {
 		const { current, past, warnings } = findBases(git, 'import');
 
 		assert.deepEqual([current, past, warnings], [u0, [u0], []]);
+	});
+
+	check('the caller git variables, such as a hook GIT_DIR, do not reach the fixture', () => {
+		assert.equal(existsSync(callersGitDir), false, 'nothing was written to the caller GIT_DIR');
+		assert.equal(existsSync(join(repo, '.git')), true, 'the fixture has its own repository');
 	});
 
 	check('Limusic-Base comes from the root commit only, not a later one carrying the trailer', () => {
