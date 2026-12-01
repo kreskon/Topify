@@ -8,7 +8,7 @@
 	// applies at once too, since turning it on is what hands back the invite link.
 	import { untrack } from 'svelte';
 	import { open as pickFile } from '@tauri-apps/plugin-dialog';
-	import { ImagePlus, Trash, Copy, Check, Link } from '@lucide/svelte';
+	import { ImagePlus, Trash, Copy, Check, Link, LoaderCircle } from '@lucide/svelte';
 	import Icon from '$lib/icons/Icon.svelte';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Button } from '$lib/components/ui/button';
@@ -321,7 +321,10 @@
 										disabled={collabBusy}
 										onclick={getInviteLink}
 									>
-										<Link class="h-3.5 w-3.5" />
+										<Icon
+											icon={collabBusy ? LoaderCircle : Link}
+											class="h-3.5 w-3.5 {collabBusy ? 'animate-spin' : ''}"
+										/>
 										{collabBusy ? t('common.loading') : t('dialogs.edit_playlist.get_invite_link')}
 									</Button>
 								</div>
