@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Cherry-picks upstream Limusic's bug fixes onto an `upstream/fixes-<date>` branch, opens or
-# updates its pull request, and rewrites the tracking issue. `.github/workflows/upstream-sync.yml`
-# runs it every six hours and explains why; this file is how.
+# Cherry-picks upstream Limusic's bug fixes onto an `upstream/fixes-<date>` branch, merges
+# upstream's translations onto it (scripts/l10n-sync.mjs), opens or updates its pull request, and
+# rewrites the tracking issue. `.github/workflows/upstream-sync.yml` runs it every six hours and
+# explains why; this file is how.
 #
 # Locally, from a clean tree at the repo root, with `gh` logged in and `git fetch origin` done:
 #   DRY_RUN=true bash scripts/upstream-sync.sh
-# does everything except push, open the pull request and edit the issue. It still cherry-picks, on
-# a local `upstream/fixes-*` branch that it leaves checked out.
+# does everything except push, open the pull request and edit the issue. It still cherry-picks and
+# commits the translations, on a local `upstream/fixes-*` branch that it leaves checked out.
 set -euo pipefail
 
 REPO=${GITHUB_REPOSITORY:-kreskon/Topify}
@@ -226,6 +227,23 @@ branch_picks() {
 	done
 }
 
+# The upstream SHA a translation merge's Limusic-L10n-Base trailer names, in a message on stdin.
+l10n_trailer() { sed -n 's/^Limusic-L10n-Base: \([0-9a-f]\{40\}\)$/\1/p' | tail -n1; }
+
+# Every translation merge on the branch, oldest first: its short SHA, how far upstream it took
+# them, and the per-language lines of its message.
+l10n_list() {
+	local ours up found=
+	for ours in $(git rev-list --reverse "origin/$BASE..HEAD"); do
+		up=$(git log -1 --format=%B "$ours" | l10n_trailer)
+		[ -n "$up" ] || continue
+		found=1
+		echo "- \`${ours:0:8}\`, upstream up to $(commit_link "$up"):"
+		md "$(git log -1 --format=%B "$ours" | sed -n 's/^- /  - /p')"
+	done
+	[ -n "$found" ] || echo "None."
+}
+
 pr_body() {
 	local -A none=()
 	echo "<!-- upstream-sync -->"
@@ -238,6 +256,11 @@ pr_body() {
 	echo "### Picked ($(branch_picks | wc -l | tr -d ' '))"
 	branch_picks | commit_table Here none
 	echo
+	echo "### Translations"
+	echo "Upstream's translations are not cherry-picked but merged key by key by \`scripts/l10n-sync.mjs\`: a value comes in only where Topify's \`en.json\` has the key and Topify's value is still upstream's from the last merge, so Topify's own keys and wording stay and nothing of what Topify removed comes back. Each merge's \`Limusic-L10n-Base\` trailer is where the next one starts, one more reason not to squash."
+	echo
+	l10n_list
+	echo
 	echo "### Conflicts, not picked (${#conflicts[@]})"
 	[ -n "${issue_number:-}" ] && echo "Tracked for porting by hand in #$issue_number."
 	conflict_table
@@ -248,12 +271,15 @@ pr_body() {
 }
 
 issue_body() {
-	local pr=none
+	local pr=none l10n_at
 	[ -z "${pr_number:-}" ] || pr="#$pr_number"
 	echo "<!-- upstream-sync -->"
 	echo "_Kept by [upstream-sync.yml]($SERVER/$REPO/blob/$BASE/.github/workflows/upstream-sync.yml), whose runs rewrite this description: record decisions in \`$SKIP_FILE\`, not here. $STAMP]($RUN_URL)._"
 	echo
 	echo "Upstream \`dev\` is at $(commit_link "$(git rev-parse limusic/dev)"), \`master\` at $(commit_link "$(git rev-parse limusic/master)"). Open sync pull request: $pr."
+	echo
+	l10n_at=$(git log -n1 --grep='^Limusic-L10n-Base: ' --format=%B HEAD | l10n_trailer)
+	echo "Translations need no porting by hand: they are merged key by key into the sync pull request (\`scripts/l10n-sync.mjs\`), $(if [ -n "$l10n_failed" ]; then echo "the last run failed to merge them, see its log"; elif [ -n "$l10n_at" ]; then echo "taken up to $(commit_link "$l10n_at")"; else echo "none taken yet"; fi)."
 	echo
 	echo "### Fixes to port by hand (${#conflicts[@]})"
 	echo "These did not cherry-pick cleanly onto \`$BASE\` (or the open sync branch). Port one with \`git cherry-pick -x <sha>\`, resolve, run \`perl scripts/rebrand.pl\` over the files it touched and commit it as yourself with an \`Original author: <name> (Limusic)\` line, so its trailer marks it done; or add it to \`$SKIP_FILE\` with the reason Topify does not need it. Either way it leaves this list on the next run."
@@ -297,7 +323,9 @@ if [ -z "$limusic_base" ] || ! git cat-file -e "$limusic_base^{commit}" 2>/dev/n
 	exit 1
 fi
 echo "Limusic base   ${limusic_base:0:8}"
-cp scripts/rebrand.pl "$TMP/rebrand.pl"
+# Copied before the switch to the sync branch, which may carry other versions of them, so that the
+# helpers that run are the ones this script was written with.
+cp scripts/rebrand.pl scripts/l10n-sync.mjs scripts/l10n-merge.mjs "$TMP/"
 load_skips
 endgroup
 
@@ -389,8 +417,32 @@ for sha in "${to_pick[@]}"; do
 	fi
 	endgroup
 done
+
+# --- Translations --------------------------------------------------------------------------------
+
+# Upstream's translations are not fixes, and cherry-picked they would mostly conflict, so they are
+# merged key by key instead (l10n-sync.mjs says how) into one commit whose Limusic-L10n-Base
+# trailer is where the next merge starts. After the picks, so a fix that adds a key to en.json
+# brings its translations in the same run. A failed merge costs only the translations: the fixes
+# still go out, and the run fails at the end so that somebody looks.
+l10n_now= l10n_failed=
+group "Translations from upstream"
+if node "$TMP/l10n-sync.mjs" --upstream limusic/dev --rebrand "$TMP/rebrand.pl" --message "$TMP/l10n-msg"; then
+	if ! git diff --quiet -- ui/src/lib/locales; then
+		git add -- ui/src/lib/locales
+		git commit --quiet --cleanup=verbatim --author="$PORT_AUTHOR" -F "$TMP/l10n-msg"
+		l10n_now=1
+		echo "Committed $(git rev-parse --short HEAD) $(git log -1 --format=%s)"
+	fi
+else
+	echo "::error::Merging upstream's translations failed (see above); this run brings none"
+	git checkout -- ui/src/lib/locales
+	l10n_failed=1
+fi
+endgroup
+
 ahead=$(git rev-list --count "origin/$BASE..HEAD")
-echo "Picked ${#picked_now[@]} this run; $branch is $ahead commits ahead of $BASE; ${#conflicts[@]} conflicts, ${#not_applicable[@]} not applicable"
+echo "Picked ${#picked_now[@]} this run${l10n_now:+, merged translations}; $branch is $ahead commits ahead of $BASE; ${#conflicts[@]} conflicts, ${#not_applicable[@]} not applicable"
 
 group "Open upstream bugs"
 gh issue list -R "$UPSTREAM" --label bug --state open --limit 500 --json number,title,createdAt >"$TMP/bugs.json"
@@ -415,6 +467,7 @@ summary() {
 	echo "## Upstream sync$([ "$DRY_RUN" = true ] && echo ' (dry run)')"
 	echo
 	echo "- Branch \`$branch\`: ${#picked_now[@]} fixes picked this run, $ahead commits ahead of \`$BASE\`"
+	echo "- Translations: $(if [ -n "$l10n_failed" ]; then echo "merge failed, see the log"; elif [ -n "$l10n_now" ]; then echo "merged this run"; else echo "nothing new"; fi)"
 	echo "- Conflicts: ${#conflicts[@]}; not applicable: ${#not_applicable[@]}; open upstream bugs: $bug_count"
 	[ -n "${pr_url:-}" ] && echo "- Pull request: $pr_url"
 	[ -n "${issue_url:-}" ] && echo "- Tracking issue: $issue_url"
@@ -432,12 +485,12 @@ if [ "$DRY_RUN" = true ]; then
 		printf '\n<details><summary>Issue body</summary>\n\n'; cat "$TMP/issue.md"; printf '\n</details>\n'
 	} >>"$SUMMARY"
 	echo "Dry run: nothing pushed, no pull request or issue touched."
-	exit 0
+	exit "${l10n_failed:-0}"
 fi
 
 # --- Publish -------------------------------------------------------------------------------------
 
-status=0
+status=${l10n_failed:-0}
 
 group "Label and tracking issue"
 labels=$(gh label list -R "$REPO" --limit 500 --json name --jq '.[].name')
@@ -458,7 +511,8 @@ fi
 endgroup
 
 pushed=
-if [ ${#picked_now[@]} -gt 0 ]; then
+# A run that only merged translations pushes too, and opens the pull request below if none is open.
+if [ ${#picked_now[@]} -gt 0 ] || [ -n "$l10n_now" ]; then
 	group "Push $branch"
 	git push origin "HEAD:refs/heads/$branch"
 	pushed=1

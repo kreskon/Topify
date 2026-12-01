@@ -29,6 +29,14 @@ name: Upstream sync
 # open, later runs add to its branch instead of opening another. Conflicts and upstream's open
 # `bug` issues go to one tracking issue labelled `upstream`, whose body each run rewrites.
 #
+# TRANSLATIONS: upstream's arrive as `chore(l10n)` commits from Weblate. They are not fixes, and
+# cherry-picked they would mostly conflict with Topify's rebranded, trimmed and extended catalogs,
+# so `scripts/l10n-sync.mjs` merges them into the same branch key by key after the picks, as one
+# commit authored like a pick. A value comes in only where Topify's en.json has the key and
+# Topify's value is still upstream's from the last merge, so Topify's own wording stays. The
+# commit's `Limusic-L10n-Base` trailer is where the next merge starts. A run that only finds
+# translations still pushes and opens the pull request.
+#
 # RE-RUNNING IS SAFE: what is already on dev or the branch is never picked twice, the pull
 # request and the issue are found again rather than recreated, and a body is only edited when its
 # content changed. Closing the pull request unmerged does not turn its fixes down: the next run
@@ -75,7 +83,8 @@ jobs:
       # Full history: deciding what is already here reads every trailer since the copy was taken,
       # and cherry-pick needs the trees. The script fetches upstream's half. The credential stays
       # in .git/config because the script pushes with it; nothing here builds or runs repo code
-      # other than the two scripts.
+      # other than the script and the helpers it copies out (rebrand.pl, l10n-sync.mjs and
+      # l10n-merge.mjs, on the runner's own Node).
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
