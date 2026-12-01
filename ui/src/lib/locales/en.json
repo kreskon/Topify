@@ -1563,7 +1563,7 @@
 		}
 	},
 	"recovery": {
-		"crashed": "Topify's window crashed and was reloaded. Your music kept playing.",
+		"crashed": "Topify's window stopped responding and was reloaded. Your music kept playing.",
 		"unresponsive": "Topify's window stopped responding and was reloaded. Your music kept playing."
 	}
 }
