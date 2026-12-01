@@ -1008,7 +1008,7 @@ pub fn run() {
             }
             #[cfg(target_os = "linux")]
             webhealth::log_fd_limit();
-            // Every platform, so `take_web_recovery` always has its state; only Linux fills it.
+            // Every platform, so `take_web_recovery` always has its state; macOS never fills it.
             app.manage(webhealth::RecoverySlot::default());
             let cache_dir = data_dir.join("audio-cache");
             std::fs::create_dir_all(&cache_dir).ok();
@@ -1455,6 +1455,9 @@ pub fn run() {
             {
                 if let Some(w) = app.get_webview_window("main") {
                     nativevideo::install(&w, video_state);
+                    // Once per webview: a dead or hung render process is logged and the page
+                    // given back (#807). Linux does this from `tune_webview`.
+                    webhealth::watch(&w);
                 }
             }
             Ok(())

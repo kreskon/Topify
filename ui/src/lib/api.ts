@@ -1249,7 +1249,7 @@ export const onUiVisible = (cb: (v: boolean) => void): Promise<UnlistenFn> =>
 export const takeLaunchArgs = () => invoke<string[]>('take_launch_args');
 /**
  * A window whose web process crashed or stopped responding was reloaded at Home (#807). Handed
- * over once: the main window shows it. Always null off Linux.
+ * over once: the main window shows it. Always null on macOS.
  */
 export type WebRecovery = { reason: 'crashed' | 'unresponsive'; window: string };
 export const takeWebRecovery = () => invoke<WebRecovery | null>('take_web_recovery');

@@ -15,8 +15,11 @@
 //! a fallback and is never silent. `TOPIFY_WEB_RECOVERY=0` keeps the logging and drops the reload
 //! and the kill, so a stuck process can be captured with `ui/perf/freezedump.sh` or gdb.
 //!
-//! Everything here is Linux (WebKitGTK) except the recovery slot and its command, which exist on
-//! every platform so the page needs no platform check. Off Linux the slot simply stays empty.
+//! That is Linux (WebKitGTK). Windows (WebView2) hears of 1 and 2 through one event,
+//! `ProcessFailed`, and answers them the same way, under the same budget and the same switch
+//! (the `win` module below). 3 is the page's own on every platform; the health thread and its
+//! `/proc` lines are Linux only. The recovery slot and its command exist on every platform so the
+//! page needs no platform check: on macOS the slot simply stays empty.
 
 use std::sync::Mutex;
 
@@ -47,7 +50,7 @@ pub struct WebRecovery {
 pub struct RecoverySlot(Mutex<Option<WebRecovery>>);
 
 impl RecoverySlot {
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    #[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
     pub fn put(&self, r: WebRecovery) {
         *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
     }
@@ -59,21 +62,132 @@ impl RecoverySlot {
 
 #[cfg(target_os = "linux")]
 pub use linux::{log_fd_limit, spawn, watch};
+#[cfg(windows)]
+pub use win::watch;
+
+/// What the Linux and the Windows recovery have in common: the switch, the budget and the way
+/// back to Home.
+#[cfg(any(target_os = "linux", windows))]
+mod shared {
+    use std::cell::RefCell;
+    use std::collections::{HashMap, VecDeque};
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    use tauri::{AppHandle, Manager};
+
+    /// The engine's name, at the head of its log lines.
+    #[cfg(target_os = "linux")]
+    const ENGINE: &str = "webkit";
+    #[cfg(windows)]
+    const ENGINE: &str = "webview2";
+
+    pub(super) fn uptime_min() -> u64 {
+        crate::uptime().map_or(0, |d| d.as_secs() / 60)
+    }
+
+    /// Off with `TOPIFY_WEB_RECOVERY=0`: no reload, no kill, the logging stays.
+    pub(super) fn recovery_enabled() -> bool {
+        std::env::var("TOPIFY_WEB_RECOVERY").as_deref() != Ok("0")
+    }
+
+    /// What a reload request gets from a window's [`Budget`].
+    #[derive(Debug, PartialEq, Eq)]
+    pub(super) enum Take {
+        Allowed,
+        /// Over budget. `first` is true once per spell, for the one warning.
+        Spent {
+            first: bool,
+        },
+    }
+
+    /// At most [`Budget::MAX`] reloads per window in any [`Budget::WINDOW`]: a page that crashes
+    /// its web process on load would otherwise reload forever.
+    #[derive(Default)]
+    pub(super) struct Budget {
+        reloads: VecDeque<Instant>,
+        warned: bool,
+    }
+
+    impl Budget {
+        pub const MAX: usize = 3;
+        pub const WINDOW: Duration = Duration::from_secs(10 * 60);
+
+        pub fn take(&mut self, now: Instant) -> Take {
+            while self.reloads.front().is_some_and(|t| now.duration_since(*t) >= Self::WINDOW) {
+                self.reloads.pop_front();
+            }
+            if self.reloads.len() < Self::MAX {
+                self.reloads.push_back(now);
+                self.warned = false;
+                return Take::Allowed;
+            }
+            let first = !self.warned;
+            self.warned = true;
+            Take::Spent { first }
+        }
+    }
+
+    thread_local! {
+        /// Per window label, on the main thread, so a mini player opened again keeps its count.
+        static BUDGETS: RefCell<HashMap<String, Budget>> = RefCell::new(HashMap::new());
+    }
+
+    pub(super) fn budget_allows(label: &str) -> bool {
+        let take = BUDGETS
+            .with(|b| b.borrow_mut().entry(label.to_owned()).or_default().take(Instant::now()));
+        match take {
+            Take::Allowed => true,
+            Take::Spent { first } => {
+                if first {
+                    tracing::warn!(
+                        window = %label,
+                        "{ENGINE}: recovery budget spent ({} reloads in {} min), leaving the window alone",
+                        Budget::MAX,
+                        Budget::WINDOW.as_secs() / 60
+                    );
+                }
+                false
+            }
+        }
+    }
+
+    /// `scheme://host[:port]/` of a page URI: the app's root, which is Home.
+    pub(super) fn app_root(uri: &str) -> Option<String> {
+        let (scheme, rest) = uri.split_once("://")?;
+        let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        (!scheme.is_empty() && !host.is_empty()).then(|| format!("{scheme}://{host}/"))
+    }
+
+    /// Takes the native video picture down the way the page does when it closes the view, so it
+    /// does not sit under the new page until `IDLE_GRACE`.
+    pub(super) fn hide_native_video(app: &AppHandle) {
+        let Some(state) = app.try_state::<Arc<crate::state::AppState>>() else { return };
+        let (app, state) = (app.clone(), state.inner().clone());
+        tauri::async_runtime::spawn(async move {
+            #[cfg(target_os = "linux")]
+            crate::nativevideo::set_rect(&app, state, None, None).await;
+            #[cfg(windows)]
+            crate::nativevideo::set_rect(&app, state, None, 1.0).await;
+        });
+    }
+}
 
 #[cfg(target_os = "linux")]
 mod linux {
     use std::cell::{Cell, RefCell};
-    use std::collections::{HashMap, VecDeque};
+    use std::collections::HashMap;
     use std::fmt::Write as _;
     use std::rc::Rc;
     use std::sync::atomic::{AtomicU64, Ordering};
-    use std::sync::{Arc, LazyLock};
+    use std::sync::LazyLock;
     use std::time::{Duration, Instant};
 
     use gtk::glib::{self, prelude::*};
     use tauri::{AppHandle, Emitter, Manager};
     use webkit2gtk::{WebProcessTerminationReason, WebView, WebViewExt};
 
+    use super::shared::{app_root, budget_allows, hide_native_video, recovery_enabled, uptime_min};
     use super::{RecoveryReason, RecoverySlot, WebRecovery};
 
     /// The first health line, then one every [`HEALTH_EVERY`].
@@ -89,15 +203,6 @@ mod linux {
     const MANY_FDS: usize = 1000;
     /// How far up the parent chain a WebKit process may sit from us (bwrap goes in between).
     const MAX_HOPS: usize = 4;
-
-    fn uptime_min() -> u64 {
-        crate::uptime().map_or(0, |d| d.as_secs() / 60)
-    }
-
-    /// Off with `TOPIFY_WEB_RECOVERY=0`: no reload, no kill, the logging stays.
-    fn recovery_enabled() -> bool {
-        std::env::var("TOPIFY_WEB_RECOVERY").as_deref() != Ok("0")
-    }
 
     /// Logs the open-file limit once. `raise_fd_limit` runs before logging exists, so its own
     /// line never reaches the file, and a freeze from fd exhaustion is judged against this.
@@ -405,74 +510,6 @@ mod linux {
 
     // --- Recovery -------------------------------------------------------------------------------
 
-    /// What a reload request gets from a window's [`Budget`].
-    #[derive(Debug, PartialEq, Eq)]
-    pub(super) enum Take {
-        Allowed,
-        /// Over budget. `first` is true once per spell, for the one warning.
-        Spent {
-            first: bool,
-        },
-    }
-
-    /// At most [`Budget::MAX`] reloads per window in any [`Budget::WINDOW`]: a page that crashes
-    /// its web process on load would otherwise reload forever.
-    #[derive(Default)]
-    pub(super) struct Budget {
-        reloads: VecDeque<Instant>,
-        warned: bool,
-    }
-
-    impl Budget {
-        pub const MAX: usize = 3;
-        pub const WINDOW: Duration = Duration::from_secs(10 * 60);
-
-        pub fn take(&mut self, now: Instant) -> Take {
-            while self.reloads.front().is_some_and(|t| now.duration_since(*t) >= Self::WINDOW) {
-                self.reloads.pop_front();
-            }
-            if self.reloads.len() < Self::MAX {
-                self.reloads.push_back(now);
-                self.warned = false;
-                return Take::Allowed;
-            }
-            let first = !self.warned;
-            self.warned = true;
-            Take::Spent { first }
-        }
-    }
-
-    thread_local! {
-        /// Per window label, on the GTK main thread, so a mini player opened again keeps its count.
-        static BUDGETS: RefCell<HashMap<String, Budget>> = RefCell::new(HashMap::new());
-    }
-
-    fn budget_allows(label: &str) -> bool {
-        let take = BUDGETS
-            .with(|b| b.borrow_mut().entry(label.to_owned()).or_default().take(Instant::now()));
-        match take {
-            Take::Allowed => true,
-            Take::Spent { first } => {
-                if first {
-                    tracing::warn!(
-                        window = %label,
-                        "webkit: recovery budget spent ({} reloads in {} min), leaving the window alone",
-                        Budget::MAX,
-                        Budget::WINDOW.as_secs() / 60
-                    );
-                }
-                false
-            }
-        }
-    }
-
-    /// `scheme://host[:port]/` of a page URI: the app's root, which is Home.
-    pub(super) fn app_root(uri: &str) -> Option<String> {
-        let (scheme, rest) = uri.split_once("://")?;
-        let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
-        (!scheme.is_empty() && !host.is_empty()).then(|| format!("{scheme}://{host}/"))
-    }
-
     /// One watched window. Held by its view's signal handlers, and holds no view itself.
     struct Watch {
         app: AppHandle,
@@ -615,15 +652,352 @@ mod linux {
         let _ = w.app.emit_to("main", "web-recovered", ());
         tracing::info!(window = %w.label, ?reason, %root, "webkit: page reloaded");
     }
+}
 
-    /// Takes the native video picture down the way the page does when it closes the view, so it
-    /// does not sit under the new page until `IDLE_GRACE`.
-    fn hide_native_video(app: &AppHandle) {
-        let Some(state) = app.try_state::<Arc<crate::state::AppState>>() else { return };
-        let (app, state) = (app.clone(), state.inner().clone());
-        tauri::async_runtime::spawn(async move {
-            crate::nativevideo::set_rect(&app, state, None, None).await;
+#[cfg(windows)]
+mod win {
+    use std::borrow::Cow;
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use tauri::{AppHandle, Emitter, Manager};
+    use webview2_com::Microsoft::Web::WebView2::Win32::*;
+    use webview2_com::{
+        take_pwstr, GetProcessExtendedInfosCompletedHandler, ProcessFailedEventHandler,
+    };
+    use windows::core::{Interface, BOOL, HSTRING, PWSTR};
+    use windows::Win32::Foundation::{CloseHandle, ERROR_NOT_FOUND, E_POINTER};
+    use windows::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+
+    use super::shared::{app_root, budget_allows, hide_native_video, recovery_enabled, uptime_min};
+    use super::{RecoveryReason, RecoverySlot, WebRecovery};
+
+    // --- What an event asks for -----------------------------------------------------------------
+
+    /// What a `ProcessFailed` event asks of this module.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub(super) enum Action {
+        /// The main frame's render process is gone and the page with it: load it again.
+        Reload,
+        /// It is alive and has left input unanswered for 15 s: kill it, then load the page again.
+        Hung,
+        /// The browser process is gone and every webview of the app with it. A closed WebView2
+        /// cannot be navigated, only built again, and nothing here builds a window.
+        Dead,
+        /// WebView2 starts the process again by itself (GPU, utility, sandbox helper), or the
+        /// page is still up without it (a subframe's renderer).
+        LogOnly,
+    }
+
+    pub(super) fn action_for(kind: COREWEBVIEW2_PROCESS_FAILED_KIND) -> Action {
+        match kind {
+            COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED => Action::Reload,
+            COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE => Action::Hung,
+            COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED => Action::Dead,
+            _ => Action::LogOnly,
+        }
+    }
+
+    /// The failure kind as the log names it. One these bindings do not know keeps its number.
+    pub(super) fn kind_label(kind: COREWEBVIEW2_PROCESS_FAILED_KIND) -> Cow<'static, str> {
+        Cow::Borrowed(match kind {
+            COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED => "browser-exited",
+            COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED => "render-exited",
+            COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE => "render-unresponsive",
+            COREWEBVIEW2_PROCESS_FAILED_KIND_FRAME_RENDER_PROCESS_EXITED => "frame-render-exited",
+            COREWEBVIEW2_PROCESS_FAILED_KIND_UTILITY_PROCESS_EXITED => "utility-exited",
+            COREWEBVIEW2_PROCESS_FAILED_KIND_SANDBOX_HELPER_PROCESS_EXITED => {
+                "sandbox-helper-exited"
+            }
+            COREWEBVIEW2_PROCESS_FAILED_KIND_GPU_PROCESS_EXITED => "gpu-exited",
+            COREWEBVIEW2_PROCESS_FAILED_KIND_PPAPI_PLUGIN_PROCESS_EXITED => "ppapi-plugin-exited",
+            COREWEBVIEW2_PROCESS_FAILED_KIND_PPAPI_BROKER_PROCESS_EXITED => "ppapi-broker-exited",
+            COREWEBVIEW2_PROCESS_FAILED_KIND_UNKNOWN_PROCESS_EXITED => "unknown-exited",
+            other => return Cow::Owned(format!("other({})", other.0)),
+        })
+    }
+
+    /// The failure reason as the log names it, likewise.
+    pub(super) fn reason_label(reason: COREWEBVIEW2_PROCESS_FAILED_REASON) -> Cow<'static, str> {
+        Cow::Borrowed(match reason {
+            COREWEBVIEW2_PROCESS_FAILED_REASON_UNEXPECTED => "unexpected",
+            COREWEBVIEW2_PROCESS_FAILED_REASON_UNRESPONSIVE => "unresponsive",
+            COREWEBVIEW2_PROCESS_FAILED_REASON_TERMINATED => "terminated",
+            COREWEBVIEW2_PROCESS_FAILED_REASON_CRASHED => "crashed",
+            COREWEBVIEW2_PROCESS_FAILED_REASON_LAUNCH_FAILED => "launch-failed",
+            COREWEBVIEW2_PROCESS_FAILED_REASON_OUT_OF_MEMORY => "out-of-memory",
+            COREWEBVIEW2_PROCESS_FAILED_REASON_PROFILE_DELETED => "profile-deleted",
+            other => return Cow::Owned(format!("other({})", other.0)),
+        })
+    }
+
+    // --- Recovery -------------------------------------------------------------------------------
+
+    /// One watched window. Held by its webview's event handler, and holds no webview itself.
+    struct Watch {
+        app: AppHandle,
+        label: String,
+        /// This module is killing the render process, so the exit that follows is a hang's and
+        /// not a crash's.
+        killing: Cell<bool>,
+    }
+
+    /// Watches a main or mini window's WebView2 processes. Called once per webview, on the main
+    /// thread, which is where WebView2 raises its events.
+    pub fn watch(win: &tauri::WebviewWindow) {
+        let (app, label) = (win.app_handle().clone(), win.label().to_owned());
+        let res = win.with_webview(move |wv| {
+            let w = Rc::new(Watch { app, label, killing: Cell::new(false) });
+            let label = w.label.clone();
+            let handler = ProcessFailedEventHandler::create(Box::new(move |webview, args| {
+                if let (Some(webview), Some(args)) = (webview, args) {
+                    failed(&w, &webview, &args);
+                }
+                Ok(())
+            }));
+            // Registered for the life of the webview, so the token is not kept.
+            let mut token = 0;
+            // SAFETY: the controller is live and this is its thread; `token` is a valid out
+            // pointer for the call.
+            let res = unsafe {
+                wv.controller()
+                    .CoreWebView2()
+                    .and_then(|v| v.add_ProcessFailed(&handler, &mut token))
+            };
+            if let Err(e) = res {
+                tracing::warn!(
+                    window = %label,
+                    error = %e,
+                    "webhealth: could not watch the webview"
+                );
+            }
         });
+        if let Err(e) = res {
+            tracing::warn!(error = %e, "webhealth: could not watch the webview");
+        }
+    }
+
+    /// One `ProcessFailed` event. The browser, GPU and utility processes are shared, so every
+    /// watched window gets, and logs, its own copy of theirs.
+    fn failed(w: &Rc<Watch>, webview: &ICoreWebView2, args: &ICoreWebView2ProcessFailedEventArgs) {
+        let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+        // SAFETY: a live event argument and a valid out pointer, as in every block below.
+        if let Err(e) = unsafe { args.ProcessFailedKind(&mut kind) } {
+            tracing::warn!(window = %w.label, error = %e, "webview2: unreadable process failure");
+            return;
+        }
+        let action = action_for(kind);
+        // Nothing exited, so there is no reason or exit code to log.
+        if action == Action::Hung {
+            return unresponsive(w, webview);
+        }
+        let (reason, exit_code, process) = details(args);
+        tracing::warn!(
+            window = %w.label,
+            kind = %kind_label(kind),
+            reason = %reason_label(reason),
+            exit_code = %format_args!("{exit_code:#x}"),
+            process = process.as_deref(),
+            uptime_min = uptime_min(),
+            "webview2: process failed"
+        );
+        match action {
+            Action::Reload => exited(w, webview),
+            Action::Dead => tracing::error!(
+                window = %w.label,
+                "webview2: the browser process is gone and the window with it, until Topify is \
+                 started again"
+            ),
+            Action::Hung | Action::LogOnly => {}
+        }
+    }
+
+    /// The reason, the exit code and, for a utility process, which one it was, from the event's
+    /// second interface. A runtime too old to have it leaves them at their defaults.
+    fn details(
+        args: &ICoreWebView2ProcessFailedEventArgs,
+    ) -> (COREWEBVIEW2_PROCESS_FAILED_REASON, i32, Option<String>) {
+        let mut reason = COREWEBVIEW2_PROCESS_FAILED_REASON::default();
+        let mut exit_code = 0;
+        let mut process = PWSTR::null();
+        if let Ok(args) = args.cast::<ICoreWebView2ProcessFailedEventArgs2>() {
+            // SAFETY: see `failed`. A string WebView2 hands out is ours to free, which
+            // `take_pwstr` does.
+            unsafe {
+                let _ = args.Reason(&mut reason);
+                let _ = args.ExitCode(&mut exit_code);
+                let _ = args.ProcessDescription(&mut process);
+            }
+        }
+        (reason, exit_code, Some(take_pwstr(process)).filter(|p| !p.is_empty()))
+    }
+
+    /// The main frame's render process is gone, and WebView2 has put its error page in the window.
+    fn exited(w: &Watch, webview: &ICoreWebView2) {
+        let ours = w.killing.replace(false);
+        if !recovery_enabled() {
+            tracing::warn!(window = %w.label, "webview2: TOPIFY_WEB_RECOVERY=0, not reloading");
+            return;
+        }
+        // Our own kill was counted when it was decided on.
+        if ours {
+            reload(w, webview, RecoveryReason::Unresponsive);
+        } else if budget_allows(&w.label) {
+            reload(w, webview, RecoveryReason::Crashed);
+        }
+    }
+
+    /// The main frame's render process has left input unanswered for 15 s. Like WebKit, Chromium
+    /// only looks while it waits on input, so an untouched window does not trip this, and
+    /// WebView2 raises the event when that wait runs out. It is the wait Linux does itself (`HUNG`
+    /// there), so the kill follows at once. Runtime 158 raised it once per hang and not again
+    /// within a minute, whatever the documentation says about repeats; one that does come is
+    /// another 15 s unanswered, and is answered the same way.
+    fn unresponsive(w: &Rc<Watch>, webview: &ICoreWebView2) {
+        // Already on its way out.
+        if w.killing.get() {
+            return;
+        }
+        tracing::warn!(
+            window = %w.label,
+            uptime_min = uptime_min(),
+            "webview2: render process stopped responding"
+        );
+        if !recovery_enabled() {
+            tracing::warn!(window = %w.label, "webview2: TOPIFY_WEB_RECOVERY=0, leaving it hung");
+            return;
+        }
+        if budget_allows(&w.label) {
+            kill_render_process(w, webview);
+        }
+    }
+
+    /// Kills the render process behind `webview`'s main frame; `failed` gets the exit and reloads.
+    /// WebView2 has no call for it, and a navigation would wait on the very process that does not
+    /// answer, so the process is looked up by the frame it renders and ended the way Task Manager
+    /// would.
+    fn kill_render_process(w: &Rc<Watch>, webview: &ICoreWebView2) {
+        w.killing.set(true);
+        if let Err(e) = find_and_kill(w.clone(), webview) {
+            not_killed(w, &e);
+        }
+    }
+
+    fn find_and_kill(w: Rc<Watch>, webview: &ICoreWebView2) -> windows::core::Result<()> {
+        let mut frame = 0;
+        // SAFETY: live interfaces on their own thread, and a valid out pointer.
+        let env = unsafe {
+            webview.cast::<ICoreWebView2_20>()?.FrameId(&mut frame)?;
+            webview
+                .cast::<ICoreWebView2_2>()?
+                .Environment()?
+                .cast::<ICoreWebView2Environment13>()?
+        };
+        let handler =
+            GetProcessExtendedInfosCompletedHandler::create(Box::new(move |res, infos| {
+                let killed = res
+                    .and_then(|()| infos.ok_or_else(|| E_POINTER.into()))
+                    .and_then(|infos| render_pid(&infos, frame))
+                    .and_then(|pid| {
+                        tracing::warn!(
+                            window = %w.label,
+                            pid,
+                            "webview2: killing the render process to reload the page"
+                        );
+                        kill(pid)
+                    });
+                if let Err(e) = killed {
+                    not_killed(&w, &e);
+                }
+                Ok(())
+            }));
+        // SAFETY: as above.
+        unsafe { env.GetProcessExtendedInfos(&handler) }
+    }
+
+    fn not_killed(w: &Watch, e: &windows::core::Error) {
+        w.killing.set(false);
+        tracing::warn!(
+            window = %w.label,
+            error = %e,
+            "webview2: could not kill the render process"
+        );
+    }
+
+    /// The process that renders frame `frame`, out of a snapshot of the app's WebView2 processes.
+    fn render_pid(
+        infos: &ICoreWebView2ProcessExtendedInfoCollection,
+        frame: u32,
+    ) -> windows::core::Result<u32> {
+        // SAFETY: live interfaces on their own thread, and valid out pointers.
+        unsafe {
+            let mut count = 0;
+            infos.Count(&mut count)?;
+            for i in 0..count {
+                let info = infos.GetValueAtIndex(i)?;
+                // Only a render process has frames. The collection is held for as long as its
+                // iterator is read: WebView2's iterator does not keep it alive, and reading one
+                // whose collection had been released took the whole app down.
+                let Ok(collection) = info.AssociatedFrameInfos() else { continue };
+                let frames = collection.GetIterator()?;
+                let mut more = BOOL::default();
+                frames.HasCurrent(&mut more)?;
+                while more.as_bool() {
+                    let mut id = 0;
+                    frames.GetCurrent()?.cast::<ICoreWebView2FrameInfo2>()?.FrameId(&mut id)?;
+                    if id == frame {
+                        let mut pid = 0;
+                        info.ProcessInfo()?.ProcessId(&mut pid)?;
+                        return Ok(pid as u32);
+                    }
+                    frames.MoveNext(&mut more)?;
+                }
+            }
+        }
+        Err(ERROR_NOT_FOUND.into())
+    }
+
+    fn kill(pid: u32) -> windows::core::Result<()> {
+        // SAFETY: the handle is ours from `OpenProcess` to `CloseHandle`.
+        unsafe {
+            let process = OpenProcess(PROCESS_TERMINATE, false, pid)?;
+            // 1 is what Task Manager ends a process with, and what WebView2 reports as terminated.
+            let res = TerminateProcess(process, 1);
+            let _ = CloseHandle(process);
+            res
+        }
+    }
+
+    /// Loads the app root in a webview whose render process is gone. The notice goes into the
+    /// slot first, so the reloaded page finds it on boot, then the load, then the event for a main
+    /// window that is still alive (a mini player recovery).
+    fn reload(w: &Watch, webview: &ICoreWebView2, reason: RecoveryReason) {
+        let mut uri = PWSTR::null();
+        // SAFETY: see `failed` and `details`.
+        let root =
+            unsafe { webview.Source(&mut uri) }.ok().and_then(|()| app_root(&take_pwstr(uri)));
+        let Some(root) = root else {
+            tracing::warn!(window = %w.label, "webview2: no URI to reload the page with");
+            return;
+        };
+        if let Some(slot) = w.app.try_state::<RecoverySlot>() {
+            slot.put(WebRecovery { reason, window: w.label.clone() });
+        }
+        if w.label == "main" {
+            hide_native_video(&w.app);
+        }
+        // SAFETY: see `failed`.
+        if let Err(e) = unsafe { webview.Navigate(&HSTRING::from(root.as_str())) } {
+            tracing::warn!(
+                window = %w.label,
+                error = %e,
+                %root,
+                "webview2: could not reload the page"
+            );
+            return;
+        }
+        let _ = w.app.emit_to("main", "web-recovered", ());
+        tracing::info!(window = %w.label, ?reason, %root, "webview2: page reloaded");
     }
 }
 
@@ -652,10 +1026,122 @@ mod tests {
         assert!(serde_json::to_string(&r).unwrap().contains(r#""reason":"unresponsive""#));
     }
 
+    #[cfg(any(target_os = "linux", windows))]
+    mod shared {
+        use std::time::{Duration, Instant};
+
+        use super::super::shared::*;
+
+        #[test]
+        fn budget_allows_three_reloads_in_ten_minutes() {
+            let t0 = Instant::now();
+            let at = |s: u64| t0 + Duration::from_secs(s);
+            let mut b = Budget::default();
+            assert_eq!(b.take(at(0)), Take::Allowed);
+            assert_eq!(b.take(at(60)), Take::Allowed);
+            assert_eq!(b.take(at(120)), Take::Allowed);
+            assert_eq!(b.take(at(180)), Take::Spent { first: true });
+            assert_eq!(b.take(at(240)), Take::Spent { first: false });
+            // The first reload ages out at 10 min, so one more fits, and the warning is re-armed.
+            assert_eq!(b.take(at(600)), Take::Allowed);
+            assert_eq!(b.take(at(601)), Take::Spent { first: true });
+            assert_eq!(b.take(at(660)), Take::Allowed);
+        }
+
+        #[test]
+        fn the_app_root_keeps_scheme_host_and_port() {
+            assert_eq!(
+                app_root("tauri://localhost/playlist/PLx?y=1").as_deref(),
+                Some("tauri://localhost/")
+            );
+            assert_eq!(
+                app_root("http://localhost:1420/library#top").as_deref(),
+                Some("http://localhost:1420/")
+            );
+            assert_eq!(
+                app_root("http://127.0.0.1:1420").as_deref(),
+                Some("http://127.0.0.1:1420/")
+            );
+            assert_eq!(app_root("about:blank"), None);
+        }
+    }
+
+    #[cfg(windows)]
+    mod win {
+        use webview2_com::Microsoft::Web::WebView2::Win32::*;
+
+        use super::super::win::*;
+
+        #[test]
+        fn only_the_pages_own_process_is_answered() {
+            assert_eq!(
+                action_for(COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED),
+                Action::Reload
+            );
+            assert_eq!(
+                action_for(COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE),
+                Action::Hung
+            );
+            assert_eq!(
+                action_for(COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED),
+                Action::Dead
+            );
+            // WebView2 starts these again by itself, and a subframe's renderer leaves the page up.
+            for kind in [
+                COREWEBVIEW2_PROCESS_FAILED_KIND_FRAME_RENDER_PROCESS_EXITED,
+                COREWEBVIEW2_PROCESS_FAILED_KIND_UTILITY_PROCESS_EXITED,
+                COREWEBVIEW2_PROCESS_FAILED_KIND_SANDBOX_HELPER_PROCESS_EXITED,
+                COREWEBVIEW2_PROCESS_FAILED_KIND_GPU_PROCESS_EXITED,
+                COREWEBVIEW2_PROCESS_FAILED_KIND_PPAPI_PLUGIN_PROCESS_EXITED,
+                COREWEBVIEW2_PROCESS_FAILED_KIND_PPAPI_BROKER_PROCESS_EXITED,
+                COREWEBVIEW2_PROCESS_FAILED_KIND_UNKNOWN_PROCESS_EXITED,
+                // A kind from a runtime newer than these bindings.
+                COREWEBVIEW2_PROCESS_FAILED_KIND(99),
+            ] {
+                assert_eq!(action_for(kind), Action::LogOnly, "{kind:?}");
+            }
+        }
+
+        #[test]
+        fn kinds_and_reasons_are_named_in_the_log() {
+            let kind = |k| kind_label(k).into_owned();
+            assert_eq!(
+                kind(COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED),
+                "render-exited"
+            );
+            assert_eq!(
+                kind(COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE),
+                "render-unresponsive"
+            );
+            assert_eq!(
+                kind(COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED),
+                "browser-exited"
+            );
+            assert_eq!(kind(COREWEBVIEW2_PROCESS_FAILED_KIND_GPU_PROCESS_EXITED), "gpu-exited");
+            assert_eq!(
+                kind(COREWEBVIEW2_PROCESS_FAILED_KIND_UTILITY_PROCESS_EXITED),
+                "utility-exited"
+            );
+            assert_eq!(
+                kind(COREWEBVIEW2_PROCESS_FAILED_KIND_FRAME_RENDER_PROCESS_EXITED),
+                "frame-render-exited"
+            );
+            assert_eq!(kind(COREWEBVIEW2_PROCESS_FAILED_KIND(99)), "other(99)");
+
+            let reason = |r| reason_label(r).into_owned();
+            assert_eq!(reason(COREWEBVIEW2_PROCESS_FAILED_REASON_UNEXPECTED), "unexpected");
+            assert_eq!(reason(COREWEBVIEW2_PROCESS_FAILED_REASON_CRASHED), "crashed");
+            assert_eq!(reason(COREWEBVIEW2_PROCESS_FAILED_REASON_TERMINATED), "terminated");
+            assert_eq!(reason(COREWEBVIEW2_PROCESS_FAILED_REASON_OUT_OF_MEMORY), "out-of-memory");
+            assert_eq!(reason(COREWEBVIEW2_PROCESS_FAILED_REASON_LAUNCH_FAILED), "launch-failed");
+            // The reasons newer runtimes have and these bindings do not keep their number.
+            assert_eq!(reason(COREWEBVIEW2_PROCESS_FAILED_REASON(8)), "other(8)");
+        }
+    }
+
     #[cfg(target_os = "linux")]
     mod linux {
         use std::collections::HashMap;
-        use std::time::{Duration, Instant};
 
         use super::super::linux::*;
 
@@ -756,39 +1242,6 @@ mod tests {
                  web 6 rss_mb=90 fds=10 thr=3 cpu_s=7; net 5 rss_mb=40 fds=10 thr=3 cpu_s=7]"
             );
             assert!(health_line(0, 0, 0, vec![]).ends_with("webkit=[]"));
-        }
-
-        #[test]
-        fn budget_allows_three_reloads_in_ten_minutes() {
-            let t0 = Instant::now();
-            let at = |s: u64| t0 + Duration::from_secs(s);
-            let mut b = Budget::default();
-            assert_eq!(b.take(at(0)), Take::Allowed);
-            assert_eq!(b.take(at(60)), Take::Allowed);
-            assert_eq!(b.take(at(120)), Take::Allowed);
-            assert_eq!(b.take(at(180)), Take::Spent { first: true });
-            assert_eq!(b.take(at(240)), Take::Spent { first: false });
-            // The first reload ages out at 10 min, so one more fits, and the warning is re-armed.
-            assert_eq!(b.take(at(600)), Take::Allowed);
-            assert_eq!(b.take(at(601)), Take::Spent { first: true });
-            assert_eq!(b.take(at(660)), Take::Allowed);
-        }
-
-        #[test]
-        fn the_app_root_keeps_scheme_host_and_port() {
-            assert_eq!(
-                app_root("tauri://localhost/playlist/PLx?y=1").as_deref(),
-                Some("tauri://localhost/")
-            );
-            assert_eq!(
-                app_root("http://localhost:1420/library#top").as_deref(),
-                Some("http://localhost:1420/")
-            );
-            assert_eq!(
-                app_root("http://127.0.0.1:1420").as_deref(),
-                Some("http://127.0.0.1:1420/")
-            );
-            assert_eq!(app_root("about:blank"), None);
         }
     }
 }
