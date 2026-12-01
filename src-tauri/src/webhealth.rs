@@ -659,6 +659,7 @@ mod win {
     use std::borrow::Cow;
     use std::cell::Cell;
     use std::rc::Rc;
+    use std::time::{Duration, Instant};
 
     use tauri::{AppHandle, Emitter, Manager};
     use webview2_com::Microsoft::Web::WebView2::Win32::*;
@@ -671,6 +672,10 @@ mod win {
 
     use super::shared::{app_root, budget_allows, hide_native_video, recovery_enabled, uptime_min};
     use super::{RecoveryReason, RecoverySlot, WebRecovery};
+
+    /// How long after a kill the exit that follows still counts as that kill's. It comes within
+    /// milliseconds; one that comes later is the process dying by itself, a crash of its own.
+    const KILL_GRACE: Duration = Duration::from_secs(30);
 
     // --- What an event asks for -----------------------------------------------------------------
 
@@ -731,15 +736,68 @@ mod win {
         })
     }
 
+    /// Whether a kill this module asked for at `killed` is still on its way at `now`.
+    fn kill_pending(killed: Option<Instant>, now: Instant) -> bool {
+        killed.is_some_and(|at| now.duration_since(at) < KILL_GRACE)
+    }
+
+    /// What the exit of the main frame's render process calls for.
+    #[derive(Debug, PartialEq, Eq)]
+    pub(super) enum OnExit {
+        Reload(RecoveryReason),
+        /// `TOPIFY_WEB_RECOVERY=0`.
+        Disabled,
+        /// The window has had its reloads for now.
+        OverBudget,
+    }
+
+    /// `killed` is when this module killed the process, if it did: the exit that follows such a
+    /// kill is the reload it was killed for, already decided on, so the budget is not asked.
+    /// `budget` takes a reload out of the window's budget and says whether there was one.
+    pub(super) fn on_exit(
+        killed: Option<Instant>,
+        now: Instant,
+        enabled: bool,
+        budget: impl FnOnce() -> bool,
+    ) -> OnExit {
+        if kill_pending(killed, now) {
+            OnExit::Reload(RecoveryReason::Unresponsive)
+        } else if !enabled {
+            OnExit::Disabled
+        } else if budget() {
+            OnExit::Reload(RecoveryReason::Crashed)
+        } else {
+            OnExit::OverBudget
+        }
+    }
+
+    /// One WebView2 process, as far as picking the one to kill goes.
+    #[derive(Debug)]
+    pub(super) struct Proc {
+        pub pid: u32,
+        pub renderer: bool,
+        /// The frames it renders, by id.
+        pub frames: Vec<u32>,
+    }
+
+    /// The render process behind frame `frame`. 0 is what WebView2 gives for a frame it cannot
+    /// name yet, so it names no process either.
+    pub(super) fn renderer_of(frame: u32, procs: &[Proc]) -> Option<u32> {
+        if frame == 0 {
+            return None;
+        }
+        procs.iter().find(|p| p.renderer && p.frames.contains(&frame)).map(|p| p.pid)
+    }
+
     // --- Recovery -------------------------------------------------------------------------------
 
     /// One watched window. Held by its webview's event handler, and holds no webview itself.
     struct Watch {
         app: AppHandle,
         label: String,
-        /// This module is killing the render process, so the exit that follows is a hang's and
-        /// not a crash's.
-        killing: Cell<bool>,
+        /// When this module killed the render process, so the exit that follows is a hang's
+        /// and not a crash's.
+        killed: Cell<Option<Instant>>,
     }
 
     /// Watches a main or mini window's WebView2 processes. Called once per webview, on the main
@@ -747,7 +805,7 @@ mod win {
     pub fn watch(win: &tauri::WebviewWindow) {
         let (app, label) = (win.app_handle().clone(), win.label().to_owned());
         let res = win.with_webview(move |wv| {
-            let w = Rc::new(Watch { app, label, killing: Cell::new(false) });
+            let w = Rc::new(Watch { app, label, killed: Cell::new(None) });
             let label = w.label.clone();
             let handler = ProcessFailedEventHandler::create(Box::new(move |webview, args| {
                 if let (Some(webview), Some(args)) = (webview, args) {
@@ -834,16 +892,14 @@ mod win {
 
     /// The main frame's render process is gone, and WebView2 has put its error page in the window.
     fn exited(w: &Watch, webview: &ICoreWebView2) {
-        let ours = w.killing.replace(false);
-        if !recovery_enabled() {
-            tracing::warn!(window = %w.label, "webview2: TOPIFY_WEB_RECOVERY=0, not reloading");
-            return;
-        }
-        // Our own kill was counted when it was decided on.
-        if ours {
-            reload(w, webview, RecoveryReason::Unresponsive);
-        } else if budget_allows(&w.label) {
-            reload(w, webview, RecoveryReason::Crashed);
+        let killed = w.killed.take();
+        match on_exit(killed, Instant::now(), recovery_enabled(), || budget_allows(&w.label)) {
+            OnExit::Reload(reason) => reload(w, webview, reason),
+            OnExit::Disabled => {
+                tracing::warn!(window = %w.label, "webview2: TOPIFY_WEB_RECOVERY=0, not reloading")
+            }
+            // `budget_allows` said so.
+            OnExit::OverBudget => {}
         }
     }
 
@@ -855,7 +911,7 @@ mod win {
     /// another 15 s unanswered, and is answered the same way.
     fn unresponsive(w: &Rc<Watch>, webview: &ICoreWebView2) {
         // Already on its way out.
-        if w.killing.get() {
+        if kill_pending(w.killed.get(), Instant::now()) {
             return;
         }
         tracing::warn!(
@@ -877,7 +933,7 @@ mod win {
     /// answer, so the process is looked up by the frame it renders and ended the way Task Manager
     /// would.
     fn kill_render_process(w: &Rc<Watch>, webview: &ICoreWebView2) {
-        w.killing.set(true);
+        w.killed.set(Some(Instant::now()));
         if let Err(e) = find_and_kill(w.clone(), webview) {
             not_killed(w, &e);
         }
@@ -897,7 +953,10 @@ mod win {
             GetProcessExtendedInfosCompletedHandler::create(Box::new(move |res, infos| {
                 let killed = res
                     .and_then(|()| infos.ok_or_else(|| E_POINTER.into()))
-                    .and_then(|infos| render_pid(&infos, frame))
+                    .and_then(|infos| processes(&infos))
+                    .and_then(|procs| {
+                        renderer_of(frame, &procs).ok_or_else(|| ERROR_NOT_FOUND.into())
+                    })
                     .and_then(|pid| {
                         tracing::warn!(
                             window = %w.label,
@@ -916,7 +975,7 @@ mod win {
     }
 
     fn not_killed(w: &Watch, e: &windows::core::Error) {
-        w.killing.set(false);
+        w.killed.set(None);
         tracing::warn!(
             window = %w.label,
             error = %e,
@@ -924,37 +983,50 @@ mod win {
         );
     }
 
-    /// The process that renders frame `frame`, out of a snapshot of the app's WebView2 processes.
-    fn render_pid(
+    /// A snapshot of the app's WebView2 processes, for [`renderer_of`].
+    fn processes(
         infos: &ICoreWebView2ProcessExtendedInfoCollection,
-        frame: u32,
-    ) -> windows::core::Result<u32> {
+    ) -> windows::core::Result<Vec<Proc>> {
+        let mut procs = Vec::new();
         // SAFETY: live interfaces on their own thread, and valid out pointers.
         unsafe {
             let mut count = 0;
             infos.Count(&mut count)?;
             for i in 0..count {
                 let info = infos.GetValueAtIndex(i)?;
-                // Only a render process has frames. The collection is held for as long as its
-                // iterator is read: WebView2's iterator does not keep it alive, and reading one
-                // whose collection had been released took the whole app down.
-                let Ok(collection) = info.AssociatedFrameInfos() else { continue };
-                let frames = collection.GetIterator()?;
-                let mut more = BOOL::default();
-                frames.HasCurrent(&mut more)?;
-                while more.as_bool() {
-                    let mut id = 0;
-                    frames.GetCurrent()?.cast::<ICoreWebView2FrameInfo2>()?.FrameId(&mut id)?;
-                    if id == frame {
-                        let mut pid = 0;
-                        info.ProcessInfo()?.ProcessId(&mut pid)?;
-                        return Ok(pid as u32);
-                    }
-                    frames.MoveNext(&mut more)?;
-                }
+                let process = info.ProcessInfo()?;
+                let (mut pid, mut kind) = (0, COREWEBVIEW2_PROCESS_KIND::default());
+                process.ProcessId(&mut pid)?;
+                process.Kind(&mut kind)?;
+                let renderer = kind == COREWEBVIEW2_PROCESS_KIND_RENDERER;
+                // Only a render process has frames.
+                let frames = if renderer { frames_of(&info)? } else { Vec::new() };
+                procs.push(Proc { pid: pid as u32, renderer, frames });
             }
         }
-        Err(ERROR_NOT_FOUND.into())
+        Ok(procs)
+    }
+
+    /// The ids of the frames a render process holds.
+    fn frames_of(info: &ICoreWebView2ProcessExtendedInfo) -> windows::core::Result<Vec<u32>> {
+        let mut frames = Vec::new();
+        // SAFETY: as in `processes`.
+        unsafe {
+            // The collection is held for as long as its iterator is read: WebView2's iterator
+            // does not keep it alive, and reading one whose collection had been released took the
+            // whole app down.
+            let Ok(collection) = info.AssociatedFrameInfos() else { return Ok(frames) };
+            let iter = collection.GetIterator()?;
+            let mut more = BOOL::default();
+            iter.HasCurrent(&mut more)?;
+            while more.as_bool() {
+                let mut id = 0;
+                iter.GetCurrent()?.cast::<ICoreWebView2FrameInfo2>()?.FrameId(&mut id)?;
+                frames.push(id);
+                iter.MoveNext(&mut more)?;
+            }
+        }
+        Ok(frames)
     }
 
     fn kill(pid: u32) -> windows::core::Result<()> {
@@ -980,7 +1052,8 @@ mod win {
             tracing::warn!(window = %w.label, "webview2: no URI to reload the page with");
             return;
         };
-        if let Some(slot) = w.app.try_state::<RecoverySlot>() {
+        let slot = w.app.try_state::<RecoverySlot>();
+        if let Some(slot) = &slot {
             slot.put(WebRecovery { reason, window: w.label.clone() });
         }
         if w.label == "main" {
@@ -988,6 +1061,10 @@ mod win {
         }
         // SAFETY: see `failed`.
         if let Err(e) = unsafe { webview.Navigate(&HSTRING::from(root.as_str())) } {
+            // Nothing was reloaded, so the next page to load has nothing to tell the user.
+            if let Some(slot) = &slot {
+                slot.take();
+            }
             tracing::warn!(
                 window = %w.label,
                 error = %e,
@@ -1068,9 +1145,12 @@ mod tests {
 
     #[cfg(windows)]
     mod win {
+        use std::time::{Duration, Instant};
+
         use webview2_com::Microsoft::Web::WebView2::Win32::*;
 
         use super::super::win::*;
+        use super::super::RecoveryReason;
 
         #[test]
         fn only_the_pages_own_process_is_answered() {
@@ -1136,6 +1216,66 @@ mod tests {
             assert_eq!(reason(COREWEBVIEW2_PROCESS_FAILED_REASON_LAUNCH_FAILED), "launch-failed");
             // The reasons newer runtimes have and these bindings do not keep their number.
             assert_eq!(reason(COREWEBVIEW2_PROCESS_FAILED_REASON(8)), "other(8)");
+        }
+
+        /// A budget that must not be asked.
+        fn untouched() -> bool {
+            panic!("the budget was asked")
+        }
+
+        #[test]
+        fn a_crash_reloads_within_the_budget_and_not_past_it() {
+            let now = Instant::now();
+            assert_eq!(on_exit(None, now, true, || true), OnExit::Reload(RecoveryReason::Crashed));
+            assert_eq!(on_exit(None, now, true, || false), OnExit::OverBudget);
+        }
+
+        #[test]
+        fn the_exit_after_our_own_kill_reloads_without_asking_the_budget() {
+            let killed = Instant::now();
+            let now = killed + Duration::from_millis(5);
+            assert_eq!(
+                on_exit(Some(killed), now, true, untouched),
+                OnExit::Reload(RecoveryReason::Unresponsive)
+            );
+        }
+
+        #[test]
+        fn nothing_reloads_with_the_switch_off() {
+            assert_eq!(on_exit(None, Instant::now(), false, untouched), OnExit::Disabled);
+        }
+
+        #[test]
+        fn a_kill_that_never_landed_does_not_claim_a_later_crash() {
+            let killed = Instant::now();
+            let at = |s: u64| killed + Duration::from_secs(s);
+            assert_eq!(
+                on_exit(Some(killed), at(29), true, untouched),
+                OnExit::Reload(RecoveryReason::Unresponsive)
+            );
+            // Half a minute on, the process dying is a crash of its own, under the budget.
+            assert_eq!(
+                on_exit(Some(killed), at(30), true, || true),
+                OnExit::Reload(RecoveryReason::Crashed)
+            );
+            assert_eq!(on_exit(Some(killed), at(300), true, || false), OnExit::OverBudget);
+        }
+
+        #[test]
+        fn only_the_renderer_of_the_frame_is_picked() {
+            let procs = [
+                // The browser process: whatever it lists, it is never the one to kill.
+                Proc { pid: 10, renderer: false, frames: vec![7] },
+                Proc { pid: 11, renderer: true, frames: vec![3, 4] },
+                Proc { pid: 12, renderer: true, frames: vec![7, 9] },
+            ];
+            assert_eq!(renderer_of(7, &procs), Some(12));
+            assert_eq!(renderer_of(4, &procs), Some(11));
+            assert_eq!(renderer_of(5, &procs), None);
+            assert_eq!(renderer_of(7, &[]), None);
+            // 0 is the frame WebView2 could not name, and matches nothing.
+            let unnamed = [Proc { pid: 13, renderer: true, frames: vec![0] }];
+            assert_eq!(renderer_of(0, &unnamed), None);
         }
     }
 
