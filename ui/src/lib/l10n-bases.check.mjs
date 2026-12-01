@@ -82,6 +82,8 @@ try {
 	commit(`${SUBJECT}\n\nLimusic-L10n-Base: ${'f'.repeat(40)}`, CATALOG);
 	git('switch', '-q', '-c', 'lost-only', 'import');
 	commit(`${SUBJECT}\n\nLimusic-L10n-Base: ${'e'.repeat(40)}`, CATALOG);
+	git('switch', '-q', '-c', 'stray-base', 'import');
+	commit(`fix: a picked message that carries the trailer\n\nLimusic-Base: ${u3}`, CATALOG);
 
 	check('the newest real merge is the base; earlier ones, the import and catalog picks are past bases', () => {
 		const { current, past, warnings } = findBases(git, 'main');
@@ -95,6 +97,12 @@ try {
 		const { current, past, warnings } = findBases(git, 'import');
 
 		assert.deepEqual([current, past, warnings], [u0, [u0], []]);
+	});
+
+	check('Limusic-Base comes from the root commit only, not a later one carrying the trailer', () => {
+		const { current, past } = findBases(git, 'stray-base');
+
+		assert.deepEqual([current, past], [u0, [u0]]);
 	});
 
 	check('a base gone from upstream history falls back to the previous one, with a warning', () => {

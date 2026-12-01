@@ -10,8 +10,9 @@ const SHA = /^[0-9a-f]{40}$/;
  *
  *   current   the upstream commit the last merge took translations at: the newest
  *             `Limusic-L10n-Base` trailer on a commit whose subject is exactly SUBJECT, or the
- *             import's `Limusic-Base` before there is one. Only a real merge commit counts, so a
- *             picked upstream message or a commit that merely mentions the trailer moves nothing.
+ *             `Limusic-Base` of the import, the root commit, before there is one. Only a real merge
+ *             commit and the root count, so a picked upstream message or a commit that merely
+ *             mentions a trailer moves nothing.
  *   past      every upstream commit whose catalogs Topify's values may still equal: every merge's
  *             base, the import's, and the upstream commits that picks touching the catalogs name
  *             in `(cherry picked from commit ...)` trailers, since a fix can bring a value too.
@@ -40,8 +41,10 @@ export function findBases(git, head = 'HEAD') {
 		.map((line) => line.split('\t'))
 		.filter(([, subject, up]) => subject === SUBJECT && SHA.test(up ?? ''))
 		.map(([commit, , up]) => ({ commit, up }));
+	// The import is Topify's root commit. Only a root counts, so a picked upstream message that
+	// happens to carry a Limusic-Base trailer cannot replace it.
 	const limusicBase = git(
-		'log', '-E', '--grep=^Limusic-Base: [0-9a-f]{40}$',
+		'log', '--max-parents=0', '-E', '--grep=^Limusic-Base: [0-9a-f]{40}$',
 		'--format=%(trailers:key=Limusic-Base,valueonly,separator=%x20)',
 		head
 	)

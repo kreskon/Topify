@@ -355,8 +355,9 @@ echo "limusic/dev    $(git rev-parse --short limusic/dev)"
 echo "limusic/master $(git rev-parse --short limusic/master)"
 # Topify's history starts at one commit importing Limusic, so it shares no commits with upstream.
 # That commit's Limusic-Base trailer names the upstream commit it was taken at: upstream's history
-# up to there is already here.
-limusic_base=$(git log -n1 --grep='^Limusic-Base: ' --format=%B "origin/$BASE" |
+# up to there is already here. Only a root commit counts, so a picked message carrying the trailer
+# cannot move it.
+limusic_base=$(git log -n1 --max-parents=0 --grep='^Limusic-Base: ' --format=%B "origin/$BASE" |
 	sed -n 's/^Limusic-Base: \([0-9a-f]\{40\}\)$/\1/p')
 if [ -z "$limusic_base" ] || ! git cat-file -e "$limusic_base^{commit}" 2>/dev/null; then
 	echo "::error::origin/$BASE has no Limusic-Base trailer naming a fetched upstream commit"
