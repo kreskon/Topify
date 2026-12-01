@@ -1561,5 +1561,9 @@
 			"not_found": "Couldn’t find that on YouTube Music.",
 			"cooldown": "YouTube Music asked Topify to slow down, so imports are paused until {time}. Everything found so far is saved."
 		}
+	},
+	"recovery": {
+		"crashed": "Topify's window crashed and was reloaded. Your music kept playing.",
+		"unresponsive": "Topify's window stopped responding and was reloaded. Your music kept playing."
 	}
 }
