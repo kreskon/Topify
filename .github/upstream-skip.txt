@@ -25,3 +25,7 @@ fc3e6d5012a5  # playlist collaboration follow-up: never close a playlist to get 
 
 # The lyric editor, which Topify removed; only its new en.json strings sit outside REMOVED_AREAS.
 8e3659d499a8  # lyric editor (removed): a failed instrumental mark never mentions a draft
+
+# Follow-up to Listen Together guest control (upstream #603) and the device link, neither of
+# which Topify has taken. Port it with the feature if Topify ever wants it.
+e84c852d3e94  # listen together guest control follow-up: shuffle, repeat and play/pause edges
