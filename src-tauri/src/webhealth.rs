@@ -16,10 +16,12 @@
 //! and the kill, so a stuck process can be captured with `ui/perf/freezedump.sh` or gdb.
 //!
 //! That is Linux (WebKitGTK). Windows (WebView2) hears of 1 and 2 through one event,
-//! `ProcessFailed`, and answers them the same way, under the same budget and the same switch
-//! (the `win` module below). 3 is the page's own on every platform; the health thread and its
-//! `/proc` lines are Linux only. The recovery slot and its command exist on every platform so the
-//! page needs no platform check: on macOS the slot simply stays empty.
+//! `ProcessFailed` (the `win` module below). 1 it answers the same way, under the same budget and
+//! the same switch. 2 it does not answer by itself: it asks the user, in a native box, whether to
+//! reload the window or keep waiting, and a reload the user chose is outside the budget. 3 is the
+//! page's own on every platform; the health thread and its `/proc` lines are Linux only. The
+//! recovery slot and its command exist on every platform so the page needs no platform check: on
+//! macOS the slot simply stays empty.
 
 use std::sync::Mutex;
 
@@ -657,11 +659,11 @@ mod linux {
 #[cfg(windows)]
 mod win {
     use std::borrow::Cow;
-    use std::cell::Cell;
-    use std::rc::Rc;
+    use std::sync::{Arc, Mutex, MutexGuard};
     use std::time::{Duration, Instant};
 
     use tauri::{AppHandle, Emitter, Manager};
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
     use webview2_com::Microsoft::Web::WebView2::Win32::*;
     use webview2_com::{
         take_pwstr, GetProcessExtendedInfosCompletedHandler, ProcessFailedEventHandler,
@@ -673,9 +675,28 @@ mod win {
     use super::shared::{app_root, budget_allows, hide_native_video, recovery_enabled, uptime_min};
     use super::{RecoveryReason, RecoverySlot, WebRecovery};
 
+    /// No `RenderProcessUnresponsive` for this long and the hang it told of is over. WebView2 is
+    /// documented to raise the event again every few seconds for as long as the process does not
+    /// answer, and it has no event for a process that answers again.
+    const EPISODE_GAP: Duration = Duration::from_secs(10);
+    /// How long "Keep waiting" keeps the question away.
+    const ASK_AGAIN: Duration = Duration::from_secs(30);
     /// How long after a kill the exit that follows still counts as that kill's. It comes within
     /// milliseconds; one that comes later is the process dying by itself, a crash of its own.
     const KILL_GRACE: Duration = Duration::from_secs(30);
+
+    /// The question's buttons. English only, like the tray menu.
+    const RELOAD: &str = "Reload";
+    const KEEP_WAITING: &str = "Keep waiting";
+
+    /// The question about the window labelled `label`.
+    pub(super) fn question(label: &str) -> &'static str {
+        if label == crate::mini::LABEL {
+            "Topify's mini player is not responding. Your music keeps playing."
+        } else {
+            "Topify's window is not responding. Your music keeps playing."
+        }
+    }
 
     // --- What an event asks for -----------------------------------------------------------------
 
@@ -684,7 +705,7 @@ mod win {
     pub(super) enum Action {
         /// The main frame's render process is gone and the page with it: load it again.
         Reload,
-        /// It is alive and has left input unanswered for 15 s: kill it, then load the page again.
+        /// It is alive and does not answer input: ask the user whether to reload the window.
         Hung,
         /// The browser process is gone and every webview of the app with it. A closed WebView2
         /// cannot be navigated, only built again, and nothing here builds a window.
@@ -752,7 +773,7 @@ mod win {
     }
 
     /// `killed` is when this module killed the process, if it did: the exit that follows such a
-    /// kill is the reload it was killed for, already decided on, so the budget is not asked.
+    /// kill is the reload the user chose, so the budget is not asked.
     /// `budget` takes a reload out of the window's budget and says whether there was one.
     pub(super) fn on_exit(
         killed: Option<Instant>,
@@ -768,6 +789,34 @@ mod win {
             OnExit::Reload(RecoveryReason::Crashed)
         } else {
             OnExit::OverBudget
+        }
+    }
+
+    /// What one `RenderProcessUnresponsive` event calls for.
+    #[derive(Debug, PartialEq, Eq)]
+    pub(super) struct OnHang {
+        /// It is the first of an episode: say so in the log.
+        pub log: bool,
+        /// Ask the user whether to reload the window.
+        pub ask: bool,
+    }
+
+    /// `busy` is a question already up for the window, or its answer being carried out: repeats
+    /// of the event are swallowed meanwhile. `wait_until` is how long "Keep waiting" keeps the
+    /// question away, and `last` when the event before this one came.
+    pub(super) fn on_unresponsive(
+        enabled: bool,
+        busy: bool,
+        wait_until: Option<Instant>,
+        last: Option<Instant>,
+        now: Instant,
+    ) -> OnHang {
+        if busy {
+            return OnHang { log: false, ask: false };
+        }
+        OnHang {
+            log: !last.is_some_and(|at| now.duration_since(at) < EPISODE_GAP),
+            ask: enabled && !wait_until.is_some_and(|until| now < until),
         }
     }
 
@@ -791,13 +840,36 @@ mod win {
 
     // --- Recovery -------------------------------------------------------------------------------
 
-    /// One watched window. Held by its webview's event handler, and holds no webview itself.
+    /// One watched window. Held by its webview's event handler and, while a question is up, by
+    /// the answer on its way back. It holds no webview itself.
     struct Watch {
         app: AppHandle,
         label: String,
-        /// When this module killed the render process, so the exit that follows is a hang's
-        /// and not a crash's.
-        killed: Cell<Option<Instant>>,
+        /// Read and written on the main thread only. The mutex is for the answer, which crosses
+        /// the dialog's thread to get back there.
+        hang: Mutex<Hang>,
+    }
+
+    impl Watch {
+        fn hang(&self) -> MutexGuard<'_, Hang> {
+            self.hang.lock().unwrap_or_else(|e| e.into_inner())
+        }
+    }
+
+    /// Where a window's hang stands.
+    #[derive(Default)]
+    struct Hang {
+        /// The latest `RenderProcessUnresponsive`.
+        last: Option<Instant>,
+        /// The question that is up: when it was put, which tells its answer from an older
+        /// question's, and the main frame it is about, which tells this webview from one built
+        /// since.
+        asked: Option<(Instant, u32)>,
+        /// "Keep waiting" was the answer: no question before this.
+        wait_until: Option<Instant>,
+        /// When this module killed the render process, so the exit that follows is the reload
+        /// the user chose and not a crash.
+        killed: Option<Instant>,
     }
 
     /// Watches a main or mini window's WebView2 processes. Called once per webview, on the main
@@ -805,7 +877,7 @@ mod win {
     pub fn watch(win: &tauri::WebviewWindow) {
         let (app, label) = (win.app_handle().clone(), win.label().to_owned());
         let res = win.with_webview(move |wv| {
-            let w = Rc::new(Watch { app, label, killed: Cell::new(None) });
+            let w = Arc::new(Watch { app, label, hang: Mutex::default() });
             let label = w.label.clone();
             let handler = ProcessFailedEventHandler::create(Box::new(move |webview, args| {
                 if let (Some(webview), Some(args)) = (webview, args) {
@@ -837,7 +909,7 @@ mod win {
 
     /// One `ProcessFailed` event. The browser, GPU and utility processes are shared, so every
     /// watched window gets, and logs, its own copy of theirs.
-    fn failed(w: &Rc<Watch>, webview: &ICoreWebView2, args: &ICoreWebView2ProcessFailedEventArgs) {
+    fn failed(w: &Arc<Watch>, webview: &ICoreWebView2, args: &ICoreWebView2ProcessFailedEventArgs) {
         let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
         // SAFETY: a live event argument and a valid out pointer, as in every block below.
         if let Err(e) = unsafe { args.ProcessFailedKind(&mut kind) } {
@@ -891,8 +963,10 @@ mod win {
     }
 
     /// The main frame's render process is gone, and WebView2 has put its error page in the window.
+    /// Whatever hang there was went with it: a question still up is about nothing now, and its
+    /// answer will be dropped.
     fn exited(w: &Watch, webview: &ICoreWebView2) {
-        let killed = w.killed.take();
+        let killed = std::mem::take(&mut *w.hang()).killed;
         match on_exit(killed, Instant::now(), recovery_enabled(), || budget_allows(&w.label)) {
             OnExit::Reload(reason) => reload(w, webview, reason),
             OnExit::Disabled => {
@@ -904,51 +978,125 @@ mod win {
     }
 
     /// The main frame's render process has left input unanswered for 15 s. Like WebKit, Chromium
-    /// only looks while it waits on input, so an untouched window does not trip this, and
-    /// WebView2 raises the event when that wait runs out. It is the wait Linux does itself (`HUNG`
-    /// there), so the kill follows at once. Runtime 158 raised it once per hang and not again
-    /// within a minute, whatever the documentation says about repeats; one that does come is
-    /// another 15 s unanswered, and is answered the same way.
-    fn unresponsive(w: &Rc<Watch>, webview: &ICoreWebView2) {
-        // Already on its way out.
-        if kill_pending(w.killed.get(), Instant::now()) {
+    /// only looks while it waits on input, so an untouched window does not trip this. Unlike a
+    /// dead process, a hung one may still come back, and killing it throws away what the user had
+    /// on screen: that is theirs to decide, so they are asked.
+    fn unresponsive(w: &Arc<Watch>, webview: &ICoreWebView2) {
+        let now = Instant::now();
+        let enabled = recovery_enabled();
+        let on = {
+            let mut hang = w.hang();
+            let busy = hang.asked.is_some() || kill_pending(hang.killed, now);
+            let on = on_unresponsive(enabled, busy, hang.wait_until, hang.last, now);
+            hang.last = Some(now);
+            if on.ask {
+                hang.asked = Some((now, frame_id(webview)));
+            }
+            on
+        };
+        if on.log {
+            tracing::warn!(
+                window = %w.label,
+                uptime_min = uptime_min(),
+                "webview2: render process stopped responding"
+            );
+            if !enabled {
+                tracing::warn!(
+                    window = %w.label,
+                    "webview2: TOPIFY_WEB_RECOVERY=0, leaving it hung"
+                );
+            }
+        }
+        if on.ask {
+            ask(w, now);
+        }
+    }
+
+    /// Puts the question up. A native box, because the page it is about cannot draw one, and one
+    /// that returns at once: `show` runs it on a thread of its own, so no message loop runs inside
+    /// WebView2's callback, and it is given no owner window, since an owner on another thread
+    /// would tie that thread's input to this one's. The answer hops back to the main thread.
+    fn ask(w: &Arc<Watch>, asked: Instant) {
+        tracing::info!(window = %w.label, "webview2: asking whether to reload the window");
+        let answer = w.clone();
+        w.app
+            .dialog()
+            .message(question(&w.label))
+            .title("Topify")
+            .kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::OkCancelCustom(RELOAD.into(), KEEP_WAITING.into()))
+            .show(move |reload| {
+                let app = answer.app.clone();
+                let _ = app.run_on_main_thread(move || answered(&answer, asked, reload));
+            });
+    }
+
+    /// The answer to the question put at `asked`, on the main thread. Closing the box is "Keep
+    /// waiting".
+    fn answered(w: &Arc<Watch>, asked: Instant, reload: bool) {
+        let frame = {
+            let mut hang = w.hang();
+            // The process went away while the question was up, and the hang with it.
+            let Some((_, frame)) = hang.asked.filter(|(at, _)| *at == asked) else { return };
+            hang.asked = None;
+            if !reload {
+                hang.wait_until = Some(Instant::now() + ASK_AGAIN);
+            }
+            frame
+        };
+        let answer = if reload { RELOAD } else { KEEP_WAITING };
+        tracing::info!(window = %w.label, answer, "webview2: the user answered");
+        if !reload {
             return;
         }
-        tracing::warn!(
-            window = %w.label,
-            uptime_min = uptime_min(),
-            "webview2: render process stopped responding"
-        );
-        if !recovery_enabled() {
-            tracing::warn!(window = %w.label, "webview2: TOPIFY_WEB_RECOVERY=0, leaving it hung");
-            return;
+        let Some(win) = w.app.get_webview_window(&w.label) else { return };
+        let w = w.clone();
+        let res = win.with_webview(move |wv| {
+            // SAFETY: the controller is live and this is its thread.
+            match unsafe { wv.controller().CoreWebView2() } {
+                // A mini player closed and opened again meanwhile is another webview, which
+                // nobody was asked about.
+                Ok(webview) if frame_id(&webview) == frame => kill_render_process(&w, &webview),
+                Ok(_) => {}
+                Err(e) => {
+                    tracing::warn!(window = %w.label, error = %e, "webview2: no webview to reload")
+                }
+            }
+        });
+        if let Err(e) = res {
+            tracing::warn!(error = %e, "webview2: could not reach the webview to reload it");
         }
-        if budget_allows(&w.label) {
-            kill_render_process(w, webview);
-        }
+    }
+
+    /// The id of `webview`'s main frame, or 0 from a runtime too old to say.
+    fn frame_id(webview: &ICoreWebView2) -> u32 {
+        let mut frame = 0;
+        // SAFETY: a live interface on its own thread, and a valid out pointer.
+        let _ = unsafe { webview.cast::<ICoreWebView2_20>().and_then(|v| v.FrameId(&mut frame)) };
+        frame
     }
 
     /// Kills the render process behind `webview`'s main frame; `failed` gets the exit and reloads.
     /// WebView2 has no call for it, and a navigation would wait on the very process that does not
     /// answer, so the process is looked up by the frame it renders and ended the way Task Manager
     /// would.
-    fn kill_render_process(w: &Rc<Watch>, webview: &ICoreWebView2) {
-        w.killed.set(Some(Instant::now()));
-        if let Err(e) = find_and_kill(w.clone(), webview) {
-            not_killed(w, &e);
+    fn kill_render_process(w: &Arc<Watch>, webview: &ICoreWebView2) {
+        w.hang().killed = Some(Instant::now());
+        if let Err(e) = find_and_kill(w, webview) {
+            not_killed(w, webview, &e);
         }
     }
 
-    fn find_and_kill(w: Rc<Watch>, webview: &ICoreWebView2) -> windows::core::Result<()> {
-        let mut frame = 0;
-        // SAFETY: live interfaces on their own thread, and a valid out pointer.
+    fn find_and_kill(w: &Arc<Watch>, webview: &ICoreWebView2) -> windows::core::Result<()> {
+        let frame = frame_id(webview);
+        // SAFETY: live interfaces on their own thread.
         let env = unsafe {
-            webview.cast::<ICoreWebView2_20>()?.FrameId(&mut frame)?;
             webview
                 .cast::<ICoreWebView2_2>()?
                 .Environment()?
                 .cast::<ICoreWebView2Environment13>()?
         };
+        let (w, webview) = (w.clone(), webview.clone());
         let handler =
             GetProcessExtendedInfosCompletedHandler::create(Box::new(move |res, infos| {
                 let killed = res
@@ -966,7 +1114,7 @@ mod win {
                         kill(pid)
                     });
                 if let Err(e) = killed {
-                    not_killed(&w, &e);
+                    not_killed(&w, &webview, &e);
                 }
                 Ok(())
             }));
@@ -974,13 +1122,21 @@ mod win {
         unsafe { env.GetProcessExtendedInfos(&handler) }
     }
 
-    fn not_killed(w: &Watch, e: &windows::core::Error) {
-        w.killed.set(None);
+    /// The kill did not happen: a runtime too old for the calls it takes, or a process that could
+    /// not be found or opened. The user still asked for the page, so it is loaded over the process
+    /// as it is, to land whenever that answers again, and the question keeps away meanwhile.
+    fn not_killed(w: &Watch, webview: &ICoreWebView2, e: &windows::core::Error) {
+        {
+            let mut hang = w.hang();
+            hang.killed = None;
+            hang.wait_until = Some(Instant::now() + ASK_AGAIN);
+        }
         tracing::warn!(
             window = %w.label,
             error = %e,
-            "webview2: could not kill the render process"
+            "webview2: could not kill the render process, loading the page over it"
         );
+        reload(w, webview, RecoveryReason::Unresponsive);
     }
 
     /// A snapshot of the app's WebView2 processes, for [`renderer_of`].
@@ -1231,7 +1387,7 @@ mod tests {
         }
 
         #[test]
-        fn the_exit_after_our_own_kill_reloads_without_asking_the_budget() {
+        fn the_exit_after_a_reload_the_user_chose_does_not_ask_the_budget() {
             let killed = Instant::now();
             let now = killed + Duration::from_millis(5);
             assert_eq!(
@@ -1259,6 +1415,80 @@ mod tests {
                 OnExit::Reload(RecoveryReason::Crashed)
             );
             assert_eq!(on_exit(Some(killed), at(300), true, || false), OnExit::OverBudget);
+        }
+
+        const QUIET: OnHang = OnHang { log: false, ask: false };
+
+        #[test]
+        fn the_first_event_of_a_hang_is_logged_and_asked_about() {
+            let now = Instant::now();
+            assert_eq!(
+                on_unresponsive(true, false, None, None, now),
+                OnHang { log: true, ask: true }
+            );
+        }
+
+        #[test]
+        fn repeats_are_swallowed_while_the_question_is_open() {
+            let t0 = Instant::now();
+            let at = |s: u64| t0 + Duration::from_secs(s);
+            for s in [3, 15, 120] {
+                assert_eq!(on_unresponsive(true, true, None, Some(at(0)), at(s)), QUIET, "{s} s");
+            }
+        }
+
+        #[test]
+        fn keep_waiting_holds_the_question_back_for_its_half_minute() {
+            let t0 = Instant::now();
+            let at = |s: u64| t0 + Duration::from_secs(s);
+            // "Keep waiting" at 20 s, so no question before 50 s. The event comes every 5 s.
+            let until = Some(at(50));
+            assert_eq!(on_unresponsive(true, false, until, Some(at(20)), at(25)), QUIET);
+            assert_eq!(on_unresponsive(true, false, until, Some(at(45)), at(49)), QUIET);
+            assert_eq!(
+                on_unresponsive(true, false, until, Some(at(45)), at(50)),
+                OnHang { log: false, ask: true }
+            );
+        }
+
+        #[test]
+        fn ten_seconds_without_the_event_end_the_episode() {
+            let t0 = Instant::now();
+            let at = |s: u64| t0 + Duration::from_secs(s);
+            let until = Some(at(60));
+            // The same episode is not logged twice.
+            assert_eq!(on_unresponsive(true, false, until, Some(at(0)), at(9)), QUIET);
+            // The next one is, and "Keep waiting" still holds its question back.
+            assert_eq!(
+                on_unresponsive(true, false, until, Some(at(0)), at(10)),
+                OnHang { log: true, ask: false }
+            );
+            assert_eq!(
+                on_unresponsive(true, false, until, Some(at(0)), at(75)),
+                OnHang { log: true, ask: true }
+            );
+        }
+
+        #[test]
+        fn the_switch_off_logs_each_episode_and_never_asks() {
+            let t0 = Instant::now();
+            let at = |s: u64| t0 + Duration::from_secs(s);
+            let logged = OnHang { log: true, ask: false };
+            assert_eq!(on_unresponsive(false, false, None, None, at(0)), logged);
+            assert_eq!(on_unresponsive(false, false, None, Some(at(0)), at(5)), QUIET);
+            assert_eq!(on_unresponsive(false, false, None, Some(at(5)), at(40)), logged);
+        }
+
+        #[test]
+        fn the_question_names_the_window_it_is_about() {
+            assert_eq!(
+                question("main"),
+                "Topify's window is not responding. Your music keeps playing."
+            );
+            assert_eq!(
+                question("mini"),
+                "Topify's mini player is not responding. Your music keeps playing."
+            );
         }
 
         #[test]
