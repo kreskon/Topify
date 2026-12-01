@@ -900,8 +900,9 @@ mod win {
         killed: Option<Instant>,
         /// The check the hang is waiting on, by when it was started.
         check: Option<Instant>,
-        /// The kill came to nothing and the page was loaded over the hung process instead: a
-        /// reload that has not happened yet, and whose notice is owed for when it does.
+        /// The kill came to nothing and a load of the page was queued behind the hung process
+        /// instead: a reload that has not happened yet, and whose notice is owed for when it
+        /// does. Not set for a load that could not be queued, which owes nothing.
         queued: bool,
     }
 
@@ -948,16 +949,22 @@ mod win {
             Check { started: now, hang: *self.since.get_or_insert(now) }
         }
 
-        /// The kill asked for at the user's word did not happen, so the page is loaded over the
-        /// hung process instead and checked on like one that is waited for.
+        /// The kill asked for at the user's word did not happen. The window is checked on like
+        /// one that is waited for, and the page loaded over the hung process meanwhile, if that
+        /// can be done ([`Self::reload_queued`]).
         pub(super) fn not_killed(&mut self, now: Instant) -> Check {
             self.killed = None;
-            self.queued = true;
             self.wait(now)
         }
 
-        /// [`KILL_GRACE`] after the kill at `killed`: if no exit has followed it, it hit some
-        /// other process, which comes to the same as [`Self::not_killed`].
+        /// That load was taken by WebView2, to happen once the process answers again.
+        pub(super) fn reload_queued(&mut self) {
+            self.queued = true;
+        }
+
+        /// [`KILL_GRACE`] after the "Reload" answered at `killed`: if no exit has followed it and
+        /// no failure was heard of, the kill hit some other process or was never even tried,
+        /// which comes to the same as [`Self::not_killed`].
         pub(super) fn kill_missed(&mut self, killed: Instant, now: Instant) -> Option<Check> {
             (self.killed == Some(killed)).then(|| self.not_killed(now))
         }
@@ -1079,18 +1086,30 @@ mod win {
             let mut token = 0;
             // SAFETY: the controller is live and this is its thread; `token` is a valid out
             // pointer for the calls.
-            let res = unsafe {
-                wv.controller().CoreWebView2().and_then(|v| {
-                    v.add_ProcessFailed(&failing, &mut token)?;
-                    v.add_ContentLoading(&loading, &mut token)
+            let watched = unsafe {
+                wv.controller().CoreWebView2().map(|v| {
+                    let failed = v.add_ProcessFailed(&failing, &mut token);
+                    (failed, v.add_ContentLoading(&loading, &mut token))
                 })
             };
-            if let Err(e) = res {
+            let unwatched = |event: &str, e: windows::core::Error| {
                 tracing::warn!(
                     window = %w.label,
+                    event,
                     error = %e,
                     "webhealth: could not watch the webview"
-                );
+                )
+            };
+            match watched {
+                Ok((failed, loaded)) => {
+                    if let Err(e) = failed {
+                        unwatched("ProcessFailed", e);
+                    }
+                    if let Err(e) = loaded {
+                        unwatched("ContentLoading", e);
+                    }
+                }
+                Err(e) => unwatched("CoreWebView2", e),
             }
         });
         if let Err(e) = res {
@@ -1246,7 +1265,10 @@ mod win {
             }
             OnAnswer::Kill => {
                 tracing::info!(window = %w.label, answer, "webview2: the user answered");
-                with_webview(w, move |w, webview| kill_render_process(w, webview, now));
+                // Started here and not where the kill succeeds, so that it also finds a kill
+                // that was never tried, or never heard of again.
+                later(w, KILL_GRACE, move |w| kill_overdue(w, now));
+                with_webview(w, kill_render_process);
             }
             OnAnswer::Wait(check) => {
                 tracing::info!(window = %w.label, answer, "webview2: the user answered");
@@ -1361,21 +1383,17 @@ mod win {
         frame
     }
 
-    /// Kills the render process behind `webview`'s main frame, for the answer given at `asked`;
-    /// `failed` gets the exit and reloads. WebView2 has no call for it, and a navigation would
-    /// wait on the very process that does not answer, so the process is looked up by the frame it
-    /// renders and ended the way Task Manager would.
-    fn kill_render_process(w: &Arc<Watch>, webview: &ICoreWebView2, asked: Instant) {
-        if let Err(e) = find_and_kill(w, webview, asked) {
+    /// Kills the render process behind `webview`'s main frame; `failed` gets the exit and reloads.
+    /// WebView2 has no call for it, and a navigation would wait on the very process that does not
+    /// answer, so the process is looked up by the frame it renders and ended the way Task Manager
+    /// would.
+    fn kill_render_process(w: &Arc<Watch>, webview: &ICoreWebView2) {
+        if let Err(e) = find_and_kill(w, webview) {
             not_killed(w, webview, &e);
         }
     }
 
-    fn find_and_kill(
-        w: &Arc<Watch>,
-        webview: &ICoreWebView2,
-        asked: Instant,
-    ) -> windows::core::Result<()> {
+    fn find_and_kill(w: &Arc<Watch>, webview: &ICoreWebView2) -> windows::core::Result<()> {
         let frame = frame_id(webview);
         // SAFETY: live interfaces on their own thread.
         let env = unsafe {
@@ -1401,11 +1419,9 @@ mod win {
                         );
                         kill(pid)
                     });
-                match killed {
-                    // The exit is due within milliseconds. None by then, and the process that
-                    // was killed was not the one behind this page.
-                    Ok(()) => later(&w, KILL_GRACE, move |w| kill_overdue(w, asked)),
-                    Err(e) => not_killed(&w, &webview, &e),
+                // A kill that worked is followed by the exit within milliseconds.
+                if let Err(e) = killed {
+                    not_killed(&w, &webview, &e);
                 }
                 Ok(())
             }));
@@ -1428,13 +1444,14 @@ mod win {
         check_later(w, check);
     }
 
-    /// [`KILL_GRACE`] after a kill that reported success: with no exit since, it comes to the
-    /// same as one that failed.
+    /// [`KILL_GRACE`] after "Reload" was answered at `asked`. With no exit since and no failure
+    /// heard of, the kill hit some other process, or the webview could not be reached to try it,
+    /// or WebView2 never came back with its processes: all the same as a kill that failed.
     fn kill_overdue(w: &Arc<Watch>, asked: Instant) {
         let Some(check) = w.hang().kill_missed(asked, Instant::now()) else { return };
         tracing::warn!(
             window = %w.label,
-            "webview2: the render process did not exit after its kill"
+            "webview2: the render process has not exited since its reload was asked for"
         );
         with_webview(w, queue_reload);
         check_later(w, check);
@@ -1521,9 +1538,11 @@ mod win {
 
     /// Loads the app root over a render process that is still there and does not answer. That
     /// load only happens once the process answers again, if it ever does, so nothing says
-    /// "reloaded" yet: [`landed`] does when it has come true.
+    /// "reloaded" yet: [`landed`] does when it has come true, and only for a load that WebView2
+    /// took.
     fn queue_reload(w: &Arc<Watch>, webview: &ICoreWebView2) {
         if let Some(root) = load_root(w, webview) {
+            w.hang().reload_queued();
             tracing::warn!(
                 window = %w.label,
                 %root,
@@ -1996,6 +2015,13 @@ mod tests {
             assert_eq!(hang.exited(), Some(at(1)));
             assert_eq!(hang.kill_missed(at(1), at(31)), None);
 
+            // The kill failed outright, and was fallen back from then: the grace that runs out
+            // after every "Reload" finds nothing more to do.
+            let mut hang = asked(at);
+            assert_eq!(hang.answered(true, at(1)), OnAnswer::Kill);
+            hang.not_killed(at(2));
+            assert_eq!(hang.kill_missed(at(1), at(31)), None);
+
             // Nor for a kill that has been followed by another since.
             let mut hang = asked(at);
             assert_eq!(hang.answered(true, at(1)), OnAnswer::Kill);
@@ -2006,12 +2032,46 @@ mod tests {
         }
 
         #[test]
+        fn a_reload_that_never_reached_the_webview_falls_back_when_its_grace_runs_out() {
+            let t0 = Instant::now();
+            let at = |s: u64| t0 + Duration::from_secs(s);
+            // "Reload", and then nothing: no kill, no failure, no exit.
+            let mut hang = asked(at);
+            assert_eq!(hang.answered(true, at(1)), OnAnswer::Kill);
+            let check = hang.kill_missed(at(1), at(31)).expect("nothing came of the reload");
+            // No load was queued either, so none is owed a notice.
+            assert!(!hang.loaded());
+            // The window is checked on, and asked about again.
+            assert_eq!(hang.checked(check, Step::Due, at(61)), OnCheck::Probe);
+            assert_eq!(hang.checked(check, Step::TimedOut, at(66)), OnCheck::Ask);
+        }
+
+        #[test]
+        fn a_load_that_could_not_be_queued_owes_no_notice() {
+            let t0 = Instant::now();
+            let at = |s: u64| t0 + Duration::from_secs(s);
+            // The kill failed, and so did loading the page over the process.
+            let mut hang = asked(at);
+            assert_eq!(hang.answered(true, at(1)), OnAnswer::Kill);
+            let check = hang.not_killed(at(2));
+            // A page the user loads some other way is not that reload coming true.
+            assert!(!hang.loaded());
+            // Nor is the page answering its check: it was never reloaded.
+            assert_eq!(hang.checked(check, Step::Due, at(32)), OnCheck::Probe);
+            assert_eq!(
+                hang.checked(check, Step::Answered, at(32)),
+                OnCheck::Over { reloaded: false }
+            );
+        }
+
+        #[test]
         fn a_reload_that_is_only_queued_owes_its_notice_until_the_page_is_back() {
             /// The kill failed at 2 s and the reload was queued behind the hung process.
             fn queued(at: impl Fn(u64) -> Instant) -> (Hang, Check) {
                 let mut hang = asked(&at);
                 assert_eq!(hang.answered(true, at(1)), OnAnswer::Kill);
                 let check = hang.not_killed(at(2));
+                hang.reload_queued();
                 (hang, check)
             }
             let t0 = Instant::now();
