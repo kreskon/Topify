@@ -906,7 +906,7 @@ pub fn take_launch_args() -> Vec<String> {
 }
 
 /// The last time a window's web process died or hung and the page was reloaded (#807), handed
-/// over once so the main window can say so. Always `None` off Linux.
+/// over once so the main window can say so. Always `None` on macOS.
 #[tauri::command]
 pub fn take_web_recovery(
     slot: State<'_, crate::webhealth::RecoverySlot>,
