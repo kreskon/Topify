@@ -18,10 +18,11 @@
 //! That is Linux (WebKitGTK). Windows (WebView2) hears of 1 and 2 through one event,
 //! `ProcessFailed` (the `win` module below). 1 it answers the same way, under the same budget and
 //! the same switch. 2 it does not answer by itself: it asks the user, in a native box, whether to
-//! reload the window or keep waiting, and a reload the user chose is outside the budget. 3 is the
-//! page's own on every platform; the health thread and its `/proc` lines are Linux only. The
-//! recovery slot and its command exist on every platform so the page needs no platform check: on
-//! macOS the slot simply stays empty.
+//! reload the window or keep waiting, and a reload the user chose is outside the budget. A window
+//! that is waited for is checked on half a minute later, and asked about again if it still does
+//! not answer. 3 is the page's own on every platform; the health thread and its `/proc` lines are
+//! Linux only. The recovery slot and its command exist on every platform so the page needs no
+//! platform check: on macOS the slot simply stays empty.
 
 use std::sync::Mutex;
 
@@ -666,9 +667,10 @@ mod win {
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
     use webview2_com::Microsoft::Web::WebView2::Win32::*;
     use webview2_com::{
-        take_pwstr, GetProcessExtendedInfosCompletedHandler, ProcessFailedEventHandler,
+        take_pwstr, ExecuteScriptCompletedHandler, GetProcessExtendedInfosCompletedHandler,
+        ProcessFailedEventHandler,
     };
-    use windows::core::{Interface, BOOL, HSTRING, PWSTR};
+    use windows::core::{w, Interface, BOOL, HSTRING, PWSTR};
     use windows::Win32::Foundation::{CloseHandle, ERROR_NOT_FOUND, E_POINTER};
     use windows::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
 
@@ -679,8 +681,12 @@ mod win {
     /// documented to raise the event again every few seconds for as long as the process does not
     /// answer, and it has no event for a process that answers again.
     const EPISODE_GAP: Duration = Duration::from_secs(10);
-    /// How long "Keep waiting" keeps the question away.
+    /// How long "Keep waiting" keeps the question away, and how long after it the window is
+    /// checked on.
     const ASK_AGAIN: Duration = Duration::from_secs(30);
+    /// How long a window that is checked on has to answer before it is asked about again. A
+    /// page that is back runs the check's script within milliseconds.
+    const PROBE_WAIT: Duration = Duration::from_secs(5);
     /// How long after a kill the exit that follows still counts as that kill's. It comes within
     /// milliseconds; one that comes later is the process dying by itself, a crash of its own.
     const KILL_GRACE: Duration = Duration::from_secs(30);
@@ -820,6 +826,52 @@ mod win {
         }
     }
 
+    /// A step in checking on a window that is being waited for.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub(super) enum Step {
+        /// The wait is over, time to see whether the page answers.
+        Due,
+        /// The page ran the probe's script.
+        Answered,
+        /// It had not by [`PROBE_WAIT`].
+        TimedOut,
+    }
+
+    /// What a step of a check calls for.
+    #[derive(Debug, PartialEq, Eq)]
+    pub(super) enum OnCheck {
+        /// Send the page a script to run.
+        Probe,
+        /// It is still hung: ask the user again.
+        Ask,
+        /// It answers again: the hang is over.
+        Over,
+        Nothing,
+    }
+
+    /// `same_hang` is whether the hang the check was started for is still the one going on, and
+    /// `pending` whether the check is still the one that hang is waiting on. `asking` is a
+    /// question up for the window, `killing` its answer being carried out.
+    pub(super) fn on_check(
+        step: Step,
+        same_hang: bool,
+        pending: bool,
+        asking: bool,
+        killing: bool,
+    ) -> OnCheck {
+        match step {
+            // The process went away or answered since, and what comes after is not this check's.
+            _ if !same_hang => OnCheck::Nothing,
+            // On its way out: the exit ends the hang, and has to find the kill it follows.
+            _ if killing => OnCheck::Nothing,
+            // However late, even with the question up again: the page ran the script.
+            Step::Answered => OnCheck::Over,
+            _ if !pending || asking => OnCheck::Nothing,
+            Step::Due => OnCheck::Probe,
+            Step::TimedOut => OnCheck::Ask,
+        }
+    }
+
     /// One WebView2 process, as far as picking the one to kill goes.
     #[derive(Debug)]
     pub(super) struct Proc {
@@ -859,6 +911,9 @@ mod win {
     /// Where a window's hang stands.
     #[derive(Default)]
     struct Hang {
+        /// The first `RenderProcessUnresponsive` of the hang going on, which also tells it from
+        /// the one before and the one after.
+        since: Option<Instant>,
         /// The latest `RenderProcessUnresponsive`.
         last: Option<Instant>,
         /// The question that is up: when it was put, which tells its answer from an older
@@ -870,6 +925,29 @@ mod win {
         /// When this module killed the render process, so the exit that follows is the reload
         /// the user chose and not a crash.
         killed: Option<Instant>,
+        /// The check the hang is waiting on, by when it was started.
+        check: Option<Instant>,
+    }
+
+    impl Hang {
+        /// "Keep waiting", or a kill that failed: the question keeps away for [`ASK_AGAIN`], and
+        /// the check that is returned is due then.
+        fn wait(&mut self, frame: u32, now: Instant) -> Check {
+            self.wait_until = Some(now + ASK_AGAIN);
+            self.check = Some(now);
+            Check { started: now, hang: *self.since.get_or_insert(now), frame }
+        }
+    }
+
+    /// A check on a window that is being waited for: whether it answers again, [`ASK_AGAIN`]
+    /// after the user chose to wait or a kill failed.
+    #[derive(Clone, Copy)]
+    struct Check {
+        started: Instant,
+        /// [`Hang::since`] of the hang it is for.
+        hang: Instant,
+        /// The main frame of the webview it is for.
+        frame: u32,
     }
 
     /// Watches a main or mini window's WebView2 processes. Called once per webview, on the main
@@ -988,6 +1066,7 @@ mod win {
             let mut hang = w.hang();
             let busy = hang.asked.is_some() || kill_pending(hang.killed, now);
             let on = on_unresponsive(enabled, busy, hang.wait_until, hang.last, now);
+            hang.since.get_or_insert(now);
             hang.last = Some(now);
             if on.ask {
                 hang.asked = Some((now, frame_id(webview)));
@@ -1034,38 +1113,126 @@ mod win {
     /// The answer to the question put at `asked`, on the main thread. Closing the box is "Keep
     /// waiting".
     fn answered(w: &Arc<Watch>, asked: Instant, reload: bool) {
-        let frame = {
+        let (frame, check) = {
             let mut hang = w.hang();
-            // The process went away while the question was up, and the hang with it.
+            // The hang ended while the question was up: the process went away, or answers again.
             let Some((_, frame)) = hang.asked.filter(|(at, _)| *at == asked) else { return };
             hang.asked = None;
-            if !reload {
-                hang.wait_until = Some(Instant::now() + ASK_AGAIN);
-            }
-            frame
+            (frame, (!reload).then(|| hang.wait(frame, Instant::now())))
         };
         let answer = if reload { RELOAD } else { KEEP_WAITING };
         tracing::info!(window = %w.label, answer, "webview2: the user answered");
-        if !reload {
-            return;
+        match check {
+            Some(check) => check_later(w, check),
+            None => with_webview(w, frame, kill_render_process),
         }
+    }
+
+    /// Hands `f` the webview of `w`'s window, on the main thread, if the window is still up and
+    /// its webview still the one whose main frame is `frame`. A mini player closed and opened
+    /// again is another webview, which nobody was asked about.
+    fn with_webview(
+        w: &Arc<Watch>,
+        frame: u32,
+        f: impl FnOnce(&Arc<Watch>, &ICoreWebView2) + Send + 'static,
+    ) {
         let Some(win) = w.app.get_webview_window(&w.label) else { return };
         let w = w.clone();
         let res = win.with_webview(move |wv| {
             // SAFETY: the controller is live and this is its thread.
             match unsafe { wv.controller().CoreWebView2() } {
-                // A mini player closed and opened again meanwhile is another webview, which
-                // nobody was asked about.
-                Ok(webview) if frame_id(&webview) == frame => kill_render_process(&w, &webview),
+                Ok(webview) if frame_id(&webview) == frame => f(&w, &webview),
                 Ok(_) => {}
                 Err(e) => {
-                    tracing::warn!(window = %w.label, error = %e, "webview2: no webview to reload")
+                    tracing::warn!(window = %w.label, error = %e, "webview2: no webview to reach")
                 }
             }
         });
         if let Err(e) = res {
-            tracing::warn!(error = %e, "webview2: could not reach the webview to reload it");
+            tracing::warn!(error = %e, "webview2: could not reach the webview");
         }
+    }
+
+    /// Runs `f` on the main thread once `delay` has passed. On a timer of its own, so nothing
+    /// waits inside a WebView2 callback, and only ever started for a hang that is waited out.
+    fn later(w: &Arc<Watch>, delay: Duration, f: impl FnOnce(&Arc<Watch>) + Send + 'static) {
+        let w = w.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(delay).await;
+            let app = w.app.clone();
+            let _ = app.run_on_main_thread(move || f(&w));
+        });
+    }
+
+    /// Checks on the window once [`ASK_AGAIN`] has passed. The event cannot be counted on to come
+    /// again while a hang lasts: WebView2 Runtime 158 raised it once per hang, whatever was
+    /// clicked afterwards, and again only for a process that had answered and hung anew. Without
+    /// this, "Keep waiting" on a page that never comes back would be the last word. Only an
+    /// answer to the question starts a check, so there is none with `TOPIFY_WEB_RECOVERY=0`.
+    fn check_later(w: &Arc<Watch>, check: Check) {
+        later(w, ASK_AGAIN, move |w| checked(w, check, Step::Due));
+    }
+
+    /// One step of `check`, on the main thread.
+    fn checked(w: &Arc<Watch>, check: Check, step: Step) {
+        let now = Instant::now();
+        let on = {
+            let mut hang = w.hang();
+            let on = on_check(
+                step,
+                hang.since == Some(check.hang),
+                hang.check == Some(check.started),
+                hang.asked.is_some(),
+                kill_pending(hang.killed, now),
+            );
+            match on {
+                OnCheck::Ask => {
+                    hang.check = None;
+                    hang.asked = Some((now, check.frame));
+                }
+                // A question still up is about nothing now, and its answer will be dropped.
+                OnCheck::Over => *hang = Hang::default(),
+                OnCheck::Probe | OnCheck::Nothing => {}
+            }
+            on
+        };
+        let secs = now.duration_since(check.hang).as_secs();
+        match on {
+            OnCheck::Probe => {
+                with_webview(w, check.frame, move |w, webview| probe(w, webview, check))
+            }
+            OnCheck::Ask => {
+                tracing::warn!(
+                    window = %w.label,
+                    secs,
+                    "webview2: render process still not responding"
+                );
+                ask(w, now);
+            }
+            OnCheck::Over => {
+                tracing::info!(window = %w.label, secs, "webview2: render process responding again")
+            }
+            OnCheck::Nothing => {}
+        }
+    }
+
+    /// Sends the page a script to run, which it only does once its main thread is free: the
+    /// answer ends the hang whenever it comes, and [`PROBE_WAIT`] without one asks again.
+    fn probe(w: &Arc<Watch>, webview: &ICoreWebView2, check: Check) {
+        let watch = w.clone();
+        let handler = ExecuteScriptCompletedHandler::create(Box::new(move |res, _| {
+            // An error is a process that went away with the script still waiting in it.
+            if res.is_ok() {
+                checked(&watch, check, Step::Answered);
+            }
+            Ok(())
+        }));
+        // SAFETY: a live interface on its own thread.
+        if let Err(e) = unsafe { webview.ExecuteScript(w!("0"), &handler) } {
+            tracing::warn!(window = %w.label, error = %e, "webview2: could not check on the page");
+            return;
+        }
+        later(w, PROBE_WAIT, move |w| checked(w, check, Step::TimedOut));
     }
 
     /// The id of `webview`'s main frame, or 0 from a runtime too old to say.
@@ -1124,19 +1291,21 @@ mod win {
 
     /// The kill did not happen: a runtime too old for the calls it takes, or a process that could
     /// not be found or opened. The user still asked for the page, so it is loaded over the process
-    /// as it is, to land whenever that answers again, and the question keeps away meanwhile.
-    fn not_killed(w: &Watch, webview: &ICoreWebView2, e: &windows::core::Error) {
-        {
+    /// as it is, to land whenever that answers again, and the window is checked on like one the
+    /// user chose to wait for.
+    fn not_killed(w: &Arc<Watch>, webview: &ICoreWebView2, e: &windows::core::Error) {
+        let check = {
             let mut hang = w.hang();
             hang.killed = None;
-            hang.wait_until = Some(Instant::now() + ASK_AGAIN);
-        }
+            hang.wait(frame_id(webview), Instant::now())
+        };
         tracing::warn!(
             window = %w.label,
             error = %e,
             "webview2: could not kill the render process, loading the page over it"
         );
         reload(w, webview, RecoveryReason::Unresponsive);
+        check_later(w, check);
     }
 
     /// A snapshot of the app's WebView2 processes, for [`renderer_of`].
@@ -1477,6 +1646,52 @@ mod tests {
             assert_eq!(on_unresponsive(false, false, None, None, at(0)), logged);
             assert_eq!(on_unresponsive(false, false, None, Some(at(0)), at(5)), QUIET);
             assert_eq!(on_unresponsive(false, false, None, Some(at(5)), at(40)), logged);
+        }
+
+        /// `on_check` for a check that is the pending one of the hang still going on.
+        fn check(step: Step, asking: bool, killing: bool) -> OnCheck {
+            on_check(step, true, true, asking, killing)
+        }
+
+        #[test]
+        fn a_check_that_comes_due_probes_and_asks_again_if_nothing_answers() {
+            assert_eq!(check(Step::Due, false, false), OnCheck::Probe);
+            assert_eq!(check(Step::TimedOut, false, false), OnCheck::Ask);
+        }
+
+        #[test]
+        fn an_answered_probe_ends_the_hang_however_late() {
+            // In time.
+            assert_eq!(check(Step::Answered, false, false), OnCheck::Over);
+            // After its check gave up and the question went up again.
+            assert_eq!(on_check(Step::Answered, true, false, true, false), OnCheck::Over);
+            // After a later check took its place.
+            assert_eq!(on_check(Step::Answered, true, false, false, false), OnCheck::Over);
+        }
+
+        #[test]
+        fn a_check_from_a_hang_that_is_over_does_nothing() {
+            for step in [Step::Due, Step::Answered, Step::TimedOut] {
+                assert_eq!(
+                    on_check(step, false, false, false, false),
+                    OnCheck::Nothing,
+                    "{step:?}"
+                );
+                assert_eq!(on_check(step, false, true, false, false), OnCheck::Nothing, "{step:?}");
+            }
+        }
+
+        #[test]
+        fn a_check_stands_back_for_a_question_a_kill_or_a_later_check() {
+            for step in [Step::Due, Step::TimedOut] {
+                // One question at a time: an event may have put it up meanwhile.
+                assert_eq!(check(step, true, false), OnCheck::Nothing, "{step:?}");
+                assert_eq!(check(step, false, true), OnCheck::Nothing, "{step:?}");
+                assert_eq!(on_check(step, true, false, false, false), OnCheck::Nothing, "{step:?}");
+            }
+            // A process on its way out ends the hang with its exit, not with a probe it still
+            // answered: the exit has to find the kill it follows.
+            assert_eq!(check(Step::Answered, false, true), OnCheck::Nothing);
         }
 
         #[test]
