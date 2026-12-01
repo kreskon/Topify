@@ -1,11 +1,19 @@
-# Upstream Limusic commits that .github/workflows/upstream-sync.yml must not cherry-pick.
+# Upstream Limusic commits that .github/workflows/upstream-sync.yml must not cherry-pick, and
+# upstream translations it must not merge.
 #
 # One entry per line, then `#` and the reason, which is required:
 #   <sha>      # reason   a commit, 7 to 40 hex characters, matched as a prefix
 #   /<regex>/  # reason   an extended regex matched against the commit subject (no `#` in it)
+#   l10n <lang|*> <key.path>  # reason
+#                         a translation scripts/l10n-sync.mjs never adds or updates: <lang> is
+#                         the catalog's file name without .json (es, pt_BR), `*` every language;
+#                         the path is dotted as in en.json and may name a group, covering all in it
 #
 # Add a fix here when Topify does not want it, or when it was ported by hand without a
-# `(cherry picked from commit ...)` trailer. Delete a line and the next run tries it again.
+# `(cherry picked from commit ...)` trailer. Add a translation when Topify turns upstream's value
+# down, keeps its own wording that once matched an upstream value, or keeps "" to show English:
+# without the entry the merge takes such a value for one nobody touched and puts upstream's back.
+# Delete a line and the next run tries it again.
 
 # Version bumps carry no fix, whatever type their subject claims.
 /^[a-z]+(\([^)]*\))?!?: bump (to|version)/  # version bump
