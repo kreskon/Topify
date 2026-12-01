@@ -325,7 +325,7 @@ fi
 echo "Limusic base   ${limusic_base:0:8}"
 # Copied before the switch to the sync branch, which may carry other versions of them, so that the
 # helpers that run are the ones this script was written with.
-cp scripts/rebrand.pl scripts/l10n-sync.mjs scripts/l10n-merge.mjs "$TMP/"
+cp scripts/rebrand.pl scripts/l10n-sync.mjs scripts/l10n-bases.mjs scripts/l10n-merge.mjs "$TMP/"
 load_skips
 endgroup
 
