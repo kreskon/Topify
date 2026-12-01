@@ -23,29 +23,58 @@
 // Groups (nested objects) are merged the same way inside. An empty upstream value is Weblate's
 // "not translated yet" and t() falls back to English for it, so it neither adds a key nor
 // replaces a translation. Only a catalog's own keys count, so `constructor` is never inherited.
+//
+// The rule "ours is a value upstream once shipped" cannot tell a value Topify restored on purpose
+// (an older translation it prefers, its own wording that once matched upstream's, "" to show
+// English) from one it never touched, and would put upstream's back on every run. So a maintainer
+// keeps a key out with an `l10n <lang|*> <key.path>  # reason` line in .github/upstream-skip.txt:
+// the merge never adds or updates it, or anything in it when the path names a group.
 
 const isGroup = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** `group[key]` when `group` is an object that has `key` itself, else undefined. */
 const own = (group, key) => (isGroup(group) && Object.hasOwn(group, key) ? group[key] : undefined);
 
+// A skip list line for translations; the shell's parser in upstream-sync.sh takes the same shape.
+const SKIP_LINE = /^\s*l10n\s+([A-Za-z_]+|\*)\s+([^\s#]+)\s+#\s*(.+)$/;
+
 /**
- * Merges upstream's changes into `ours` without modifying any input. Returns the merged catalog
- * (`ours` itself when nothing came in) and the dotted paths of the keys added, updated and held
- * back because upstream's English differs from Topify's.
+ * The `l10n <lang|*> <key.path>  # reason` entries of .github/upstream-skip.txt's text, as
+ * { lang, key }. Its other lines are upstream-sync.sh's to read; an `l10n` line without a key or
+ * a reason is refused, as the shell refuses a commit entry without one.
  */
-export function mergeCatalog({ en, upEn, bases, up, ours }) {
+export function parseSkips(text) {
+	return text.split('\n').flatMap((raw) => {
+		const line = raw.replace(/\r$/, '');
+		if (!/^\s*l10n\b/.test(line)) return [];
+		const m = SKIP_LINE.exec(line);
+		if (!m) throw new Error(`cannot read skip entry '${line}'; want 'l10n <lang|*> <key.path>  # reason'`);
+		return [{ lang: m[1], key: m[2] }];
+	});
+}
+
+/** The key paths kept out of one language: its own entries and those for every language (`*`). */
+export const skipsFor = (skips, lang) =>
+	new Set(skips.filter((skip) => skip.lang === '*' || skip.lang === lang).map((skip) => skip.key));
+
+/**
+ * Merges upstream's changes into `ours` without modifying any input, leaving the key paths in
+ * `skip` alone. Returns the merged catalog (`ours` itself when nothing came in) and the dotted
+ * paths of the keys added, updated and held back because upstream's English differs from Topify's.
+ */
+export function mergeCatalog({ en, upEn, bases, up, ours, skip = new Set() }) {
 	const report = { added: [], updated: [], heldBack: [] };
-	const catalog = mergeGroup({ en, upEn, bases, up, ours }, '', report);
+	const catalog = mergeGroup({ en, upEn, bases, up, ours }, '', skip, report);
 	return { catalog, ...report };
 }
 
-function mergeGroup({ en, upEn, bases, up, ours }, prefix, report) {
+function mergeGroup({ en, upEn, bases, up, ours }, prefix, skip, report) {
 	const order = Object.keys(en);
 	const entries = Object.entries(ours);
 	let changed = false;
 	order.forEach((key, i) => {
 		const path = prefix + key;
+		if (skip.has(path)) return;
 		const theirs = own(up, key);
 		const at = entries.findIndex(([k]) => k === key);
 		const mine = at >= 0 ? entries[at][1] : undefined;
@@ -59,7 +88,7 @@ function mergeGroup({ en, upEn, bases, up, ours }, prefix, report) {
 				up: theirs,
 				ours: mine ?? {}
 			};
-			value = mergeGroup(inner, `${path}.`, report);
+			value = mergeGroup(inner, `${path}.`, skip, report);
 			if (value === inner.ours) return;
 		} else {
 			if (typeof theirs !== 'string' || theirs === '' || theirs === mine) return;
@@ -90,7 +119,7 @@ function insertionPoint(entries, before) {
 
 /** Parses one version of a catalog, saying which one in what it throws. */
 function parse(text, what) {
-	if (text.startsWith('﻿')) throw new Error(`${what} starts with a byte order mark`);
+	if (text.charCodeAt(0) === 0xfeff) throw new Error(`${what} starts with a byte order mark`);
 	try {
 		return JSON.parse(text);
 	} catch (e) {
@@ -104,7 +133,7 @@ function parse(text, what) {
  * in the file's own line endings and with a final newline only if it had one: a Windows checkout
  * has CRLF, CI has LF.
  */
-export function mergeLocaleText({ en, upEn, bases, up, ours }) {
+export function mergeLocaleText({ en, upEn, bases, up, ours, skip }) {
 	const eol = ours.includes('\r\n') ? '\r\n' : '\n';
 	const layout = (catalog) =>
 		JSON.stringify(catalog, null, '\t').replace(/\n/g, eol) + (ours.endsWith('\n') ? eol : '');
@@ -114,7 +143,8 @@ export function mergeLocaleText({ en, upEn, bases, up, ours }) {
 		upEn: parse(upEn, "upstream's en.json"),
 		bases: bases.map((base) => parse(base, 'a past base')),
 		up: parse(up, 'upstream'),
-		ours: mine
+		ours: mine,
+		skip
 	});
 	if (catalog === mine) return { text: ours, ...report };
 	// Laying the file out afresh keeps every untouched line only if it was laid out that way to

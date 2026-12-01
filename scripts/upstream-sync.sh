@@ -103,8 +103,10 @@ Fixes kreskon/Topify#9"
 }
 
 # The skip list, read once from the checked-out ref (master on a schedule) before any branch
-# switch, so the newest decisions win over whatever an older sync branch carries.
-skip_sha=() skip_sha_why=() skip_re=() skip_re_why=()
+# switch, so the newest decisions win over whatever an older sync branch carries. Its translation
+# entries are l10n-sync.mjs's (parseSkips in l10n-merge.mjs reads the same shape); here they are
+# only checked and counted, and the file goes to $TMP with the helpers.
+skip_sha=() skip_sha_why=() skip_re=() skip_re_why=() skip_l10n=0
 load_skips() {
 	local line
 	while IFS= read -r line || [ -n "$line" ]; do
@@ -114,12 +116,14 @@ load_skips() {
 			skip_sha+=("${BASH_REMATCH[1]}") skip_sha_why+=("${BASH_REMATCH[2]}")
 		elif [[ $line =~ ^[[:space:]]*/(.+)/[[:space:]]+#[[:space:]]*(.+)$ ]]; then
 			skip_re+=("${BASH_REMATCH[1]}") skip_re_why+=("${BASH_REMATCH[2]}")
+		elif [[ $line =~ ^[[:space:]]*l10n[[:space:]]+([A-Za-z_]+|\*)[[:space:]]+[^[:space:]#]+[[:space:]]+#[[:space:]]*.+$ ]]; then
+			skip_l10n=$((skip_l10n + 1))
 		else
-			echo "::error file=$SKIP_FILE::Cannot read '$line'. Want '<sha> # reason' or '/regex/ # reason'."
+			echo "::error file=$SKIP_FILE::Cannot read '$line'. Want '<sha> # reason', '/regex/ # reason' or 'l10n <lang|*> <key.path> # reason'."
 			exit 1
 		fi
 	done <"$SKIP_FILE"
-	echo "Skip list: ${#skip_sha[@]} commits, ${#skip_re[@]} subject patterns"
+	echo "Skip list: ${#skip_sha[@]} commits, ${#skip_re[@]} subject patterns, $skip_l10n translations"
 }
 
 # Prints the skip list's reason and succeeds when it names this commit.
@@ -289,6 +293,8 @@ pr_body() {
 	echo "### Translations"
 	echo "Upstream's translations are not cherry-picked but merged key by key by \`scripts/l10n-sync.mjs\`: a value comes in only where Topify's \`en.json\` has the key with upstream's English and Topify's value is one upstream once shipped, so Topify's own keys and wording stay and nothing of what Topify removed comes back. A key whose upstream English differs is held back, listed, until Topify takes the new English. Each merge's \`Limusic-L10n-Base\` trailer is where the next one starts, one more reason not to squash."
 	echo
+	echo "To turn a translation down, or keep Topify's own value for a key, add \`l10n <lang|*> <key.path>  # reason\` to \`$SKIP_FILE\` (\`*\` is every language) and revert the value here: the merge then never adds or updates that key."
+	echo
 	l10n_list
 	echo
 	echo "### Conflicts, not picked (${#conflicts[@]})"
@@ -359,7 +365,7 @@ fi
 echo "Limusic base   ${limusic_base:0:8}"
 # Copied before the switch to the sync branch, which may carry other versions of them, so that the
 # helpers that run are the ones this script was written with.
-cp scripts/rebrand.pl scripts/l10n-sync.mjs scripts/l10n-bases.mjs scripts/l10n-merge.mjs "$TMP/"
+cp scripts/rebrand.pl scripts/l10n-sync.mjs scripts/l10n-bases.mjs scripts/l10n-merge.mjs "$SKIP_FILE" "$TMP/"
 load_skips
 endgroup
 
@@ -471,7 +477,7 @@ if [ -n "$(git status --porcelain -- ui/src/lib/locales)" ]; then
 else
 	rc=0
 	node "$TMP/l10n-sync.mjs" --upstream limusic/dev --rebrand "$TMP/rebrand.pl" \
-		--message "$TMP/l10n-msg" --summary "$TMP/l10n-summary.md" || rc=$?
+		--skip "$TMP/upstream-skip.txt" --message "$TMP/l10n-msg" --summary "$TMP/l10n-summary.md" || rc=$?
 	case $rc in
 	0 | 2)
 		if ! git diff --quiet -- ui/src/lib/locales; then

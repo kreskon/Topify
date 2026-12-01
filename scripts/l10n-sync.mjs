@@ -3,7 +3,7 @@
 // root on a clean tree, after `git fetch limusic`:
 //
 //     node scripts/l10n-sync.mjs [--upstream limusic/dev] [--rebrand scripts/rebrand.pl]
-//         [--message <file>] [--summary <file>]
+//         [--skip .github/upstream-skip.txt] [--message <file>] [--summary <file>]
 //
 // WHY NOT CHERRY-PICK: upstream's translations arrive as `chore(l10n): update <Language>
 // translation` commits from Weblate, and most of them conflict here: Topify's catalogs were
@@ -20,6 +20,17 @@
 // such trailer reachable from HEAD: all of them are past bases, and the newest is where the commit
 // message's range starts. HEAD rather than dev, so a second run on an open sync branch counts the
 // first one's merge.
+//
+// KEEPING A TRANSLATION OUT: an `l10n <lang|*> <key.path>  # reason` line in the skip list (--skip,
+// .github/upstream-skip.txt by default) makes the merge leave that key, or group, alone in that
+// language, or in every one for `*`. It is how a maintainer turns down an upstream translation,
+// keeps Topify's wording where it once matched upstream's, or keeps "" to show English: the merge
+// cannot tell those from values nobody touched, and would put upstream's back on every run.
+//
+// FOLLOW-UP, NOT DONE: past bases only grow, one per merge, and each distinct catalog version
+// among them is read and rebranded on every run. At around 400 bases that is some 38 s and
+// 238 MB. When it starts to matter, bound it: for instance keep only the distinct values per key
+// across past bases, cached in a file keyed by the newest base.
 //
 // IF UPSTREAM REWRITES ITS HISTORY and a base is no longer in it, the run warns and goes on from
 // the previous base, so the sync keeps working; values taken at the lost base may then be held as
@@ -40,7 +51,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { SUBJECT, findBases } from './l10n-bases.mjs';
-import { mergeLocaleText } from './l10n-merge.mjs';
+import { mergeLocaleText, parseSkips, skipsFor } from './l10n-merge.mjs';
 
 const LOCALES = 'ui/src/lib/locales';
 const SOURCE = 'en.json';
@@ -52,6 +63,7 @@ const { values: opts } = parseArgs({
 	options: {
 		upstream: { type: 'string', default: 'limusic/dev' },
 		rebrand: { type: 'string', default: 'scripts/rebrand.pl' },
+		skip: { type: 'string', default: '.github/upstream-skip.txt' },
 		message: { type: 'string' },
 		summary: { type: 'string' }
 	}
@@ -164,6 +176,8 @@ function main() {
 	console.log(`Translations from upstream ${short(current)}..${short(up)} (${opts.upstream}), ` +
 		`${past.length} past bases, ${texts.size} catalog versions`);
 
+	const skips = parseSkips(readFileSync(resolve(opts.skip), 'utf8'));
+	if (skips.length > 0) console.log(`${skips.length} translations kept out by ${opts.skip}`);
 	const en = readFileSync(join(root, LOCALES, SOURCE), 'utf8');
 	const upEn = texts.get(upstream.blobs.get(SOURCE));
 	const files = [...upstream.blobs.keys()]
@@ -176,7 +190,8 @@ function main() {
 		try {
 			const ours = readFileSync(path, 'utf8');
 			const bases = [...new Set(pasts.map((blobs) => blobs.get(file)).filter(Boolean))].map((blob) => texts.get(blob));
-			const merged = mergeLocaleText({ en, upEn, bases, up: texts.get(upstream.blobs.get(file)), ours });
+			const theirs = texts.get(upstream.blobs.get(file));
+			const merged = mergeLocaleText({ en, upEn, bases, up: theirs, ours, skip: skipsFor(skips, lang) });
 			return { lang, path, changed: merged.text !== ours, ...merged };
 		} catch (e) {
 			return { lang, error: oneLine(e.message) };

@@ -3,10 +3,10 @@
 // Cherry-picking upstream's Weblate commits conflicts, because Topify's catalogs are rebranded,
 // lack what Topify removed and carry Topify's own keys and wording. What this guards is the deal
 // that replaces it: upstream's value comes in only where Topify's en.json has the key, upstream's
-// English for it is Topify's, and Topify's value is still one upstream once had; and an untouched
-// file stays byte for byte as it was.
+// English for it is Topify's, Topify's value is still one upstream once had, and the skip list
+// does not keep the key out; and an untouched file stays byte for byte as it was.
 import assert from 'node:assert/strict';
-import { mergeCatalog, mergeLocaleText } from '../../../scripts/l10n-merge.mjs';
+import { mergeCatalog, mergeLocaleText, parseSkips, skipsFor } from '../../../scripts/l10n-merge.mjs';
 
 const failures = [];
 function check(behaviour, fn) {
@@ -22,11 +22,11 @@ function check(behaviour, fn) {
 const json = (catalog, eol = '\n') => JSON.stringify(catalog, null, '\t').replace(/\n/g, eol) + eol;
 
 /** mergeCatalog where upstream's English is Topify's unless a test says otherwise. */
-const merge = ({ en, upEn = en, bases = [], up, ours }) => mergeCatalog({ en, upEn, bases, up, ours });
+const merge = ({ en, upEn = en, bases = [], up, ours, skip }) => mergeCatalog({ en, upEn, bases, up, ours, skip });
 
 /** mergeLocaleText over catalogs given as objects, `ours` as text. */
-const mergeText = ({ en, upEn = en, bases = [], up, ours }) =>
-	mergeLocaleText({ en: json(en), upEn: json(upEn), bases: bases.map((b) => json(b)), up: json(up), ours });
+const mergeText = ({ en, upEn = en, bases = [], up, ours, skip }) =>
+	mergeLocaleText({ en: json(en), upEn: json(upEn), bases: bases.map((b) => json(b)), up: json(up), ours, skip });
 
 check('a key ours lacks comes in right after its predecessor in en.json', () => {
 	const en = { a: 'A', b: 'B', c: 'C' };
@@ -256,11 +256,60 @@ check('a file not laid out as the catalogs are is refused rather than reformatte
 });
 
 check('a byte order mark or broken JSON is refused, naming the version', () => {
-	assert.throws(() => mergeText({ en: { a: 'A' }, up: { a: 'y' }, ours: '﻿{\n\t"a": "x"\n}\n' }), /ours.*byte order mark/);
+	assert.throws(() => mergeText({ en: { a: 'A' }, up: { a: 'y' }, ours: `${String.fromCharCode(0xfeff)}{\n\t"a": "x"\n}\n` }), /ours.*byte order mark/);
 	assert.throws(
 		() => mergeLocaleText({ en: json({ a: 'A' }), upEn: json({ a: 'A' }), bases: [], up: '{"a": ', ours: '{}' }),
 		/upstream.*not valid JSON/
 	);
+});
+
+check('an excluded key is not added, nor anything in an excluded group', () => {
+	const en = { a: 'A', b: 'B', g: { c: 'C' } };
+
+	const { catalog, added } = merge({ en, up: { a: 'a1', b: 'b1', g: { c: 'c1' } }, ours: {}, skip: new Set(['b', 'g']) });
+
+	assert.deepEqual([catalog, added], [{ a: 'a1' }, ['a']]);
+});
+
+check('an excluded key is not updated', () => {
+	const ours = { a: 'old' };
+
+	const { catalog, updated } = merge({ en: { a: 'A' }, bases: [{ a: 'old' }], up: { a: 'new' }, ours, skip: new Set(['a']) });
+
+	assert.equal(catalog, ours);
+	assert.deepEqual(updated, []);
+});
+
+check('a value restored on purpose, or emptied to show English, holds once excluded', () => {
+	const en = { a: 'A', e: 'E' };
+	const bases = [{ a: 'good', e: 'e0' }, { a: 'bad', e: 'e0' }];
+	const up = { a: 'bad', e: 'e0' };
+	const ours = { a: 'good', e: '' };
+
+	const unguarded = merge({ en, bases, up, ours });
+	const guarded = merge({ en, bases, up, ours, skip: new Set(['a', 'e']) });
+
+	assert.deepEqual(unguarded.catalog, { a: 'bad', e: 'e0' }, 'without the entry both come back');
+	assert.equal(guarded.catalog, ours);
+});
+
+check('skip entries name a language or * for all, and the other lines are left to upstream-sync.sh', () => {
+	const skips = parseSkips([
+		'# a comment',
+		'8e3659d499a8  # a commit',
+		'/^chore: bump/  # a subject',
+		'l10n * settings.a  # everywhere',
+		'l10n es dialogs.b\t# Spanish only\r',
+		''
+	].join('\n'));
+
+	assert.deepEqual([...skipsFor(skips, 'es')].sort(), ['dialogs.b', 'settings.a']);
+	assert.deepEqual([...skipsFor(skips, 'pt_BR')], ['settings.a']);
+});
+
+check('a skip entry without a key or a reason is refused', () => {
+	assert.throws(() => parseSkips('l10n es  # no key'), /l10n es/);
+	assert.throws(() => parseSkips('l10n es dialogs.b'), /l10n es dialogs\.b/);
 });
 
 if (failures.length > 0) throw new Error(`${failures.length} l10n merge checks failed`);
