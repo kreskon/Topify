@@ -108,6 +108,9 @@ windows = { version = "0.61", features = [
 ] }
 # The login entry's registry values (`autostart_entry_lost`). The version auto-launch already uses.
 winreg = "0.10"
+# WebView2's `ProcessFailed` event, for a dead or hung render process (webhealth.rs, #807). The
+# version wry already pulls in, so the controller `with_webview` hands over is this crate's type.
+webview2-com = "0.38"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # The music video's GL surface under the webview (nativevideo.rs). Same version tauri pulls in.

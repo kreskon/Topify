@@ -81,6 +81,10 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
         // and 3D stacks even less than the app does.
         #[cfg(target_os = "linux")]
         crate::tune_webview_labelled(app, LABEL, false);
+        // Linux gets this with the tuning: a dead or hung render process is logged and the
+        // widget's page given back (#807).
+        #[cfg(windows)]
+        crate::webhealth::watch(&win);
         let _ = win.show();
         let _ = win.set_focus();
     }

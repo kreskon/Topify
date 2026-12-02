@@ -30,9 +30,12 @@ export interface DiscordConfig {
 	link_cover: boolean;
 	/** Ignored while paused: Discord has no paused state, so a bar left up keeps running and lies. */
 	timestamps: boolean;
-	/** The Topify badge in the artwork's corner. Needs `cover`: on its own `small_image` is not a
-	 *  badge, it becomes the card's image. */
-	badge: boolean;
+	/** The badge in the artwork's corner: `topify` | `artist` | `off`. `artist` is the picture of
+	 *  the artist in `artistId`, and the Topify badge until that is known or when there is none.
+	 *  Needs `cover`: on its own `small_image` is not a badge, it becomes the card's image. The blob
+	 *  also carries the old `badge` switch for older builds, which only the two functions below
+	 *  touch. */
+	badge_kind: string;
 	/** Keep the card up while paused. The backend also requires playback to have started once this
 	 *  session, so the queue restored at launch never posts one. */
 	show_paused: boolean;
@@ -57,7 +60,7 @@ export const DISCORD_DEFAULTS: DiscordConfig = {
 	link_line2: false,
 	link_cover: false,
 	timestamps: true,
-	badge: true,
+	badge_kind: 'topify',
 	show_paused: false,
 	hide_details: false,
 	button1: 'listen',
@@ -67,10 +70,26 @@ export const DISCORD_DEFAULTS: DiscordConfig = {
 /** Anything unparseable is the default card, exactly as Rust's `RpcConfig::parse` treats it. */
 export function parseDiscordConfig(json: string | undefined): DiscordConfig {
 	try {
-		return { ...DISCORD_DEFAULTS, ...(JSON.parse(json ?? '') as Partial<DiscordConfig>) };
+		const { badge, ...stored } = (JSON.parse(json ?? '') ?? {}) as Record<string, unknown>;
+		const cfg = { ...DISCORD_DEFAULTS, ...stored } as DiscordConfig;
+		// `badge_kind` wins. A blob from before it has only the old switch, read the way
+		// `badge_mode` in discord.rs reads it.
+		if (typeof stored.badge_kind !== 'string' && typeof badge === 'boolean') {
+			cfg.badge_kind = badge ? 'topify' : 'off';
+		}
+		return cfg;
 	} catch {
 		return { ...DISCORD_DEFAULTS };
 	}
+}
+
+/**
+ * The blob `discord_rpc_config` stores: the config plus the old `badge` switch, on for every kind
+ * but `off`. A build from before `badge_kind` reads that switch, so rolling back keeps the card
+ * (with the Topify badge or none) instead of failing the parse and dropping the whole layout.
+ */
+export function serializeDiscordConfig(cfg: DiscordConfig): string {
+	return JSON.stringify({ ...cfg, badge: cfg.badge_kind !== 'off' });
 }
 
 /** What the preview has to know about a track. A subset of `SongItem` plus the local-file flag. */
@@ -79,6 +98,8 @@ export interface PreviewTrack {
 	title: string;
 	artists: string;
 	artistId?: string;
+	/** The name of the artist `artistId` points at, when the artist line comes split into runs. */
+	artistName?: string;
 	album?: string;
 	albumId?: string;
 	thumbnail?: string;
@@ -136,6 +157,31 @@ export function cardLink(slot: string, t: PreviewTrack): string | null {
  * the preview shows what friends see, including while master still has an older badge.
  */
 export const BADGE_URL = 'https://raw.githubusercontent.com/kreskon/Topify/master/assets/discord/badge.png';
+
+/**
+ * The artist whose picture the badge would show, or `null` when it is Topify's or off. Mirrors
+ * `badge_artist` in discord.rs, minus the artwork checks the card makes itself.
+ */
+export function badgeArtist(cfg: DiscordConfig, t: PreviewTrack): string | null {
+	return cfg.badge_kind === 'artist' && !t.local && t.artistId ? t.artistId : null;
+}
+
+/**
+ * What sits in the artwork's corner, `null` when nothing does: the artist's picture once `avatar`
+ * is known, the Topify badge otherwise. `title` is the badge's hover text. Mirrors `assets_for` in
+ * discord.rs.
+ */
+export function cardBadge(
+	cfg: DiscordConfig,
+	t: PreviewTrack,
+	avatar: string | null | undefined
+): { src: string; title: string; artist: boolean } | null {
+	if (badgeArtist(cfg, t) && avatar) {
+		return { src: avatar, title: t.artistName || t.artists, artist: true };
+	}
+	if (cfg.badge_kind === 'off') return null;
+	return { src: BADGE_URL, title: cfg.app_name || 'Topify', artist: false };
+}
 
 /**
  * The button labels exactly as `button_for` sends them. Untranslated on purpose: these strings go

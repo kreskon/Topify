@@ -26,6 +26,8 @@ export interface SongItem {
 	album?: string;
 	/** The album's browseId (`MPRE…`), when linked — makes the album navigable. */
 	album_id?: string;
+	/** Release year ("2025"), off the queue byline or the album page header (#664). */
+	year?: string;
 	duration?: string;
 	/** Play count as YouTube abbreviates it ("53M"). Album, artist and search rows. */
 	play_count?: string;
@@ -1037,6 +1039,22 @@ export const moveInPlaylist = (playlistId: string, setVideoId: string, beforeSet
  *  Answers the new id: a `LOCALPLAYLIST:` browseId for a local one, YouTube's playlist id else. */
 export const createPlaylist = (title: string, local = false) =>
 	invoke<string>('create_playlist', { title, local });
+/** Open a playlist you own to collaborators, or close it. Opening answers a fresh invite link.
+ *  `makeUnlisted`: it is private, which takes no collaborators, so it goes unlisted first. */
+export const setPlaylistCollaboration = (playlistId: string, enabled: boolean, makeUnlisted = false) =>
+	invoke<string | null>('set_playlist_collaboration', { playlistId, enabled, makeUnlisted });
+/** Another invite link for a playlist already open to collaborators. Never closes it. */
+export const getPlaylistInviteLink = (playlistId: string) =>
+	invoke<string>('playlist_invite_link', { playlistId });
+/** Join a collaborative playlist with the `jct` token from its invite link. `false`: YouTube
+ *  refused it the way it refuses a collaborator already in, which only the library can confirm. */
+export const joinPlaylistCollaboration = (playlistId: string, token: string) =>
+	invoke<boolean>('join_playlist_collaboration', { playlistId, token });
+/** What the collaboration commands reject with, codes the UI words: YouTube wouldn't open the
+ *  playlist; it wouldn't and the playlist was left unlisted; the invite link no longer works. */
+export const COLLAB_REFUSED = 'collab_refused';
+export const COLLAB_LEFT_UNLISTED = 'collab_left_unlisted';
+export const INVITE_INVALID = 'invite_invalid';
 /** Add whole songs to a playlist on this machine, in one write. Answers per song whether it went
  *  in: `false` means the playlist already had it. Local files are fine here. */
 export const addToLocalPlaylist = (playlistId: string, items: SongItem[]) =>
@@ -1045,7 +1063,7 @@ export const addToLocalPlaylist = (playlistId: string, items: SongItem[]) =>
  *  YouTube is never told about it, so an untouched one can't be overwritten. */
 export const editPlaylistDetails = (
 	playlistId: string,
-	changes: { name?: string; description?: string; public?: boolean }
+	changes: { name?: string; description?: string; privacy?: 'PUBLIC' | 'UNLISTED' | 'PRIVATE' }
 ) => invoke<void>('edit_playlist_details', { playlistId, ...changes });
 /** Custom playlist artwork. `path` is a file the user picked; `null` drops it. Answers where the
  *  local copy went, and on a removal the thumbnail YouTube rebuilt from the tracks (that one is
@@ -1229,6 +1247,15 @@ export const onUiVisible = (cb: (v: boolean) => void): Promise<UnlistenFn> =>
 	listen<boolean>('ui-visible', (e) => cb(e.payload));
 /** `topify-app <link>` (#348): the arguments a cold launch was given, handed over once... */
 export const takeLaunchArgs = () => invoke<string[]>('take_launch_args');
+/**
+ * A window whose web process crashed or stopped responding was reloaded at Home (#807). Handed
+ * over once: the main window shows it. Always null on macOS.
+ */
+export type WebRecovery = { reason: 'crashed' | 'unresponsive'; window: string };
+export const takeWebRecovery = () => invoke<WebRecovery | null>('take_web_recovery');
+/** A recovery happened while this window lived (the mini player's): take it. */
+export const onWebRecovered = (cb: () => void): Promise<UnlistenFn> =>
+	listen('web-recovered', () => cb());
 /** ...and those of a second launch while this one runs. */
 export const onOpenLink = (cb: (args: string[]) => void): Promise<UnlistenFn> =>
 	listen<string[]>('open-link', (e) => cb(e.payload));

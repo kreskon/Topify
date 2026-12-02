@@ -107,8 +107,8 @@ fn handle_menu(app: &AppHandle, id: &str) {
             tauri::async_runtime::spawn(async move {
                 match id.as_str() {
                     "play_pause" => state.resume_or_toggle().await,
-                    "next" => state.next_in_queue().await,
-                    "prev" => state.prev_in_queue().await,
+                    "next" => state.user_skip(true, "tray").await,
+                    "prev" => state.user_skip(false, "tray").await,
                     _ => {}
                 }
             });

@@ -90,6 +90,8 @@ pub struct AppState {
     /// Bumped on every explicit `play`/jump so superseded async resolves discard their result
     /// (cancellation without JoinHandle bookkeeping). context/06 §6.
     generation: AtomicU64,
+    /// Drops the second copy of a Next/Previous press (see [`crate::skipguard`]).
+    skip_guard: crate::skipguard::SkipGuard,
     /// Bumped by the `rate` command. [`Self::refresh_from_next`] samples it before its round trip
     /// and throws the answer away if it moved: a like landing in that ~400 ms window is newer
     /// than what YouTube was asked, and applying the stale reply would flip the heart back.
@@ -164,6 +166,11 @@ pub struct AppState {
     auth: tokio::sync::Mutex<()>,
     /// Serializes concurrent source reloads and lookahead priming.
     reload_mutex: tokio::sync::Mutex<()>,
+    /// The generation of the `start_current` still resolving or loading its track, 0 when none
+    /// ([`LoadInFlight`]). While it equals `generation`, the queue points at a track mpv has not
+    /// loaded yet and mpv's file is the one the queue left: its end, its failure and anything
+    /// appended behind it are not the queue's.
+    loading: AtomicU64,
 }
 
 /// Repeat mode for the queue. Serialized lowercase for the UI + `queue_json`.
@@ -696,6 +703,7 @@ impl AppState {
             crossfade_apply: Mutex::new(()),
             auth: tokio::sync::Mutex::default(),
             reload_mutex: tokio::sync::Mutex::default(),
+            loading: AtomicU64::new(0),
             history_pinged: AtomicBool::new(false),
             listen: std::sync::Mutex::default(),
             watch: std::sync::Mutex::new(Watch::new(String::new(), std::time::Instant::now())),
@@ -705,6 +713,7 @@ impl AppState {
             auto_paused: AtomicBool::new(false),
             auto_pause_gen: AtomicU64::new(0),
             generation: AtomicU64::new(0),
+            skip_guard: crate::skipguard::SkipGuard::new(),
             rate_epoch: AtomicU64::new(0),
             comments: std::sync::Mutex::new(innertube::CommentsSession::default()),
             pending_seek: std::sync::Mutex::new(None),
@@ -1605,6 +1614,7 @@ impl AppState {
                         // "Save to library" toggle: a search row comes from an anonymous request
                         // and has no account to carry one for (#680).
                         adopt_twin(have, &item);
+                        adopt_year(have, &item);
                         have.album = have.album.take().or(item.album);
                         have.library = have.library.take().or(item.library);
                     }
@@ -2184,6 +2194,13 @@ impl AppState {
         }
         let (has_next, primed) = {
             let mut q = self.queue.lock().await;
+            // The file that ended is the one the queue left: advancing would skip the track being
+            // loaded, which `start_current` starts when it is ready. mpv has nothing after the old
+            // file (`start_current` cleared it), so it sits idle until then.
+            if self.current_loading() {
+                tracing::info!("track ended while the next one loads, waiting for it");
+                return;
+            }
             match next_index(q.items.len(), q.current, q.repeat) {
                 Some(next) => {
                     let primed = q.lookahead_loaded == Some(next);
@@ -2318,6 +2335,12 @@ impl AppState {
     /// PoToken-enforced/niche videos playable — before giving up and advancing the queue.
     /// Returns true when the track was retried (so the caller can skip the error toast).
     pub async fn on_track_failed(self: &std::sync::Arc<Self>) -> bool {
+        // The file that failed is the one the user moved off, not the track the queue points at
+        // and `start_current` is still loading: nothing to evict, mark or retry, and no toast.
+        if self.current_loading() {
+            tracing::info!("track failed while the next one loads, ignored");
+            return true;
+        }
         let (video_id, client, already_retried) = {
             let q = self.queue.lock().await;
             let vid = q.items.get(q.current).map(|i| i.video_id.clone());
@@ -2419,9 +2442,25 @@ impl AppState {
         self.db.evict_stream(&video_id);
     }
 
+    /// Whether a `start_current` for the current generation is still resolving or loading
+    /// ([`Self::loading`]).
+    fn current_loading(&self) -> bool {
+        loading_current(self.loading.load(Ordering::SeqCst), self.generation.load(Ordering::SeqCst))
+    }
+
     /// Resolve + load the current track into mpv (replace). Returns false if resolve failed or the
     /// request was superseded.
     async fn start_current(self: &std::sync::Arc<Self>, gen: u64) -> bool {
+        if self.generation.load(Ordering::SeqCst) != gen {
+            return false; // user moved on
+        }
+        let pending = LoadInFlight::new(&self.loading, gen);
+        // The old track's next is not the new one's. Dropped now rather than at the load, so that
+        // if the old track ends during the resolve mpv goes idle instead of starting it, and with
+        // crossfade on no fade into it begins (`playlist-clear` keeps the playing file and
+        // `drop_preload(false)` leaves a fade already running alone). The load replaces the
+        // playlist anyway.
+        let _ = self.player.clear_playlist();
         // Resolve the current track, auto-skipping any that no client can play (dead / region-locked
         // videos — context/06 "no client could resolve") instead of stalling the queue on them.
         // Bounded: each failure advances current by one, so the loop terminates at the queue tail.
@@ -2530,9 +2569,9 @@ impl AppState {
         );
         let play_u = self.play_url(PinSlot::Current, &item.video_id, &stream_url);
         let is_karaoke = play_u != stream_url;
-        // `load` replaces mpv's playlist: nothing is queued next any more. A prime that enqueued
-        // behind the old track during the resolve must not leave its marker on a playlist this
-        // load wipes, hence the guard and `loaded` right after it.
+        // `load` replaces mpv's playlist: nothing is queued next any more. A marker left behind
+        // the old track must not outlive the playlist this load wipes, hence the guard (the one
+        // `enqueue_lookahead` records under) and `loaded` right after it.
         self.unpin_karaoke(PinSlot::Next);
         if let Some(engine) = self.karaoke_engine() {
             engine.set_playing_stream(None);
@@ -2548,6 +2587,7 @@ impl AppState {
             return false;
         }
         self.queue.lock().await.loaded(req);
+        drop(pending);
         drop(load_guard);
         // Where mpv starts, from now on: its first tick comes after the unpause, and that pause
         // flag's Play (`lt_on_play_state`) reads this. Left at the last track's position, that Play
@@ -2792,6 +2832,12 @@ impl AppState {
 
         let _guard = self.reload_mutex.lock().await;
         if self.generation.load(Ordering::SeqCst) != gen {
+            return;
+        }
+        // The track this would go behind is still loading. mpv holds the old one, and an entry
+        // appended or preloaded behind it would start or fade in if the old one ends first. Every
+        // `start_current` caller primes again once it returns true.
+        if self.current_loading() {
             return;
         }
         let mut q = self.queue.lock().await;
@@ -3535,6 +3581,7 @@ impl AppState {
                     let rows = q.items.iter_mut().chain(q.shuffle_orig.iter_mut().flatten());
                     for item in rows.filter(|i| i.video_id == video_id) {
                         learned |= adopt_twin(item, seed);
+                        learned |= adopt_year(item, seed);
                     }
                     learned
                 };
@@ -3621,14 +3668,32 @@ impl AppState {
                     q.paired.1.extend(item.counterpart.clone());
                 }
                 let rows = q.items.iter_mut().chain(q.shuffle_orig.iter_mut().flatten());
-                adopt_playlist_twins(rows, &next.items)
+                let twins = adopt_playlist_twins(rows, &next.items);
+                // Playlist rows carry no year; this reply's rows do, for the window it covers (#664).
+                // A row holding the video twin takes its song's year; its own id still wins.
+                let mut by_id: std::collections::HashMap<&str, &SongItem> =
+                    next.items.iter().map(|i| (i.video_id.as_str(), i)).collect();
+                for i in &next.items {
+                    if let Some(twin) = &i.counterpart {
+                        by_id.entry(twin.as_str()).or_insert(i);
+                    }
+                }
+                let mut years = false;
+                for row in q.items.iter_mut().chain(q.shuffle_orig.iter_mut().flatten()) {
+                    if let Some(from) = by_id.get(row.video_id.as_str()) {
+                        years |= adopt_year(row, from);
+                    }
+                }
+                (twins, years)
             };
-            if !learned {
+            let (learned, years) = learned;
+            if !learned && !years {
                 return;
             }
             // Rows still to come take the version "Play the video first" picks, as album rows do.
             // Only with music videos on: off, a video the user put in a playlist stays what it was.
-            let moved = me.db.get_setting("music_videos").as_deref() == Some("true")
+            let moved = learned
+                && me.db.get_setting("music_videos").as_deref() == Some("true")
                 && me.apply_version_preference().await;
             if !moved {
                 me.emit_queue().await;
@@ -3857,9 +3922,57 @@ impl AppState {
         }
     }
 
+    /// Look up the picture for Discord's "artist" badge and hand it to the presence thread, which
+    /// asked for it. The artist page's round avatar when it has one, its banner otherwise (the
+    /// same pick as the app's own artist circles). A failure is answered too, as none, so the
+    /// thread keeps the Topify badge and stops asking for a while.
+    pub async fn discord_artist_avatar(&self, artist_id: String) {
+        let Some(d) = &self.discord else { return };
+        let url = match self.clients.get(innertube::METADATA_CLIENT) {
+            Some(client) => match self.it.artist(client, &artist_id).await {
+                Ok(page) => page.avatar.or(page.thumbnail),
+                Err(e) => {
+                    tracing::debug!(error = %e, "discord artist badge lookup failed");
+                    None
+                }
+            },
+            None => None,
+        };
+        d.set_avatar(artist_id, url);
+    }
+
     /// Latest mpv position (secs) — for OS scrubber updates + relative media-key seeks.
     pub fn current_position(&self) -> f64 {
         f64::from_bits(self.latest_position.load(Ordering::SeqCst))
+    }
+
+    /// Next or Previous as the user pressed it, from a button, a key, the tray or the taskbar. A
+    /// copy landing within [`crate::skipguard::WINDOW_MS`] of the last press is dropped: a bouncing
+    /// mouse button skipped the track after the one asked for. `source` goes to the log.
+    ///
+    /// A Previous that only restarts the track neither passes the guard nor arms it: pressing
+    /// Previous twice quickly is how people step back past the song playing, and a second press
+    /// inside the window has to reach the earlier track.
+    pub async fn user_skip(self: &std::sync::Arc<Self>, forward: bool, source: &'static str) {
+        let rewinds = !forward && self.prev_rewinds().await;
+        if !crate::skipguard::guarded(forward, rewinds) {
+            self.prev_in_queue().await;
+            return;
+        }
+        if !self.skip_guard.allow() {
+            tracing::info!(
+                source,
+                forward,
+                "skip ignored: a second press within {} ms",
+                crate::skipguard::WINDOW_MS
+            );
+            return;
+        }
+        if forward {
+            self.next_in_queue().await;
+        } else {
+            self.prev_in_queue().await;
+        }
     }
 
     /// Advance/rewind the queue (OS "next"/"previous" keys + the UI's skip buttons). `play_index`
@@ -3893,7 +4006,7 @@ impl AppState {
     /// earlier track means pressing it again from the top. Guests fall through to `play_index`,
     /// which is where they get the host-only hint.
     pub async fn prev_in_queue(self: &std::sync::Arc<Self>) {
-        if self.current_position() > PREV_REWIND_SECS && !self.lt.is_guest().await {
+        if self.prev_rewinds().await {
             let _ = self.user_seek(0.0).await;
             return;
         }
@@ -3904,6 +4017,11 @@ impl AppState {
         }
         let i = self.queue.lock().await.current.saturating_sub(1);
         self.play_index(i).await;
+    }
+
+    /// Whether Previous would only restart the playing track rather than step back.
+    async fn prev_rewinds(&self) -> bool {
+        self.current_position() > PREV_REWIND_SECS && !self.lt.is_guest().await
     }
 
     /// Previous at the head of a queue that replaced another one: put that one back, at the track
@@ -5655,6 +5773,7 @@ fn track_to_song(t: &Track) -> SongItem {
         artist_runs: Vec::new(),
         album: None,
         album_id: None,
+        year: None,
         duration: if t.duration_ms > 0 { Some(format_duration(t.duration_ms)) } else { None },
         play_count: None,
         thumbnail: t.thumbnail.clone(),
@@ -5892,6 +6011,32 @@ fn skip_reason(e: &ResolveError) -> &'static str {
         ResolveError::UploadUnavailable(_) | ResolveError::SignInRequired(_) => "sign-in needed",
         _ => "unavailable",
     }
+}
+
+/// Marks a `start_current` in [`AppState::loading`] from its first line until it loads or
+/// gives up. `fetch_max`: generations only grow, so a superseded call can't take the slot back.
+struct LoadInFlight<'a> {
+    slot: &'a AtomicU64,
+    gen: u64,
+}
+
+impl<'a> LoadInFlight<'a> {
+    fn new(slot: &'a AtomicU64, gen: u64) -> Self {
+        slot.fetch_max(gen, Ordering::SeqCst);
+        Self { slot, gen }
+    }
+}
+
+impl Drop for LoadInFlight<'_> {
+    fn drop(&mut self) {
+        // A newer load owns the slot now: leave it.
+        let _ = self.slot.compare_exchange(self.gen, 0, Ordering::SeqCst, Ordering::SeqCst);
+    }
+}
+
+/// Whether a `start_current` for the queue as it is now is still in flight.
+fn loading_current(loading: u64, generation: u64) -> bool {
+    loading != 0 && loading == generation
 }
 
 /// The queue index that plays after `current`, honoring repeat-all wrap. `None` at the tail
@@ -6253,6 +6398,16 @@ fn adopt_playlist_twins<'a>(
     changed
 }
 
+/// Take `from`'s release year when `into` has none: search, Home and playlist rows carry no year,
+/// a `/next` row for the same track does (#664). True when it changed.
+fn adopt_year(into: &mut SongItem, from: &SongItem) -> bool {
+    if into.year.is_some() || from.year.is_none() {
+        return false;
+    }
+    into.year = from.year.clone();
+    true
+}
+
 /// Take `from`'s twin, with its art and segments, when `into` has none, or fill in what `into`
 /// lacks for the same twin. True when anything changed.
 fn adopt_twin(into: &mut SongItem, from: &SongItem) -> bool {
@@ -6571,13 +6726,15 @@ mod tests {
     use super::{
         adopt_playlist_twins, adopt_twin, append_page, backfill_metadata, cache_horizon,
         drop_duplicates, enqueue_at, format_duration, freshen, get_url, guest_insert_index,
-        history_threshold, interleave_suggestions, is_mix, karaoke_prepare_request, loudness_gain,
-        merge_radio, next_index, parse_duration_ms, persist_fingerprint, playlist_context,
-        prefer_version, prev_track_title, put_url, queue_fingerprint, radio_seed_for,
-        retain_upcoming, shuffle_new_queue, shuffle_upcoming, splice_radio_into, suggestion_anchor,
-        swap_version, trim_played, twin_position, unshuffled, upcoming_queued, QueueState,
-        RepeatMode, Shuffle, VideoUrls, KEEP_PLAYED, LOCAL_PLAYLIST_PREFIX, MAX_BOOST_DB,
+        history_threshold, interleave_suggestions, is_mix, karaoke_prepare_request,
+        loading_current, loudness_gain, merge_radio, next_index, parse_duration_ms,
+        persist_fingerprint, playlist_context, prefer_version, prev_track_title, put_url,
+        queue_fingerprint, radio_seed_for, retain_upcoming, shuffle_new_queue, shuffle_upcoming,
+        splice_radio_into, suggestion_anchor, swap_version, trim_played, twin_position, unshuffled,
+        upcoming_queued, LoadInFlight, QueueState, RepeatMode, Shuffle, VideoUrls, KEEP_PLAYED,
+        LOCAL_PLAYLIST_PREFIX, MAX_BOOST_DB,
     };
+    use std::sync::atomic::{AtomicU64, Ordering};
 
     /// The whole point of the video-URL map is answering a reopen without a round trip, so a live
     /// entry has to hit and a stale one has to miss. Getting the second one wrong hands the proxy a
@@ -7816,6 +7973,36 @@ mod tests {
             next_index(q.items.len(), q.current, q.repeat),
             "on_track_ended's primed check"
         );
+    }
+
+    // `start_current` is marked in flight from its first line until it loads or gives up, and
+    // only the generation it runs for counts as loading.
+    #[test]
+    fn a_load_in_flight_is_marked_until_it_ends() {
+        let slot = AtomicU64::new(0);
+        let pending = LoadInFlight::new(&slot, 1);
+        assert_eq!(slot.load(Ordering::SeqCst), 1);
+        assert!(loading_current(slot.load(Ordering::SeqCst), 1));
+        assert!(!loading_current(slot.load(Ordering::SeqCst), 2), "superseded");
+        drop(pending);
+        assert_eq!(slot.load(Ordering::SeqCst), 0);
+        assert!(!loading_current(0, 0), "nothing in flight before the first load");
+    }
+
+    // A superseded load ending (or starting late) must not clear or take back a newer one's mark.
+    #[test]
+    fn a_superseded_load_leaves_the_newer_mark() {
+        let slot = AtomicU64::new(0);
+        let first = LoadInFlight::new(&slot, 1);
+        let second = LoadInFlight::new(&slot, 2);
+        drop(first);
+        assert_eq!(slot.load(Ordering::SeqCst), 2);
+        let late = LoadInFlight::new(&slot, 1);
+        assert_eq!(slot.load(Ordering::SeqCst), 2);
+        drop(late);
+        assert_eq!(slot.load(Ordering::SeqCst), 2);
+        drop(second);
+        assert_eq!(slot.load(Ordering::SeqCst), 0);
     }
 
     #[test]

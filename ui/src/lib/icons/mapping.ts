@@ -83,6 +83,7 @@ export const ICON_MAP: Record<string, string> = {
 	Link04Icon: 'Link',
 	LinkSquare02Icon: 'ExternalLink',
 	ListRestartIcon: 'ListRestart',
+	Loading03Icon: 'LoaderCircle',
 	Logout01Icon: 'LogOut',
 	MagicWand01Icon: 'WandSparkles',
 	Maximize01Icon: 'Maximize2', // enlarge the lyrics (a pinch gesture in HugeIcons, which Lucide lacks)
@@ -112,6 +113,7 @@ export const ICON_MAP: Record<string, string> = {
 	PlayListIcon: 'ListMusic',
 	PlayListRemoveIcon: 'ListX',
 	Playlist02Icon: 'ListMusic',
+	PlaylistIcon: 'ListMusic',
 	PlusSignIcon: 'Plus',
 	PreferenceVerticalIcon: 'SlidersVertical',
 	PreviousIcon: 'SkipBack',
@@ -152,6 +154,7 @@ export const ICON_MAP: Record<string, string> = {
 	Timer01Icon: 'Timer',
 	TranslateIcon: 'Languages',
 	UnfoldMoreIcon: 'ChevronsUpDown',
+	UserAdd01Icon: 'UserPlus',
 	UserBlock01Icon: 'UserX', // "block artist": Lucide has no person with a ban sign
 	UserCheck01Icon: 'UserCheck',
 	UserCircleIcon: 'CircleUser',
