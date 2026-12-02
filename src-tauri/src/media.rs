@@ -192,14 +192,19 @@ fn apply_metadata(
 /// local `file://` covers pass through unchanged (other sizes can 404). 512 is the size Discord has
 /// always requested, so it is known to be served.
 pub(crate) fn cover_url(url: &str) -> String {
+    sized_url(url, 512)
+}
+
+/// [`cover_url`] at `px` square, for a slot that draws the image smaller than a cover.
+pub(crate) fn sized_url(url: &str, px: u32) -> String {
     static WH: OnceLock<regex::Regex> = OnceLock::new();
     static S: OnceLock<regex::Regex> = OnceLock::new();
     let wh = WH.get_or_init(|| regex::Regex::new(r"=w\d+-h\d+").expect("static regex"));
     let s = S.get_or_init(|| regex::Regex::new(r"=s\d+").expect("static regex"));
     if wh.is_match(url) {
-        wh.replace(url, "=w512-h512").into_owned()
+        wh.replace(url, format!("=w{px}-h{px}").as_str()).into_owned()
     } else if s.is_match(url) {
-        s.replace(url, "=s512").into_owned()
+        s.replace(url, format!("=s{px}").as_str()).into_owned()
     } else {
         url.to_owned()
     }

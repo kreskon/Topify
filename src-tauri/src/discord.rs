@@ -68,6 +68,14 @@ const REPO_URL: &str = "https://github.com/kreskon/Topify";
 /// small image to a circle and the full-bleed app icon crowded the artwork corner.
 const BADGE_URL: &str =
     "https://raw.githubusercontent.com/kreskon/Topify/master/assets/discord/badge.png";
+/// The "artist" badge's picture size. Discord draws the corner badge at about 40px, so this covers
+/// a 3x display without fetching a cover-sized image for it.
+const AVATAR_PX: u32 = 120;
+/// Artist pictures kept for the "artist" badge, so an artist who comes round again costs no lookup.
+const AVATAR_CACHE: usize = 64;
+/// How long an artist whose picture is unknown (asked and not answered yet, or the lookup failed)
+/// waits before it is asked again, so a failing id is not looked up on every push.
+const AVATAR_RETRY: Duration = Duration::from_secs(300);
 
 /// Reconnect backoff while enabled but unconnected (Discord not running, or it quit). Starts short
 /// — Discord may simply be slower to start than we are — and eases off so a permanently-absent
@@ -145,9 +153,17 @@ pub struct RpcConfig {
     /// Show the elapsed/remaining progress bar. Ignored while paused: Discord has no paused state,
     /// so a bar left on a paused card keeps advancing and lies.
     timestamps: bool,
-    /// Draw the Topify badge in the corner of the artwork. Needs [`Self::cover`]: Discord renders
-    /// `small_image` as a badge *over* the large one, and on its own it would become the artwork.
+    /// The Topify badge on or off, the switch builds before [`Self::badge_kind`] stored. The UI
+    /// still writes it (on for every kind but `off`), so a rolled-back build shows the Topify badge
+    /// or none rather than failing to read the blob; this build reads it only when `badge_kind` is
+    /// absent. Use [`Self::badge_mode`].
     badge: bool,
+    /// The badge in the corner of the artwork: `topify` | `artist` | `off`. `artist` is the
+    /// picture of the artist in `artist_id`, and the Topify badge until that is known or when there
+    /// is none. Needs [`Self::cover`]: Discord renders `small_image` as a badge *over* the large
+    /// one, and on its own it would become the artwork. `None` in a blob saved before it existed,
+    /// which is also why the default is `None`: `#[serde(default)]` fills a missing field from it.
+    badge_kind: Option<String>,
     /// Keep the card up while paused. Gated on playback having started at least once this session,
     /// so the queue restored at launch does not post a card for a track nobody played.
     show_paused: bool,
@@ -173,6 +189,7 @@ impl Default for RpcConfig {
             link_cover: false,
             timestamps: true,
             badge: true,
+            badge_kind: None,
             show_paused: false,
             hide_details: false,
             button1: "listen".into(),
@@ -186,6 +203,16 @@ impl RpcConfig {
     /// sees: a corrupt setting must not take rich presence down with it.
     pub fn parse(json: Option<&str>) -> Self {
         json.and_then(|s| serde_json::from_str(s).ok()).unwrap_or_default()
+    }
+
+    /// The badge to draw, `topify` | `artist` | `off`: [`Self::badge_kind`] when the blob has it,
+    /// otherwise what the old switch drew.
+    fn badge_mode(&self) -> &str {
+        match &self.badge_kind {
+            Some(kind) => kind,
+            None if self.badge => "topify",
+            None => "off",
+        }
     }
 }
 
@@ -206,6 +233,12 @@ enum Msg {
     Playing(bool),
     Enabled(bool),
     Config(Box<RpcConfig>),
+    /// The answer to an "artist" badge lookup: the artist's picture, or `None` when there is none
+    /// or the lookup failed.
+    Avatar {
+        artist_id: String,
+        url: Option<String>,
+    },
 }
 
 #[derive(Clone)]
@@ -214,6 +247,9 @@ struct Track {
     title: String,
     artists: String,
     artist_id: Option<String>,
+    /// The name of the artist `artist_id` points at, when the artist line is split into runs. The
+    /// "artist" badge names that one artist rather than the whole collab line.
+    artist_name: Option<String>,
     album: Option<String>,
     album_id: Option<String>,
     thumbnail: Option<String>,
@@ -236,6 +272,11 @@ impl DiscordHandle {
             title: item.title.clone(),
             artists: item.artists.clone(),
             artist_id: item.artist_id.clone(),
+            artist_name: item
+                .artist_runs
+                .iter()
+                .find(|r| r.id.is_some() && r.id == item.artist_id)
+                .map(|r| r.text.clone()),
             album: item.album.clone(),
             album_id: item.album_id.clone(),
             // Upscale here (stored thumbs are often 60px) and drop over-long URLs outright.
@@ -275,11 +316,24 @@ impl DiscordHandle {
     pub fn set_config(&self, cfg: RpcConfig) {
         let _ = self.tx.send(Msg::Config(Box::new(cfg)));
     }
+
+    /// Answer a lookup the thread asked for through the `lookup` given to [`spawn`].
+    pub fn set_avatar(&self, artist_id: String, url: Option<String>) {
+        let _ = self.tx.send(Msg::Avatar { artist_id, url });
+    }
 }
 
 /// Spawn the presence owner thread. `enabled` is the persisted `discord_rpc` setting — when off,
 /// the thread parks on the channel and never opens a socket.
-pub fn spawn(enabled: bool, cfg: RpcConfig) -> Option<DiscordHandle> {
+///
+/// `lookup` is handed an artist's channel id when the "artist" badge needs that artist's picture.
+/// It must not block: it starts the lookup elsewhere, and the answer comes back through
+/// [`DiscordHandle::set_avatar`]. The thread never waits for it.
+pub fn spawn(
+    enabled: bool,
+    cfg: RpcConfig,
+    lookup: impl Fn(String) + Send + 'static,
+) -> Option<DiscordHandle> {
     // Without a real app id there is nothing to connect *as*. Say so once, loudly, rather than
     // leaving a settings toggle that silently does nothing.
     if APP_ID.is_empty() || !APP_ID.bytes().all(|b| b.is_ascii_digit()) {
@@ -287,10 +341,9 @@ pub fn spawn(enabled: bool, cfg: RpcConfig) -> Option<DiscordHandle> {
         return None;
     }
     let (tx, rx) = channel::<Msg>();
-    match std::thread::Builder::new()
-        .name("discord-rpc".into())
-        .spawn(move || run(rx, Presence::new(enabled, cfg)))
-    {
+    let mut presence = Presence::new(enabled, cfg);
+    presence.lookup = Some(Box::new(lookup));
+    match std::thread::Builder::new().name("discord-rpc".into()).spawn(move || run(rx, presence)) {
         Ok(_) => Some(DiscordHandle { tx }),
         Err(e) => {
             tracing::warn!(error = %e, "discord-rpc thread spawn failed");
@@ -375,6 +428,38 @@ struct Presence {
     cfg_dirty: bool,
     last_send: Option<Instant>,
     sends: VecDeque<Instant>,
+    /// Pictures for the "artist" badge, and the way to ask for one (see [`spawn`]). `None` only in
+    /// tests, where nothing is looked up.
+    avatars: Avatars,
+    lookup: Option<Box<dyn Fn(String) + Send>>,
+}
+
+/// Artist pictures for the "artist" badge by channel id, oldest first, at most [`AVATAR_CACHE`].
+/// `None` is "not known": asked and not answered yet, or the lookup failed. Either way the artist is
+/// not asked for again until [`AVATAR_RETRY`] has passed.
+#[derive(Default)]
+struct Avatars(VecDeque<(String, Option<String>, Instant)>);
+
+impl Avatars {
+    fn get(&self, artist_id: &str) -> Option<&str> {
+        self.0.iter().find(|(id, ..)| id == artist_id).and_then(|(_, url, _)| url.as_deref())
+    }
+
+    fn should_ask(&self, artist_id: &str) -> bool {
+        match self.0.iter().find(|(id, ..)| id == artist_id) {
+            None => true,
+            Some((_, Some(_), _)) => false,
+            Some((_, None, at)) => at.elapsed() >= AVATAR_RETRY,
+        }
+    }
+
+    fn put(&mut self, artist_id: String, url: Option<String>) {
+        self.0.retain(|(id, ..)| *id != artist_id);
+        if self.0.len() >= AVATAR_CACHE {
+            self.0.pop_front();
+        }
+        self.0.push_back((artist_id, url, Instant::now()));
+    }
 }
 
 struct Sent {
@@ -407,6 +492,8 @@ impl Presence {
             cfg_dirty: false,
             last_send: None,
             sends: VecDeque::new(),
+            avatars: Avatars::default(),
+            lookup: None,
         }
     }
 
@@ -471,6 +558,47 @@ impl Presence {
                     self.cfg_dirty = true;
                 }
             }
+            // The card that is up went out with the Topify badge while this was looked up, so a
+            // picture for its artist is the one re-push the lookup costs. Anything else (no
+            // picture, another artist, a card not yet pushed) waits for the next push as it is.
+            Msg::Avatar { artist_id, url } => {
+                let new = self.avatars.get(&artist_id).is_none();
+                let url = url.as_deref().and_then(discord_avatar);
+                let found = url.is_some();
+                // A late failure never replaces a picture already known.
+                if new || found {
+                    self.avatars.put(artist_id.clone(), url);
+                }
+                let shown = matches!(
+                    (&self.sent, &self.track),
+                    (Some(s), Some(t)) if s.video_id == t.video_id
+                );
+                let ours = self.track.as_ref().and_then(|t| badge_artist(&self.cfg, t))
+                    == Some(artist_id.as_str());
+                if new && found && shown && ours {
+                    self.cfg_dirty = true;
+                }
+            }
+        }
+    }
+
+    /// Ask for the badge artist's picture as soon as a card could use it, and only once per artist:
+    /// the card goes out with the Topify badge meanwhile, and the answer re-pushes it. Not for the
+    /// queue restored paused at launch, which may never get a card at all.
+    fn request_avatar(&mut self) {
+        if !self.wants_card() {
+            return;
+        }
+        let Some(id) = self.track.as_ref().and_then(|t| badge_artist(&self.cfg, t)) else {
+            return;
+        };
+        if !self.avatars.should_ask(id) {
+            return;
+        }
+        let id = id.to_owned();
+        self.avatars.put(id.clone(), None);
+        if let Some(lookup) = &self.lookup {
+            lookup(id);
         }
     }
 
@@ -481,7 +609,11 @@ impl Presence {
         }
         // Hold the socket open for as long as presence is on, so a track change finds it already
         // there. Internally throttled by the backoff, so this is a no-op once connected.
-        self.ensure_connected();
+        // The badge's lookup goes out only with Discord there to show it (an artist page is a
+        // sizeable fetch), and before the push below, so it overlaps a new track's duration grace.
+        if self.ensure_connected() {
+            self.request_avatar();
+        }
 
         let wait = match self.plan() {
             Act::Idle => IDLE_TICK,
@@ -504,13 +636,18 @@ impl Presence {
         }
     }
 
+    /// Should a card be up: something playing, or paused after real playback with "show when
+    /// paused" on.
+    fn wants_card(&self) -> bool {
+        self.track.is_some() && (self.playing || (self.cfg.show_paused && self.played))
+    }
+
     /// A card while playing, nothing otherwise — subject to the duration grace and the send floor.
     fn plan(&self) -> Act {
         if !self.enabled {
             return Act::Idle;
         }
-        let want_card =
-            self.track.is_some() && (self.playing || (self.cfg.show_paused && self.played));
+        let want_card = self.wants_card();
         if want_card {
             if !self.wants_push() {
                 return Act::Idle;
@@ -676,28 +813,8 @@ impl Presence {
                     }
                 }
             }
-            // Unlike the Gateway, the IPC client accepts a plain https URL here and proxies it itself —
-            // no `external-assets` round-trip. Artwork is best-effort: no thumbnail is just a
-            // text-only presence.
-            if let Some(url) = track.thumbnail.clone().filter(|_| cfg.cover) {
-                let mut assets = activity::Assets::new().large_image(url);
-                if let Some(line3) = text_for(&cfg.line3, &track) {
-                    assets = assets.large_text(field(&line3));
-                }
-                // The artwork stands for the release, so it links the album when there is one and the
-                // song otherwise.
-                if cfg.link_cover {
-                    if let Some(u) = link_for("album", &track).or_else(|| link_for("title", &track))
-                    {
-                        assets = assets.large_url(u);
-                    }
-                }
-                // Only ever alongside the artwork: `small_image` on its own is not a badge, it becomes
-                // the card's image.
-                if cfg.badge {
-                    let name = if cfg.app_name.is_empty() { "Topify" } else { &cfg.app_name };
-                    assets = assets.small_image(BADGE_URL).small_text(field(name));
-                }
+            let avatar = badge_artist(&cfg, &track).and_then(|id| self.avatars.get(id));
+            if let Some(assets) = assets_for(&cfg, &track, avatar) {
                 act = act.assets(assets);
             }
             act = act.buttons(
@@ -853,6 +970,62 @@ fn link_for(slot: &str, t: &Track) -> Option<String> {
     }
 }
 
+/// The artist whose picture the badge would show: only in the `artist` mode, on a card that has
+/// artwork for the badge to sit on, for a YouTube track that links its artist. Everything else
+/// keeps the Topify badge (or none) and is never looked up.
+fn badge_artist<'a>(cfg: &RpcConfig, t: &'a Track) -> Option<&'a str> {
+    if cfg.badge_mode() != "artist"
+        || cfg.hide_details
+        || !cfg.cover
+        || t.local
+        || t.thumbnail.is_none()
+    {
+        return None;
+    }
+    t.artist_id.as_deref().filter(|id| !id.is_empty())
+}
+
+/// The artwork block, or `None` for a text-only card (artwork off, or none for this track).
+/// `avatar` is the badge artist's picture when it is known; until then the badge is Topify's.
+fn assets_for(
+    cfg: &RpcConfig,
+    t: &Track,
+    avatar: Option<&str>,
+) -> Option<activity::Assets<'static>> {
+    // Unlike the Gateway, the IPC client accepts a plain https URL here and proxies it itself —
+    // no `external-assets` round-trip. Artwork is best-effort: no thumbnail is just a
+    // text-only presence.
+    let url = t.thumbnail.clone().filter(|_| cfg.cover)?;
+    let mut assets = activity::Assets::new().large_image(url);
+    if let Some(line3) = text_for(&cfg.line3, t) {
+        assets = assets.large_text(field(&line3));
+    }
+    // The artwork stands for the release, so it links the album when there is one and the
+    // song otherwise.
+    if cfg.link_cover {
+        if let Some(u) = link_for("album", t).or_else(|| link_for("title", t)) {
+            assets = assets.large_url(u);
+        }
+    }
+    // Only ever alongside the artwork: `small_image` on its own is not a badge, it becomes
+    // the card's image.
+    match (badge_artist(cfg, t), avatar) {
+        (Some(id), Some(img)) => {
+            let name = t.artist_name.as_deref().filter(|n| !n.is_empty()).unwrap_or(&t.artists);
+            assets = assets
+                .small_image(img.to_owned())
+                .small_text(field(name))
+                .small_url(format!("{ARTIST_URL}{id}"));
+        }
+        _ if cfg.badge_mode() == "off" => {}
+        _ => {
+            let name = if cfg.app_name.is_empty() { "Topify" } else { &cfg.app_name };
+            assets = assets.small_image(BADGE_URL).small_text(field(name));
+        }
+    }
+    Some(assets)
+}
+
 /// One configured button slot. The labels are deliberately English: they are Discord's content, not
 /// the app's chrome, and the settings preview mirrors these same strings so what the user sees in
 /// the preview is what their friends read.
@@ -892,9 +1065,18 @@ fn discord_thumb(url: &str) -> Option<String> {
     (sized.len() <= MAX_ASSET_URL).then_some(sized)
 }
 
+/// [`discord_thumb`] for the badge: the artist's picture at [`AVATAR_PX`]. An artist with a banner
+/// and no round avatar gets the banner, which Google crops to the square asked for and Discord
+/// then to its circle, the same way the app's own artist circles are drawn.
+fn discord_avatar(url: &str) -> Option<String> {
+    let sized = crate::media::sized_url(url, AVATAR_PX);
+    (sized.len() <= MAX_ASSET_URL).then_some(sized)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::{Arc, Mutex};
 
     /// `spawn` refuses to run without one, so a bad edit here silently disables the whole feature.
     #[test]
@@ -911,6 +1093,7 @@ mod tests {
             title: "t".into(),
             artists: "a".into(),
             artist_id: None,
+            artist_name: None,
             album: None,
             album_id: None,
             thumbnail: None,
@@ -1137,6 +1320,7 @@ mod tests {
             title: "Tell Ur Girlfriend".into(),
             artists: "Lay Bankz".into(),
             artist_id: Some("UCartist".into()),
+            artist_name: None,
             album: Some("After 7".into()),
             album_id: Some("MPREalbum".into()),
             thumbnail: None,
@@ -1155,7 +1339,11 @@ mod tests {
         assert_eq!(text_for(&c.line2, &t).as_deref(), Some("Lay Bankz"));
         assert_eq!(text_for(&c.line3, &t).as_deref(), Some("After 7"));
         assert!(c.timestamps && c.cover);
-        assert!(c.badge, "the badge is on by default, and needs the artwork it sits on");
+        assert_eq!(
+            c.badge_mode(),
+            "topify",
+            "the badge is on by default, and needs the artwork it sits on"
+        );
         assert!(!c.show_paused, "paused still clears the card unless asked otherwise");
         assert!(!c.hide_details);
         assert!(!c.link_line1 && !c.link_line2 && !c.link_cover, "links are opt-in");
@@ -1319,6 +1507,24 @@ mod tests {
         assert_eq!(discord_thumb(&long), None, "over-long URLs are dropped, not sent");
     }
 
+    /// An artist page's header picture is a 2.4:1 banner. Only its size is rewritten, to a square:
+    /// the `-p` after it is what makes Google crop that square out of the banner rather than
+    /// letterbox it, so it has to survive.
+    #[test]
+    fn a_banner_becomes_a_square_badge() {
+        assert_eq!(
+            discord_avatar("https://lh3.googleusercontent.com/abc=w540-h225-p-l90-rj").as_deref(),
+            Some("https://lh3.googleusercontent.com/abc=w120-h120-p-l90-rj")
+        );
+        assert_eq!(
+            discord_avatar("https://yt3.ggpht.com/face=s176-c-k-c0x00ffffff-no-rj").as_deref(),
+            Some("https://yt3.ggpht.com/face=s120-c-k-c0x00ffffff-no-rj"),
+            "a round channel avatar keeps its own crop flags too"
+        );
+        let long = format!("https://example.com/{}", "a".repeat(300));
+        assert_eq!(discord_avatar(&long), None, "over-long URLs are dropped, not sent");
+    }
+
     #[test]
     fn window_full_returns_wait() {
         let mut p = playing("abc", 10.0);
@@ -1404,5 +1610,254 @@ mod tests {
         p.last_send = Some(Instant::now() - Duration::from_secs(50));
         assert!(!p.wants_push());
         assert_eq!(p.plan(), Act::Idle);
+    }
+
+    /// `badge` was a bool before `badge_kind` existed. A blob saved then keeps what it drew.
+    #[test]
+    fn a_stored_badge_switch_becomes_a_mode() {
+        let mode = |json: &str| RpcConfig::parse(Some(json)).badge_mode().to_owned();
+        assert_eq!(mode(r#"{"badge":true}"#), "topify");
+        assert_eq!(mode(r#"{"badge":false}"#), "off");
+        assert_eq!(mode(r#"{"line1":"album"}"#), "topify", "no badge stored is the default");
+        let old = RpcConfig::parse(Some(r#"{"badge":false,"line2":"album"}"#));
+        assert_eq!(old.line2, "album", "the rest of the blob survives the old badge");
+    }
+
+    /// `badge_kind` wins whenever the blob has it, whatever the old switch says.
+    #[test]
+    fn the_badge_kind_wins_over_the_switch() {
+        let mode = |json: &str| RpcConfig::parse(Some(json)).badge_mode().to_owned();
+        assert_eq!(mode(r#"{"badge":true,"badge_kind":"artist"}"#), "artist");
+        assert_eq!(mode(r#"{"badge":false,"badge_kind":"off"}"#), "off");
+        assert_eq!(mode(r#"{"badge":false,"badge_kind":"topify"}"#), "topify");
+        assert_eq!(mode(r#"{"badge":true,"badge_kind":"off"}"#), "off");
+    }
+
+    /// A blob this build's settings tab writes must still read in a build from before
+    /// `badge_kind`, where `badge` was a plain bool: a rolled-back app would otherwise fail the
+    /// parse and drop the whole card layout. `badge` is the only field whose type changed, and the
+    /// old struct ignored keys it did not know, so this is the old shape as far as the blob goes.
+    #[test]
+    fn a_new_blob_still_reads_in_the_old_shape() {
+        #[derive(serde::Deserialize, Default)]
+        #[serde(default)]
+        struct Before {
+            badge: bool,
+            line2: String,
+        }
+        // As `serializeDiscordConfig` in ui/src/lib/discord.ts writes them.
+        for (json, badge) in [
+            (r#"{"line2":"album","badge_kind":"artist","badge":true}"#, true),
+            (r#"{"line2":"album","badge_kind":"topify","badge":true}"#, true),
+            (r#"{"line2":"album","badge_kind":"off","badge":false}"#, false),
+        ] {
+            let old: Before = serde_json::from_str(json).expect("the old build reads it");
+            assert_eq!(old.badge, badge, "{json}");
+            assert_eq!(old.line2, "album", "{json}");
+        }
+    }
+
+    const COVER: &str = "https://lh3.googleusercontent.com/cover=w512-h512-l90-rj";
+    const AVATAR: &str = "https://yt3.googleusercontent.com/face=w120-h120-p-l90-rj";
+
+    fn covered(video_id: &str, artist_id: &str) -> Track {
+        Track {
+            video_id: video_id.into(),
+            artists: "Lay Bankz & Friend".into(),
+            artist_id: Some(artist_id.into()),
+            artist_name: Some("Lay Bankz".into()),
+            thumbnail: Some(COVER.into()),
+            ..full_track()
+        }
+    }
+
+    /// The badge part of the artwork block, as the JSON Discord receives.
+    fn small(cfg: &RpcConfig, t: &Track, avatar: Option<&str>) -> [Option<String>; 3] {
+        let assets = serde_json::to_value(assets_for(cfg, t, avatar).expect("artwork")).unwrap();
+        ["small_image", "small_text", "small_url"]
+            .map(|k| assets.get(k).and_then(|v| v.as_str()).map(str::to_owned))
+    }
+
+    fn badge(mode: &str) -> RpcConfig {
+        RpcConfig { badge_kind: Some(mode.into()), ..Default::default() }
+    }
+
+    fn topify_badge() -> [Option<String>; 3] {
+        [Some(BADGE_URL.into()), Some("Topify".into()), None]
+    }
+
+    #[test]
+    fn the_topify_badge_is_unchanged() {
+        let t = covered("vid", "UCartist");
+        assert_eq!(small(&badge("topify"), &t, Some(AVATAR)), topify_badge());
+        let named = RpcConfig { app_name: "Tunes".into(), ..badge("topify") };
+        assert_eq!(small(&named, &t, None)[1].as_deref(), Some("Tunes"));
+    }
+
+    /// The artist's picture, named after the one artist it shows and opening their page.
+    #[test]
+    fn the_artist_badge_shows_the_artist() {
+        let t = covered("vid", "UCartist");
+        assert_eq!(
+            small(&badge("artist"), &t, Some(AVATAR)),
+            [Some(AVATAR.into()), Some("Lay Bankz".into()), Some(format!("{ARTIST_URL}UCartist"))]
+        );
+        let unsplit = Track { artist_name: None, ..covered("vid", "UCartist") };
+        assert_eq!(
+            small(&badge("artist"), &unsplit, Some(AVATAR))[1].as_deref(),
+            Some("Lay Bankz & Friend"),
+            "no runs: the artist line as it is"
+        );
+    }
+
+    /// Until the picture is known, and wherever there is none to have, the Topify badge stands in.
+    #[test]
+    fn the_artist_badge_falls_back_to_topify() {
+        let cfg = badge("artist");
+        assert_eq!(small(&cfg, &covered("vid", "UCartist"), None), topify_badge(), "not known yet");
+        let anonymous = Track { artist_id: None, ..covered("vid", "UCartist") };
+        assert_eq!(small(&cfg, &anonymous, Some(AVATAR)), topify_badge(), "no artist id");
+        let local = Track { local: true, ..covered("/music/x.flac", "UCartist") };
+        assert_eq!(small(&cfg, &local, Some(AVATAR)), topify_badge(), "a local file");
+    }
+
+    #[test]
+    fn the_badge_can_be_off() {
+        let t = covered("vid", "UCartist");
+        assert_eq!(small(&badge("off"), &t, Some(AVATAR)), [None, None, None]);
+    }
+
+    /// No artwork, no badge: `small_image` on its own would become the card's image.
+    #[test]
+    fn no_artwork_no_badge() {
+        for mode in ["topify", "artist"] {
+            let bare = Track { thumbnail: None, ..covered("vid", "UCartist") };
+            assert!(assets_for(&badge(mode), &bare, Some(AVATAR)).is_none());
+            let off = RpcConfig { cover: false, ..badge(mode) };
+            assert!(assets_for(&off, &covered("vid", "UCartist"), Some(AVATAR)).is_none());
+        }
+    }
+
+    /// A playing card in the `artist` mode, with a lookup that only records what it was asked.
+    fn artist_presence(asked: &Arc<Mutex<Vec<String>>>) -> Presence {
+        let mut p = Presence::new(true, badge("artist"));
+        let log = asked.clone();
+        p.lookup = Some(Box::new(move |id| log.lock().unwrap().push(id)));
+        p.apply(Msg::Track(Box::new(covered("vid", "UCartist"))));
+        p.apply(Msg::Playing(true));
+        p.apply(Msg::Duration(185.0));
+        p
+    }
+
+    /// The card never waits on the lookup: it goes out with the Topify badge, and the picture
+    /// coming in is exactly one more push. The artist is asked for once, not on every sync.
+    #[test]
+    fn the_artist_lookup_never_holds_the_card() {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let mut p = artist_presence(&asked);
+        p.request_avatar();
+        p.request_avatar();
+        assert_eq!(*asked.lock().unwrap(), ["UCartist"], "asked once");
+        assert_eq!(p.plan(), Act::Push, "the card goes out before the answer");
+        sent_now(&mut p, 0);
+        assert_eq!(p.plan(), Act::Idle);
+
+        let banner = "https://yt3.googleusercontent.com/face=w2880-h1200-p-l90-rj";
+        p.apply(Msg::Avatar { artist_id: "UCartist".into(), url: Some(banner.into()) });
+        assert_eq!(p.avatars.get("UCartist"), Some(AVATAR), "sized for the badge");
+        assert_eq!(p.plan(), Act::Push, "the picture re-pushes the card once");
+        sent_now(&mut p, 0);
+        p.apply(Msg::Avatar { artist_id: "UCartist".into(), url: Some(banner.into()) });
+        assert_eq!(p.plan(), Act::Idle, "a picture already shown is not a change");
+        p.request_avatar();
+        assert_eq!(asked.lock().unwrap().len(), 1, "a known picture is never asked for again");
+    }
+
+    /// A failed lookup keeps the Topify badge without a push, and the artist is not asked again
+    /// until the retry interval has passed.
+    #[test]
+    fn a_failed_lookup_is_remembered_briefly() {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let mut p = artist_presence(&asked);
+        p.request_avatar();
+        sent_now(&mut p, 0);
+        p.apply(Msg::Avatar { artist_id: "UCartist".into(), url: None });
+        assert_eq!(p.plan(), Act::Idle, "nothing to show, nothing to push");
+        p.request_avatar();
+        assert_eq!(asked.lock().unwrap().len(), 1, "not asked again straight away");
+
+        p.avatars.0[0].2 = Instant::now() - AVATAR_RETRY;
+        p.request_avatar();
+        assert_eq!(asked.lock().unwrap().len(), 2, "asked again once the retry is due");
+    }
+
+    /// A picture for an artist whose track has already been replaced is kept for later, but does
+    /// not re-push the card that is up now.
+    #[test]
+    fn a_late_picture_does_not_touch_the_next_card() {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let mut p = artist_presence(&asked);
+        p.request_avatar();
+        p.apply(Msg::Track(Box::new(covered("next", "UCother"))));
+        p.apply(Msg::Duration(185.0));
+        p.request_avatar();
+        assert_eq!(*asked.lock().unwrap(), ["UCartist", "UCother"]);
+        sent_now(&mut p, 0);
+
+        p.apply(Msg::Avatar { artist_id: "UCartist".into(), url: Some(AVATAR.into()) });
+        assert_eq!(p.plan(), Act::Idle);
+        assert_eq!(p.avatars.get("UCartist"), Some(AVATAR), "kept for the artist's next track");
+    }
+
+    /// The Topify badge and a card without artwork never cost a lookup.
+    #[test]
+    fn only_the_artist_badge_looks_anything_up() {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let mut p = artist_presence(&asked);
+        p.apply(Msg::Config(Box::new(badge("topify"))));
+        p.request_avatar();
+        p.apply(Msg::Config(Box::new(RpcConfig { cover: false, ..badge("artist") })));
+        p.request_avatar();
+        p.apply(Msg::Config(Box::new(RpcConfig { hide_details: true, ..badge("artist") })));
+        p.request_avatar();
+        assert!(asked.lock().unwrap().is_empty());
+    }
+
+    /// The queue restored paused at launch may never get a card, so it costs no lookup until it
+    /// plays.
+    #[test]
+    fn a_track_nobody_played_is_not_looked_up() {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let mut p = Presence::new(true, badge("artist"));
+        let log = asked.clone();
+        p.lookup = Some(Box::new(move |id| log.lock().unwrap().push(id)));
+        p.apply(Msg::Track(Box::new(covered("vid", "UCartist"))));
+        p.request_avatar();
+        assert!(asked.lock().unwrap().is_empty(), "paused and never played");
+        p.apply(Msg::Playing(true));
+        p.request_avatar();
+        assert_eq!(*asked.lock().unwrap(), ["UCartist"]);
+    }
+
+    /// A failed answer arriving after a good one does not take the picture away.
+    #[test]
+    fn a_late_failure_keeps_the_known_picture() {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let mut p = artist_presence(&asked);
+        p.request_avatar();
+        p.apply(Msg::Avatar { artist_id: "UCartist".into(), url: Some(AVATAR.into()) });
+        p.apply(Msg::Avatar { artist_id: "UCartist".into(), url: None });
+        assert_eq!(p.avatars.get("UCartist"), Some(AVATAR));
+    }
+
+    #[test]
+    fn the_avatar_cache_is_bounded() {
+        let mut a = Avatars::default();
+        for i in 0..=AVATAR_CACHE {
+            a.put(format!("UC{i}"), Some(AVATAR.into()));
+        }
+        assert_eq!(a.0.len(), AVATAR_CACHE);
+        assert!(a.should_ask("UC0"), "the oldest went first");
+        assert_eq!(a.get(&format!("UC{AVATAR_CACHE}")), Some(AVATAR));
     }
 }
