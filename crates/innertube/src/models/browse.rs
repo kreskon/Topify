@@ -486,8 +486,9 @@ pub fn parse_playlist(root: &Value) -> PlaylistPage {
     // Present only for playlists the signed-in user owns — the sole reliable ownership signal.
     let owned = !find_all(root, "musicEditablePlaylistDetailHeaderRenderer").is_empty();
     // The facepile is on every playlist header (the owner's avatar); only a collaborative one taps
-    // through to the Collaborate panel, and it also carries an avatar per contributor. Note a
-    // collaborative playlist you own has no editable header at all, so `owned` reads false on it.
+    // through to the Collaborate panel, and it also carries an avatar per contributor. A
+    // collaborative playlist you own keeps its editable header (checked 2026-12-02), so `owned`
+    // holds on it; one you were invited to has none.
     let collaborative = find_all(root, "facepile")
         .iter()
         .any(|f| find_all(f, "tag").iter().any(|t| t.as_str() == Some("PAplaylist_collaborate")));
