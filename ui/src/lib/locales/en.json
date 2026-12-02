@@ -890,7 +890,7 @@
 			"cover": "Album art",
 			"cover_hint": "Show the artwork next to the track.",
 			"badge": "Artwork badge",
-			"badge_hint": "A small circle in the artwork's corner: the Topify icon, the way Spotify and Apple Music cards do, or the artist's picture. Until that picture loads, and for tracks without one, the Topify icon stands in.",
+			"badge_hint": "The circle in the artwork's corner: the Topify icon or the artist's photo.",
 			"badge_topify": "Topify",
 			"badge_artist": "Artist",
 			"badge_off": "Off",
