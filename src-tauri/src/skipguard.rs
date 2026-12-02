@@ -17,6 +17,13 @@ pub struct SkipGuard {
     last: AtomicU64,
 }
 
+/// Whether a press goes through the guard at all. A Previous that only restarts the playing song
+/// does not: a double press of Previous is how people step back past the song, and its second
+/// press has to reach the earlier track however quickly it follows.
+pub fn guarded(forward: bool, prev_rewinds: bool) -> bool {
+    forward || !prev_rewinds
+}
+
 impl SkipGuard {
     pub fn new() -> Self {
         Self { origin: Instant::now(), last: AtomicU64::new(0) }
@@ -46,6 +53,18 @@ impl SkipGuard {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn next_and_a_track_changing_previous_are_guarded() {
+        assert!(guarded(true, false));
+        assert!(guarded(true, true));
+        assert!(guarded(false, false));
+    }
+
+    #[test]
+    fn a_previous_that_only_restarts_the_song_is_not_guarded() {
+        assert!(!guarded(false, true));
+    }
 
     #[test]
     fn first_press_goes_through() {

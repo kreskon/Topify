@@ -3946,12 +3946,19 @@ impl AppState {
         f64::from_bits(self.latest_position.load(Ordering::SeqCst))
     }
 
-    /// Advance/rewind the queue (OS "next"/"previous" keys + the UI's skip buttons). `play_index`
-    /// itself no-ops for guests.
     /// Next or Previous as the user pressed it, from a button, a key, the tray or the taskbar. A
     /// copy landing within [`crate::skipguard::WINDOW_MS`] of the last press is dropped: a bouncing
     /// mouse button skipped the track after the one asked for. `source` goes to the log.
+    ///
+    /// A Previous that only restarts the track neither passes the guard nor arms it: pressing
+    /// Previous twice quickly is how people step back past the song playing, and a second press
+    /// inside the window has to reach the earlier track.
     pub async fn user_skip(self: &std::sync::Arc<Self>, forward: bool, source: &'static str) {
+        let rewinds = !forward && self.prev_rewinds().await;
+        if !crate::skipguard::guarded(forward, rewinds) {
+            self.prev_in_queue().await;
+            return;
+        }
         if !self.skip_guard.allow() {
             tracing::info!(
                 source,
@@ -3968,6 +3975,8 @@ impl AppState {
         }
     }
 
+    /// Advance/rewind the queue (OS "next"/"previous" keys + the UI's skip buttons). `play_index`
+    /// itself no-ops for guests.
     pub async fn next_in_queue(self: &std::sync::Arc<Self>) {
         let i = {
             let q = self.queue.lock().await;
@@ -3997,7 +4006,7 @@ impl AppState {
     /// earlier track means pressing it again from the top. Guests fall through to `play_index`,
     /// which is where they get the host-only hint.
     pub async fn prev_in_queue(self: &std::sync::Arc<Self>) {
-        if self.current_position() > PREV_REWIND_SECS && !self.lt.is_guest().await {
+        if self.prev_rewinds().await {
             let _ = self.user_seek(0.0).await;
             return;
         }
@@ -4008,6 +4017,11 @@ impl AppState {
         }
         let i = self.queue.lock().await.current.saturating_sub(1);
         self.play_index(i).await;
+    }
+
+    /// Whether Previous would only restart the playing track rather than step back.
+    async fn prev_rewinds(&self) -> bool {
+        self.current_position() > PREV_REWIND_SECS && !self.lt.is_guest().await
     }
 
     /// Previous at the head of a queue that replaced another one: put that one back, at the track
