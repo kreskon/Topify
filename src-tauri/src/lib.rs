@@ -1156,9 +1156,21 @@ pub fn run() {
             taskbar::init(&handle);
 
             // Discord rich presence — off unless the user opted in; parks on its channel until then.
+            // The "artist" badge's lookups run here on the async runtime, never on its thread.
             let discord = discord::spawn(
                 db.get_setting("discord_rpc").as_deref() == Some("true"),
                 discord::RpcConfig::parse(db.get_setting("discord_rpc_config").as_deref()),
+                {
+                    let handle = handle.clone();
+                    move |artist_id| {
+                        let handle = handle.clone();
+                        tauri::async_runtime::spawn(async move {
+                            let Some(state) = handle.try_state::<Arc<AppState>>() else { return };
+                            let state = state.inner().clone();
+                            state.discord_artist_avatar(artist_id).await;
+                        });
+                    }
+                },
             );
 
             // Scrobbler — one task, one clock for Last.fm + ListenBrainz. Each half parks until

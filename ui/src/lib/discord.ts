@@ -30,9 +30,10 @@ export interface DiscordConfig {
 	link_cover: boolean;
 	/** Ignored while paused: Discord has no paused state, so a bar left up keeps running and lies. */
 	timestamps: boolean;
-	/** The Topify badge in the artwork's corner. Needs `cover`: on its own `small_image` is not a
-	 *  badge, it becomes the card's image. */
-	badge: boolean;
+	/** The badge in the artwork's corner: `topify` | `artist` | `off`. `artist` is the picture of
+	 *  the artist in `artistId`, and the Topify badge until that is known or when there is none.
+	 *  Needs `cover`: on its own `small_image` is not a badge, it becomes the card's image. */
+	badge: string;
 	/** Keep the card up while paused. The backend also requires playback to have started once this
 	 *  session, so the queue restored at launch never posts one. */
 	show_paused: boolean;
@@ -57,7 +58,7 @@ export const DISCORD_DEFAULTS: DiscordConfig = {
 	link_line2: false,
 	link_cover: false,
 	timestamps: true,
-	badge: true,
+	badge: 'topify',
 	show_paused: false,
 	hide_details: false,
 	button1: 'listen',
@@ -67,7 +68,11 @@ export const DISCORD_DEFAULTS: DiscordConfig = {
 /** Anything unparseable is the default card, exactly as Rust's `RpcConfig::parse` treats it. */
 export function parseDiscordConfig(json: string | undefined): DiscordConfig {
 	try {
-		return { ...DISCORD_DEFAULTS, ...(JSON.parse(json ?? '') as Partial<DiscordConfig>) };
+		const stored = JSON.parse(json ?? '') as Partial<Record<keyof DiscordConfig, unknown>> | null;
+		const cfg = { ...DISCORD_DEFAULTS, ...stored } as DiscordConfig;
+		// `badge` was a switch before it was a choice, read the same way as `badge_mode` in discord.rs.
+		if (typeof stored?.badge === 'boolean') cfg.badge = stored.badge ? 'topify' : 'off';
+		return cfg;
 	} catch {
 		return { ...DISCORD_DEFAULTS };
 	}
@@ -79,6 +84,8 @@ export interface PreviewTrack {
 	title: string;
 	artists: string;
 	artistId?: string;
+	/** The name of the artist `artistId` points at, when the artist line comes split into runs. */
+	artistName?: string;
 	album?: string;
 	albumId?: string;
 	thumbnail?: string;
@@ -136,6 +143,31 @@ export function cardLink(slot: string, t: PreviewTrack): string | null {
  * the preview shows what friends see, including while master still has an older badge.
  */
 export const BADGE_URL = 'https://raw.githubusercontent.com/kreskon/Topify/master/assets/discord/badge.png';
+
+/**
+ * The artist whose picture the badge would show, or `null` when it is Topify's or off. Mirrors
+ * `badge_artist` in discord.rs, minus the artwork checks the card makes itself.
+ */
+export function badgeArtist(cfg: DiscordConfig, t: PreviewTrack): string | null {
+	return cfg.badge === 'artist' && !t.local && t.artistId ? t.artistId : null;
+}
+
+/**
+ * What sits in the artwork's corner, `null` when nothing does: the artist's picture once `avatar`
+ * is known, the Topify badge otherwise. `title` is the badge's hover text. Mirrors `assets_for` in
+ * discord.rs.
+ */
+export function cardBadge(
+	cfg: DiscordConfig,
+	t: PreviewTrack,
+	avatar: string | null | undefined
+): { src: string; title: string; artist: boolean } | null {
+	if (badgeArtist(cfg, t) && avatar) {
+		return { src: avatar, title: t.artistName || t.artists, artist: true };
+	}
+	if (cfg.badge === 'off') return null;
+	return { src: BADGE_URL, title: cfg.app_name || 'Topify', artist: false };
+}
 
 /**
  * The button labels exactly as `button_for` sends them. Untranslated on purpose: these strings go

@@ -18,10 +18,13 @@
 	import { t } from '$lib/i18n.svelte';
 	import {
 		DISCORD_DEFAULTS,
+		badgeArtist,
 		parseDiscordConfig,
 		type DiscordConfig,
 		type PreviewTrack
 	} from '$lib/discord';
+	import { artistPage } from '$lib/browse';
+	import { thumb } from '$lib/thumb';
 	import DiscordCard from '$lib/components/DiscordCard.svelte';
 
 	let { settings }: { settings: Record<string, string> } = $props();
@@ -85,6 +88,13 @@
 	const LINE2_OPTIONS = ['artist', 'artist_album', 'album', 'title', 'off'];
 	const LINE3_OPTIONS = ['album', 'artist', 'title', 'off'];
 	const BUTTON_OPTIONS = ['listen', 'album', 'artist', 'app', 'off'];
+	const BADGE_OPTIONS = ['topify', 'artist', 'off'];
+
+	const BADGES = $derived({
+		topify: t('settings.discord.badge_topify'),
+		artist: t('settings.discord.badge_artist'),
+		off: t('settings.discord.badge_off')
+	} as Record<string, string>);
 
 	const BUTTONS = $derived({
 		listen: t('settings.discord.button_listen'),
@@ -124,6 +134,9 @@
 					title: playback.now.title,
 					artists: playback.now.artists,
 					artistId: playback.now.artistId,
+					artistName: playback.now.artistRuns?.find(
+						(r) => r.id && r.id === playback.now?.artistId
+					)?.text,
 					album: row?.video_id === playback.now.videoId ? row.album : undefined,
 					albumId: row?.video_id === playback.now.videoId ? row.album_id : undefined,
 					thumbnail: playback.now.thumbnail,
@@ -135,6 +148,27 @@
 	const previewPosition = $derived(playback.now ? playback.position : 66);
 	const previewDuration = $derived(playback.now ? playback.duration : 204);
 	const previewPaused = $derived(!!playback.now && playback.paused);
+
+	// The artist badge's picture, off the cached artist page the artist route reads too, sized and
+	// picked the way discord.rs sends it. Only for a track that is playing: the sample's artist does
+	// not exist, so the sample keeps the Topify badge.
+	const avatarArtist = $derived(
+		playback.now && cfg.cover && !cfg.hide_details ? badgeArtist(cfg, track) : null
+	);
+	let avatar = $state<{ id: string; src: string } | null>(null);
+	$effect(() => {
+		const id = avatarArtist;
+		if (!id || untrack(() => avatar?.id) === id) return;
+		let live = true;
+		artistPage(id).then((page) => {
+			const src = thumb(page?.avatar ?? page?.thumbnail, 120);
+			if (live && src) avatar = { id, src };
+		});
+		return () => {
+			live = false;
+		};
+	});
+	const avatarSrc = $derived(avatar && avatar.id === avatarArtist ? avatar.src : null);
 </script>
 
 {#snippet row_(o: { title: string; desc?: string; control?: Snippet; below?: Snippet })}
@@ -238,7 +272,7 @@
 						{@render row_({
 							title: t('settings.discord.badge'),
 							desc: t('settings.discord.badge_hint'),
-							control: badgeSwitch
+							control: badgePicker
 						})}
 						{@render row_({
 							title: t('settings.discord.line3'),
@@ -298,6 +332,7 @@
 			{cfg}
 			{track}
 			{enabled}
+			avatar={avatarSrc}
 			paused={previewPaused}
 			position={previewPosition}
 			duration={previewDuration}
@@ -324,7 +359,6 @@
 		checked={cfg.hide_details}
 		onCheckedChange={(v) => set({ hide_details: v })}
 	/>{/snippet}
-{#snippet badgeSwitch()}<Switch checked={cfg.badge} onCheckedChange={(v) => set({ badge: v })} />{/snippet}
 {#snippet coverSwitch()}<Switch checked={cfg.cover} onCheckedChange={(v) => set({ cover: v })} />{/snippet}
 {#snippet timestampsSwitch()}<Switch
 		checked={cfg.timestamps}
@@ -373,6 +407,7 @@
 
 {#snippet line1Picker()}{@render picker(cfg.line1, LINE1_OPTIONS, CONTENT, t('settings.discord.line1'), (v) => set({ line1: v }))}{/snippet}
 {#snippet line2Picker()}{@render picker(cfg.line2, LINE2_OPTIONS, CONTENT, t('settings.discord.line2'), (v) => set({ line2: v }))}{/snippet}
+{#snippet badgePicker()}{@render picker(cfg.badge, BADGE_OPTIONS, BADGES, t('settings.discord.badge'), (v) => set({ badge: v }))}{/snippet}
 {#snippet line3Picker()}{@render picker(cfg.line3, LINE3_OPTIONS, CONTENT, t('settings.discord.line3'), (v) => set({ line3: v }))}{/snippet}
 {#snippet button1Picker()}{@render picker(cfg.button1, BUTTON_OPTIONS, BUTTONS, t('settings.discord.button1'), (v) => set({ button1: v }))}{/snippet}
 {#snippet button2Picker()}{@render picker(cfg.button2, BUTTON_OPTIONS, BUTTONS, t('settings.discord.button2'), (v) => set({ button2: v }))}{/snippet}

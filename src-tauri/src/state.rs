@@ -3919,6 +3919,25 @@ impl AppState {
         }
     }
 
+    /// Look up the picture for Discord's "artist" badge and hand it to the presence thread, which
+    /// asked for it. The artist page's round avatar when it has one, its banner otherwise (the
+    /// same pick as the app's own artist circles). A failure is answered too, as none, so the
+    /// thread keeps the Topify badge and stops asking for a while.
+    pub async fn discord_artist_avatar(&self, artist_id: String) {
+        let Some(d) = &self.discord else { return };
+        let url = match self.clients.get(innertube::METADATA_CLIENT) {
+            Some(client) => match self.it.artist(client, &artist_id).await {
+                Ok(page) => page.avatar.or(page.thumbnail),
+                Err(e) => {
+                    tracing::debug!(error = %e, "discord artist badge lookup failed");
+                    None
+                }
+            },
+            None => None,
+        };
+        d.set_avatar(artist_id, url);
+    }
+
     /// Latest mpv position (secs) — for OS scrubber updates + relative media-key seeks.
     pub fn current_position(&self) -> f64 {
         f64::from_bits(self.latest_position.load(Ordering::SeqCst))

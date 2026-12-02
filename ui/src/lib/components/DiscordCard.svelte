@@ -15,12 +15,13 @@
 	// their app icon (#173) must not see that reflected here. Offline, the bundled logo stands in.
 	import topifyLogo from '$lib/assets/favicon.svg';
 	import type { DiscordConfig, PreviewTrack } from '$lib/discord';
-	import { cardText, cardLink, BADGE_URL, BUTTON_LABELS } from '$lib/discord';
+	import { cardText, cardLink, cardBadge, BUTTON_LABELS } from '$lib/discord';
 
 	let {
 		cfg,
 		track,
 		enabled,
+		avatar = null,
 		paused = false,
 		position = 0,
 		duration = 0
@@ -28,6 +29,8 @@
 		cfg: DiscordConfig;
 		track: PreviewTrack;
 		enabled: boolean;
+		/** The artist badge's picture, once the settings tab has it. */
+		avatar?: string | null;
 		paused?: boolean;
 		position?: number;
 		duration?: number;
@@ -81,8 +84,16 @@
 	);
 
 	const art = $derived(thumb(track.thumbnail, 128));
-	const badge = $derived(cfg.cover && cfg.badge);
 	let badgeFailed = $state(false);
+	// A picture that will not load falls back to the Topify badge, as a failed lookup does in Rust.
+	let avatarFailed = $state<string | null>(null);
+	const badge = $derived(
+		cfg.cover ? cardBadge(cfg, track, avatar === avatarFailed ? null : avatar) : null
+	);
+	function badgeError() {
+		if (badge?.artist) avatarFailed = badge.src;
+		else badgeFailed = true;
+	}
 	const pct = $derived(duration > 0 ? Math.min(100, (position / duration) * 100) : 0);
 
 	function clock(secs: number) {
@@ -128,10 +139,11 @@
 				{#if badge}
 					<!-- Discord draws `small_image` as a circle clipped to the artwork's bottom-right. -->
 					<img
-						src={badgeFailed ? topifyLogo : BADGE_URL}
-						onerror={() => (badgeFailed = true)}
+						src={!badge.artist && badgeFailed ? topifyLogo : badge.src}
+						onerror={badgeError}
 						alt=""
-						class="absolute -right-1 -bottom-1 size-[22px] rounded-full ring-2 ring-[#232428]"
+						title={badge.title}
+						class="absolute -right-1 -bottom-1 size-[22px] rounded-full object-cover ring-2 ring-[#232428]"
 						draggable="false"
 					/>
 				{/if}
