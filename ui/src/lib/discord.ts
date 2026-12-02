@@ -32,8 +32,10 @@ export interface DiscordConfig {
 	timestamps: boolean;
 	/** The badge in the artwork's corner: `topify` | `artist` | `off`. `artist` is the picture of
 	 *  the artist in `artistId`, and the Topify badge until that is known or when there is none.
-	 *  Needs `cover`: on its own `small_image` is not a badge, it becomes the card's image. */
-	badge: string;
+	 *  Needs `cover`: on its own `small_image` is not a badge, it becomes the card's image. The blob
+	 *  also carries the old `badge` switch for older builds, which only the two functions below
+	 *  touch. */
+	badge_kind: string;
 	/** Keep the card up while paused. The backend also requires playback to have started once this
 	 *  session, so the queue restored at launch never posts one. */
 	show_paused: boolean;
@@ -58,7 +60,7 @@ export const DISCORD_DEFAULTS: DiscordConfig = {
 	link_line2: false,
 	link_cover: false,
 	timestamps: true,
-	badge: 'topify',
+	badge_kind: 'topify',
 	show_paused: false,
 	hide_details: false,
 	button1: 'listen',
@@ -68,14 +70,26 @@ export const DISCORD_DEFAULTS: DiscordConfig = {
 /** Anything unparseable is the default card, exactly as Rust's `RpcConfig::parse` treats it. */
 export function parseDiscordConfig(json: string | undefined): DiscordConfig {
 	try {
-		const stored = JSON.parse(json ?? '') as Partial<Record<keyof DiscordConfig, unknown>> | null;
+		const { badge, ...stored } = (JSON.parse(json ?? '') ?? {}) as Record<string, unknown>;
 		const cfg = { ...DISCORD_DEFAULTS, ...stored } as DiscordConfig;
-		// `badge` was a switch before it was a choice, read the same way as `badge_mode` in discord.rs.
-		if (typeof stored?.badge === 'boolean') cfg.badge = stored.badge ? 'topify' : 'off';
+		// `badge_kind` wins. A blob from before it has only the old switch, read the way
+		// `badge_mode` in discord.rs reads it.
+		if (typeof stored.badge_kind !== 'string' && typeof badge === 'boolean') {
+			cfg.badge_kind = badge ? 'topify' : 'off';
+		}
 		return cfg;
 	} catch {
 		return { ...DISCORD_DEFAULTS };
 	}
+}
+
+/**
+ * The blob `discord_rpc_config` stores: the config plus the old `badge` switch, on for every kind
+ * but `off`. A build from before `badge_kind` reads that switch, so rolling back keeps the card
+ * (with the Topify badge or none) instead of failing the parse and dropping the whole layout.
+ */
+export function serializeDiscordConfig(cfg: DiscordConfig): string {
+	return JSON.stringify({ ...cfg, badge: cfg.badge_kind !== 'off' });
 }
 
 /** What the preview has to know about a track. A subset of `SongItem` plus the local-file flag. */
@@ -149,7 +163,7 @@ export const BADGE_URL = 'https://raw.githubusercontent.com/kreskon/Topify/maste
  * `badge_artist` in discord.rs, minus the artwork checks the card makes itself.
  */
 export function badgeArtist(cfg: DiscordConfig, t: PreviewTrack): string | null {
-	return cfg.badge === 'artist' && !t.local && t.artistId ? t.artistId : null;
+	return cfg.badge_kind === 'artist' && !t.local && t.artistId ? t.artistId : null;
 }
 
 /**
@@ -165,7 +179,7 @@ export function cardBadge(
 	if (badgeArtist(cfg, t) && avatar) {
 		return { src: avatar, title: t.artistName || t.artists, artist: true };
 	}
-	if (cfg.badge === 'off') return null;
+	if (cfg.badge_kind === 'off') return null;
 	return { src: BADGE_URL, title: cfg.app_name || 'Topify', artist: false };
 }
 

@@ -20,6 +20,7 @@
 		DISCORD_DEFAULTS,
 		badgeArtist,
 		parseDiscordConfig,
+		serializeDiscordConfig,
 		type DiscordConfig,
 		type PreviewTrack
 	} from '$lib/discord';
@@ -44,7 +45,7 @@
 
 	let saveTimer: ReturnType<typeof setTimeout> | undefined;
 	function save() {
-		const json = JSON.stringify(cfg);
+		const json = serializeDiscordConfig(cfg);
 		settings.discord_rpc_config = json;
 		clearTimeout(saveTimer);
 		saveTimer = setTimeout(() => {
@@ -407,7 +408,7 @@
 
 {#snippet line1Picker()}{@render picker(cfg.line1, LINE1_OPTIONS, CONTENT, t('settings.discord.line1'), (v) => set({ line1: v }))}{/snippet}
 {#snippet line2Picker()}{@render picker(cfg.line2, LINE2_OPTIONS, CONTENT, t('settings.discord.line2'), (v) => set({ line2: v }))}{/snippet}
-{#snippet badgePicker()}{@render picker(cfg.badge, BADGE_OPTIONS, BADGES, t('settings.discord.badge'), (v) => set({ badge: v }))}{/snippet}
+{#snippet badgePicker()}{@render picker(cfg.badge_kind, BADGE_OPTIONS, BADGES, t('settings.discord.badge'), (v) => set({ badge_kind: v }))}{/snippet}
 {#snippet line3Picker()}{@render picker(cfg.line3, LINE3_OPTIONS, CONTENT, t('settings.discord.line3'), (v) => set({ line3: v }))}{/snippet}
 {#snippet button1Picker()}{@render picker(cfg.button1, BUTTON_OPTIONS, BUTTONS, t('settings.discord.button1'), (v) => set({ button1: v }))}{/snippet}
 {#snippet button2Picker()}{@render picker(cfg.button2, BUTTON_OPTIONS, BUTTONS, t('settings.discord.button2'), (v) => set({ button2: v }))}{/snippet}

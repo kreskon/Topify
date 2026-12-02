@@ -153,13 +153,17 @@ pub struct RpcConfig {
     /// Show the elapsed/remaining progress bar. Ignored while paused: Discord has no paused state,
     /// so a bar left on a paused card keeps advancing and lies.
     timestamps: bool,
+    /// The Topify badge on or off, the switch builds before [`Self::badge_kind`] stored. The UI
+    /// still writes it (on for every kind but `off`), so a rolled-back build shows the Topify badge
+    /// or none rather than failing to read the blob; this build reads it only when `badge_kind` is
+    /// absent. Use [`Self::badge_mode`].
+    badge: bool,
     /// The badge in the corner of the artwork: `topify` | `artist` | `off`. `artist` is the
     /// picture of the artist in `artist_id`, and the Topify badge until that is known or when there
     /// is none. Needs [`Self::cover`]: Discord renders `small_image` as a badge *over* the large
-    /// one, and on its own it would become the artwork. Stored as a bool before it was a choice,
-    /// which [`badge_mode`] still reads.
-    #[serde(deserialize_with = "badge_mode")]
-    badge: String,
+    /// one, and on its own it would become the artwork. `None` in a blob saved before it existed,
+    /// which is also why the default is `None`: `#[serde(default)]` fills a missing field from it.
+    badge_kind: Option<String>,
     /// Keep the card up while paused. Gated on playback having started at least once this session,
     /// so the queue restored at launch does not post a card for a track nobody played.
     show_paused: bool,
@@ -184,7 +188,8 @@ impl Default for RpcConfig {
             link_line2: false,
             link_cover: false,
             timestamps: true,
-            badge: "topify".into(),
+            badge: true,
+            badge_kind: None,
             show_paused: false,
             hide_details: false,
             button1: "listen".into(),
@@ -199,22 +204,16 @@ impl RpcConfig {
     pub fn parse(json: Option<&str>) -> Self {
         json.and_then(|s| serde_json::from_str(s).ok()).unwrap_or_default()
     }
-}
 
-/// `badge` was a switch before it was a choice: a stored `true` is the Topify badge it drew, and
-/// `false` is off.
-fn badge_mode<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
-    #[derive(serde::Deserialize)]
-    #[serde(untagged)]
-    enum Stored {
-        Switch(bool),
-        Mode(String),
+    /// The badge to draw, `topify` | `artist` | `off`: [`Self::badge_kind`] when the blob has it,
+    /// otherwise what the old switch drew.
+    fn badge_mode(&self) -> &str {
+        match &self.badge_kind {
+            Some(kind) => kind,
+            None if self.badge => "topify",
+            None => "off",
+        }
     }
-    Ok(match <Stored as serde::Deserialize>::deserialize(d)? {
-        Stored::Switch(true) => "topify".into(),
-        Stored::Switch(false) => "off".into(),
-        Stored::Mode(mode) => mode,
-    })
 }
 
 enum Msg {
@@ -975,7 +974,12 @@ fn link_for(slot: &str, t: &Track) -> Option<String> {
 /// artwork for the badge to sit on, for a YouTube track that links its artist. Everything else
 /// keeps the Topify badge (or none) and is never looked up.
 fn badge_artist<'a>(cfg: &RpcConfig, t: &'a Track) -> Option<&'a str> {
-    if cfg.badge != "artist" || cfg.hide_details || !cfg.cover || t.local || t.thumbnail.is_none() {
+    if cfg.badge_mode() != "artist"
+        || cfg.hide_details
+        || !cfg.cover
+        || t.local
+        || t.thumbnail.is_none()
+    {
         return None;
     }
     t.artist_id.as_deref().filter(|id| !id.is_empty())
@@ -1013,7 +1017,7 @@ fn assets_for(
                 .small_text(field(name))
                 .small_url(format!("{ARTIST_URL}{id}"));
         }
-        _ if cfg.badge == "off" => {}
+        _ if cfg.badge_mode() == "off" => {}
         _ => {
             let name = if cfg.app_name.is_empty() { "Topify" } else { &cfg.app_name };
             assets = assets.small_image(BADGE_URL).small_text(field(name));
@@ -1336,7 +1340,8 @@ mod tests {
         assert_eq!(text_for(&c.line3, &t).as_deref(), Some("After 7"));
         assert!(c.timestamps && c.cover);
         assert_eq!(
-            c.badge, "topify",
+            c.badge_mode(),
+            "topify",
             "the badge is on by default, and needs the artwork it sits on"
         );
         assert!(!c.show_paused, "paused still clears the card unless asked otherwise");
@@ -1607,18 +1612,49 @@ mod tests {
         assert_eq!(p.plan(), Act::Idle);
     }
 
-    /// `badge` was a bool before it was a choice. A stored switch keeps what it drew, and reading
-    /// it must not fail the blob, which would reset every other setting with it.
+    /// `badge` was a bool before `badge_kind` existed. A blob saved then keeps what it drew.
     #[test]
     fn a_stored_badge_switch_becomes_a_mode() {
-        let parse = |json: &str| RpcConfig::parse(Some(json));
-        assert_eq!(parse(r#"{"badge":true}"#).badge, "topify");
-        let off = parse(r#"{"badge":false,"line2":"album"}"#);
-        assert_eq!(off.badge, "off");
-        assert_eq!(off.line2, "album", "the rest of the blob survives the old badge");
-        assert_eq!(parse(r#"{"badge":"artist"}"#).badge, "artist");
-        assert_eq!(parse(r#"{"badge":"off"}"#).badge, "off");
-        assert_eq!(parse(r#"{"line1":"album"}"#).badge, "topify", "no badge stored is the default");
+        let mode = |json: &str| RpcConfig::parse(Some(json)).badge_mode().to_owned();
+        assert_eq!(mode(r#"{"badge":true}"#), "topify");
+        assert_eq!(mode(r#"{"badge":false}"#), "off");
+        assert_eq!(mode(r#"{"line1":"album"}"#), "topify", "no badge stored is the default");
+        let old = RpcConfig::parse(Some(r#"{"badge":false,"line2":"album"}"#));
+        assert_eq!(old.line2, "album", "the rest of the blob survives the old badge");
+    }
+
+    /// `badge_kind` wins whenever the blob has it, whatever the old switch says.
+    #[test]
+    fn the_badge_kind_wins_over_the_switch() {
+        let mode = |json: &str| RpcConfig::parse(Some(json)).badge_mode().to_owned();
+        assert_eq!(mode(r#"{"badge":true,"badge_kind":"artist"}"#), "artist");
+        assert_eq!(mode(r#"{"badge":false,"badge_kind":"off"}"#), "off");
+        assert_eq!(mode(r#"{"badge":false,"badge_kind":"topify"}"#), "topify");
+        assert_eq!(mode(r#"{"badge":true,"badge_kind":"off"}"#), "off");
+    }
+
+    /// A blob this build's settings tab writes must still read in a build from before
+    /// `badge_kind`, where `badge` was a plain bool: a rolled-back app would otherwise fail the
+    /// parse and drop the whole card layout. `badge` is the only field whose type changed, and the
+    /// old struct ignored keys it did not know, so this is the old shape as far as the blob goes.
+    #[test]
+    fn a_new_blob_still_reads_in_the_old_shape() {
+        #[derive(serde::Deserialize, Default)]
+        #[serde(default)]
+        struct Before {
+            badge: bool,
+            line2: String,
+        }
+        // As `serializeDiscordConfig` in ui/src/lib/discord.ts writes them.
+        for (json, badge) in [
+            (r#"{"line2":"album","badge_kind":"artist","badge":true}"#, true),
+            (r#"{"line2":"album","badge_kind":"topify","badge":true}"#, true),
+            (r#"{"line2":"album","badge_kind":"off","badge":false}"#, false),
+        ] {
+            let old: Before = serde_json::from_str(json).expect("the old build reads it");
+            assert_eq!(old.badge, badge, "{json}");
+            assert_eq!(old.line2, "album", "{json}");
+        }
     }
 
     const COVER: &str = "https://lh3.googleusercontent.com/cover=w512-h512-l90-rj";
@@ -1643,7 +1679,7 @@ mod tests {
     }
 
     fn badge(mode: &str) -> RpcConfig {
-        RpcConfig { badge: mode.into(), ..Default::default() }
+        RpcConfig { badge_kind: Some(mode.into()), ..Default::default() }
     }
 
     fn topify_badge() -> [Option<String>; 3] {
