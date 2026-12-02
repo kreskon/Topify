@@ -90,6 +90,8 @@ pub struct AppState {
     /// Bumped on every explicit `play`/jump so superseded async resolves discard their result
     /// (cancellation without JoinHandle bookkeeping). context/06 §6.
     generation: AtomicU64,
+    /// Drops the second copy of a Next/Previous press (see [`crate::skipguard`]).
+    skip_guard: crate::skipguard::SkipGuard,
     /// Bumped by the `rate` command. [`Self::refresh_from_next`] samples it before its round trip
     /// and throws the answer away if it moved: a like landing in that ~400 ms window is newer
     /// than what YouTube was asked, and applying the stale reply would flip the heart back.
@@ -711,6 +713,7 @@ impl AppState {
             auto_paused: AtomicBool::new(false),
             auto_pause_gen: AtomicU64::new(0),
             generation: AtomicU64::new(0),
+            skip_guard: crate::skipguard::SkipGuard::new(),
             rate_epoch: AtomicU64::new(0),
             comments: std::sync::Mutex::new(innertube::CommentsSession::default()),
             pending_seek: std::sync::Mutex::new(None),
@@ -3926,6 +3929,26 @@ impl AppState {
 
     /// Advance/rewind the queue (OS "next"/"previous" keys + the UI's skip buttons). `play_index`
     /// itself no-ops for guests.
+    /// Next or Previous as the user pressed it, from a button, a key, the tray or the taskbar. A
+    /// copy landing within [`crate::skipguard::WINDOW_MS`] of the last press is dropped: a bouncing
+    /// mouse button skipped the track after the one asked for. `source` goes to the log.
+    pub async fn user_skip(self: &std::sync::Arc<Self>, forward: bool, source: &'static str) {
+        if !self.skip_guard.allow() {
+            tracing::info!(
+                source,
+                forward,
+                "skip ignored: a second press within {} ms",
+                crate::skipguard::WINDOW_MS
+            );
+            return;
+        }
+        if forward {
+            self.next_in_queue().await;
+        } else {
+            self.prev_in_queue().await;
+        }
+    }
+
     pub async fn next_in_queue(self: &std::sync::Arc<Self>) {
         let i = {
             let q = self.queue.lock().await;
