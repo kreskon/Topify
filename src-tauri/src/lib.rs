@@ -38,6 +38,7 @@ mod orchestrator;
 mod potoken;
 mod romanize;
 mod session;
+mod skipguard;
 mod spotify;
 mod state;
 mod stats;

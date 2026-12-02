@@ -184,10 +184,10 @@ pub fn execute_action(app: &AppHandle, action: HotkeyAction) {
                 state.resume_or_toggle().await;
             }
             HotkeyAction::NextTrack => {
-                state.next_in_queue().await;
+                state.user_skip(true, "hotkey").await;
             }
             HotkeyAction::PrevTrack => {
-                state.prev_in_queue().await;
+                state.user_skip(false, "hotkey").await;
             }
             HotkeyAction::VolumeUp => change_volume(&state, &app, |v| v + 5),
             HotkeyAction::VolumeDown => change_volume(&state, &app, |v| v - 5),

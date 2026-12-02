@@ -220,8 +220,8 @@ pub(crate) fn handle_event(app: &AppHandle, event: MediaControlEvent) {
             }
             // GNOME's panel media widget calls MPRIS Raise when the entry itself is clicked.
             MediaControlEvent::Raise => crate::tray::show_main(&app),
-            MediaControlEvent::Next => state.next_in_queue().await,
-            MediaControlEvent::Previous => state.prev_in_queue().await,
+            MediaControlEvent::Next => state.user_skip(true, "media controls").await,
+            MediaControlEvent::Previous => state.user_skip(false, "media controls").await,
             MediaControlEvent::SetPosition(MediaPosition(pos)) => {
                 let _ = state.player.seek(pos.as_secs_f64() * state.player.speed());
             }

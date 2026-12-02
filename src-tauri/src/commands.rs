@@ -157,13 +157,13 @@ pub async fn clear_queued(state: St<'_>) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn next_track(state: St<'_>) -> Result<(), String> {
-    state.inner().clone().next_in_queue().await;
+    state.inner().clone().user_skip(true, "app").await;
     Ok(())
 }
 
 #[tauri::command]
 pub async fn prev_track(state: St<'_>) -> Result<(), String> {
-    state.inner().clone().prev_in_queue().await;
+    state.inner().clone().user_skip(false, "app").await;
     Ok(())
 }
 
