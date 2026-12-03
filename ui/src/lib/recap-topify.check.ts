@@ -52,6 +52,8 @@ for (const [key, value] of flat(en.recap)) {
 	const mine = ruRecap.get(key);
 	ok(typeof mine === 'string' && mine.trim() !== '', `ru.json has recap.${key}`);
 	ok(holes(mine) === holes(value), `ru recap.${key} keeps {${holes(value)}}`);
+	// A Russian long date already ends in "г." ("1 января 2026 г."): a full stop after it doubles.
+	ok(!/\{date\}\./.test(mine), `ru recap.${key} puts no full stop after {date}`);
 }
 
 console.log('ok');

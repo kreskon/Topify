@@ -1483,7 +1483,7 @@
 		"volume": "Громкость саундтрека",
 		"intro_kicker": "Итоги Topify",
 		"intro_title": "Ваш год — ещё раз.",
-		"intro_partial": "Считаем с первого прослушивания, которое сохранил Topify: {date}.",
+		"intro_partial": "Считаем с первого прослушивания, которое сохранил Topify: {date}",
 		"intro_sticker": "Треков: {count}",
 		"start": "Поехали",
 		"first_kicker": "День первый",
