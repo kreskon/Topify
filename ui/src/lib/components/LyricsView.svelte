@@ -757,9 +757,11 @@
 			<!-- No gap after the last word: on a far-side line it would hold the text off the edge. -->
 			{@const gap =
 				end !== words[words.length - 1] && end.text.endsWith(' ') ? 'mr-[0.26em]' : ''}
-			<!-- One box per word, or per word filed as syllables (`lyricvoices.groups`): a break
-			     inside a box is impossible, so a line only ever wraps between words. -->
-			<span class="inline-flex items-baseline whitespace-nowrap {gap}">
+			<!-- One box per word, or per word filed as syllables (`lyricvoices.groups`). Only a
+			     group of several is nowrap, so a line never wraps between its syllables; a lone
+			     "word" keeps its own break points, as a line-synced CJK line split on spaces is
+			     one word, and nowrap would push it past the panel instead of wrapping it. -->
+			<span class="inline-flex items-baseline {group.length > 1 ? 'whitespace-nowrap' : ''} {gap}">
 				{#each group as word, wIdx (wIdx)}
 					{@const held = enhanced ? null : letters(word)}
 					{#if held}
