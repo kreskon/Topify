@@ -55,5 +55,11 @@ for (const [key, value] of flat(en.recap)) {
 	// A Russian long date already ends in "г." ("1 января 2026 г."): a full stop after it doubles.
 	ok(!/\{date\}\./.test(mine), `ru recap.${key} puts no full stop after {date}`);
 }
+// Words set beside a bare number that Intl formats: Russian declines a noun by the number's last
+// digits, so these must read right for 1, 2 and 5 alike. The card's caption sits under the minute
+// count, so no full "минут(а/ы)"; the time slide's lead runs into "9 031 минута" in the nominative,
+// so it ends where a nominative follows ("— это").
+ok(!/минут/i.test(ru.recap.card_minutes), 'ru recap.card_minutes agrees with any minute count');
+ok(/(—|это)$/.test(ru.recap.time_lead.trim()), 'ru recap.time_lead runs into a nominative count');
 
 console.log('ok');
