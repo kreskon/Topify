@@ -635,6 +635,34 @@ impl Db {
         Ok(())
     }
 
+    /// Drop every other saved row signed in to the same channel as `keep_id`, giving `keep_id` the
+    /// oldest one's place in the list. A row's key comes from its session's SAPISID, so signing in
+    /// to a channel again after its session expired adds a new row and the dead one stayed in the
+    /// account menu for good (upstream #801). `data_sync_id` names the channel across sessions; an
+    /// empty one (a multi-channel sign-in still waiting for its pick) matches nothing. Returns how
+    /// many rows went.
+    pub fn fold_account_duplicates(
+        &self,
+        keep_id: &str,
+        data_sync_id: &str,
+    ) -> rusqlite::Result<usize> {
+        if data_sync_id.is_empty() {
+            return Ok(0);
+        }
+        let mut conn = self.0.lock().unwrap();
+        let tx = conn.transaction()?;
+        tx.execute(
+            "UPDATE accounts SET added_at =                 (SELECT MIN(added_at) FROM accounts WHERE id = ?1 OR data_sync_id = ?2)              WHERE id = ?1",
+            rusqlite::params![keep_id, data_sync_id],
+        )?;
+        let gone = tx.execute(
+            "DELETE FROM accounts WHERE id <> ?1 AND data_sync_id = ?2",
+            rusqlite::params![keep_id, data_sync_id],
+        )?;
+        tx.commit()?;
+        Ok(gone)
+    }
+
     /// Saved accounts, oldest first. No raw auth material leaves this function's callers except
     /// back into the transport; the UI only ever sees display fields plus the opaque id.
     pub fn list_accounts(&self) -> Vec<StoredAccount> {
@@ -2324,6 +2352,50 @@ mod tests {
     /// Switching to a saved account flips the `active_account` pointer in the same transaction as
     /// the restored projections, so a crash between them can't leave the pointer disagreeing with
     /// the projections a restart will actually use.
+    /// A new sign-in to the same channel mints a new SAPISID, so a new row; the row of the session
+    /// that expired stayed in the account menu for good, dead, one more per re-login (upstream
+    /// #801). Folding keeps the live row, in the old row's place in the list.
+    #[test]
+    fn folding_drops_the_dead_rows_of_the_same_channel() {
+        let d = db();
+        let row = |sapisid: &str, channel: Option<&str>, added_at: i64| StoredAccount {
+            id: account_key(&format!("SAPISID={sapisid}")).unwrap(),
+            session_cookie: format!("SAPISID={sapisid}"),
+            data_sync_id: channel.map(str::to_owned),
+            selected_identity_json: None,
+            account_json: None,
+            visitor_data: None,
+            added_at,
+        };
+        let dead = row("expired", Some("channel-a"), 100);
+        let other = row("other", Some("channel-b"), 150);
+        let pending = row("pending", None, 175);
+        let live = row("fresh", Some("channel-a"), 300);
+        for a in [&dead, &other, &pending, &live] {
+            d.upsert_account(a).unwrap();
+        }
+
+        assert_eq!(d.fold_account_duplicates(&live.id, "channel-a").unwrap(), 1);
+        let ids: Vec<(String, i64)> =
+            d.list_accounts().into_iter().map(|a| (a.id, a.added_at)).collect();
+        assert_eq!(
+            ids,
+            vec![(live.id.clone(), 100), (other.id.clone(), 150), (pending.id.clone(), 175)],
+            "the live row takes the dead one's place; other channels and pending rows stay"
+        );
+        assert_eq!(
+            d.fold_account_duplicates(&live.id, "channel-a").unwrap(),
+            0,
+            "folding twice is a no-op"
+        );
+        assert_eq!(
+            d.fold_account_duplicates(&live.id, "").unwrap(),
+            0,
+            "no channel, nothing to match"
+        );
+        assert_eq!(d.list_accounts().len(), 3);
+    }
+
     #[test]
     fn restore_account_moves_the_active_pointer_with_the_projections() {
         let d = db();
