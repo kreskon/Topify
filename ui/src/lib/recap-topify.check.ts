@@ -41,4 +41,17 @@ ok(/\bSILHOUETTE\b/.test(card) && !/\b(RIND|NOTE)\b/.test(card), "the card draws
 ok(/fillText\('Topify'/.test(card) && card.includes("'Syne Variable'"), 'the wordmark is Topify in Syne');
 ok(read('components', 'Recap.svelte').includes('topify-recap-${year}.png'), 'the saved file is topify-recap-<year>.png');
 
+// Russian is Topify's own translation (upstream has none for the Recap yet): every English key,
+// with the same `{placeholders}`, or a slide would print a raw `{year}` or fall back mid-story.
+const ru = JSON.parse(read('locales', 'ru.json'));
+const flat = (o, p = '') =>
+	Object.entries(o ?? {}).flatMap(([k, v]) => (typeof v === 'object' ? flat(v, `${p}${k}.`) : [[`${p}${k}`, v]]));
+const holes = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join();
+const ruRecap = new Map(flat(ru.recap));
+for (const [key, value] of flat(en.recap)) {
+	const mine = ruRecap.get(key);
+	ok(typeof mine === 'string' && mine.trim() !== '', `ru.json has recap.${key}`);
+	ok(holes(mine) === holes(value), `ru recap.${key} keeps {${holes(value)}}`);
+}
+
 console.log('ok');
