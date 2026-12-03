@@ -16,6 +16,7 @@
 	import TopifyLoader from './TopifyLoader.svelte';
 	import SectionHeading from './SectionHeading.svelte';
 	import { ON_REPEAT_ID } from '$lib/api';
+	import { healCover } from '$lib/player.svelte';
 	import type { BrowseItem } from '$lib/api';
 	import { thumb } from '$lib/thumb';
 	import { setDragItem } from '$lib/dnd';
@@ -83,7 +84,10 @@
 							class="h-full w-full object-cover"
 							loading="lazy"
 							draggable="false"
-							onerror={() => (failed = { ...failed, [item.thumbnail!]: true })}
+							onerror={() => {
+								failed = { ...failed, [item.thumbnail!]: true };
+								healCover(item);
+							}}
 						/>
 					{:else}
 						{@const onRepeat = item.id === ON_REPEAT_ID}
