@@ -30,6 +30,7 @@ export const ICON_MAP: Record<string, string> = {
 	BookmarkAdd02Icon: 'BookmarkPlus',
 	BookmarkCheck02Icon: 'BookmarkCheck',
 	BookmarkMinus02Icon: 'BookmarkMinus',
+	Calendar03Icon: 'CalendarDays', // the Recap's active days
 	CameraVideoIcon: 'Cinema', // theater mode; Video is the video switch (Video01Icon)
 	Cancel01Icon: 'X',
 	CdIcon: 'Disc3',
