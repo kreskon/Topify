@@ -36,6 +36,31 @@ function runsOf(words: LyricWord[] | undefined): VoiceRun[] | null {
 	return lead.length ? [{ bg: false, words: lead }, bg] : [bg];
 }
 
+/** Scripts written without spaces between words: kana, Han, Thai, Lao, Myanmar, Khmer. */
+const UNSPACED = /[぀-ヿ㐀-䶿一-鿿豈-﫿฀-໿က-႟ក-៿]/;
+
+/** A line's words as the view may draw them across lines: a run of words with no space between
+ *  any two is one group. That is a word a provider files as syllables ("Psilo", "cybin "), so it
+ *  moves down whole instead of leaving "Psilo" at the end of the line. A run in a script written
+ *  without spaces stays split at its pieces: a Japanese line has no spaces at all, and one box
+ *  there would overflow the panel instead of wrapping. */
+export function groups(words: LyricWord[]): LyricWord[][] {
+	const out: LyricWord[][] = [];
+	for (const word of words) {
+		const run = out[out.length - 1];
+		const prev = run?.[run.length - 1];
+		const glued =
+			prev !== undefined &&
+			!/\s$/.test(prev.text) &&
+			!/^\s/.test(word.text) &&
+			!UNSPACED.test(prev.text) &&
+			!UNSPACED.test(word.text);
+		if (glued) run.push(word);
+		else out.push([word]);
+	}
+	return out;
+}
+
 /** One entry per line, or null when the lyric has no second singer and no background word: the
  *  view then draws exactly what it drew before either existed, and pays nothing for them.
  *
