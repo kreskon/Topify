@@ -66,8 +66,10 @@ const REPO_URL: &str = "https://github.com/kreskon/Topify";
 /// path ever moves, the badge silently stops rendering and nothing else breaks. A dedicated badge
 /// (`assets/discord/badge.svg`): the logo at about half size on a dark disc, because Discord crops the
 /// small image to a circle and the full-bleed app icon crowded the artwork corner.
+/// Discord caches an external image by its URL for good, so `?v=` carries the start of badge.png's
+/// SHA-256: a redrawn badge is a new URL (ui/src/lib/discord-badge.check.ts keeps them in step).
 const BADGE_URL: &str =
-    "https://raw.githubusercontent.com/kreskon/Topify/master/assets/discord/badge.png";
+    "https://raw.githubusercontent.com/kreskon/Topify/master/assets/discord/badge.png?v=2341dfd043eb";
 /// The "artist" badge's picture size. Discord draws the corner badge at about 40px, so this covers
 /// a 3x display without fetching a cover-sized image for it.
 const AVATAR_PX: u32 = 120;

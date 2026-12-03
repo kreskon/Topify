@@ -56,7 +56,7 @@ export const np = $state({ open: false, tab: 'queue' as 'queue' | 'lyrics' | 'co
 
 /** Which views are fully over the routed page: set once a view's fly or fade in is done, cleared
  *  when its way out starts. While either holds, the layout takes the page out of rendering. */
-export const pageCover = $state({ player: false, theater: false });
+export const pageCover = $state({ player: false, theater: false, recap: false });
 
 export const karaokeStatus = $state({
 	state: 'off' as 'off' | 'needs-model' | 'preparing' | 'ready' | 'error' | 'too-long',
@@ -798,6 +798,29 @@ function savePersonal() {
 	} catch {
 		// Quota or a locked store: personalization is best-effort, never fatal.
 	}
+}
+
+/** Give every card stored for a playlist its current cover (`personal.refreshCover`). */
+export function refreshStoredCover(id: string, thumbnail: string | undefined) {
+	if (thumbnail && pl.refreshCover(personal, id, thumbnail)) savePersonal();
+}
+
+/** Playlists already asked for a fresh cover this session: one try each, however often it fails. */
+const coverAsked = new Set<string>();
+
+/**
+ * A stored playlist card's cover failed to load: YouTube's signed custom covers expire (upstream
+ * #747), so fetch the playlist once for its current one. Offline or gone, the placeholder stays.
+ */
+export function healCover(item: BrowseItem) {
+	const { id } = item;
+	if (item.kind !== 'playlist' || id === api.ON_REPEAT_ID || api.isLocalPlaylist(id)) return;
+	if (coverAsked.has(id)) return;
+	coverAsked.add(id);
+	api
+		.getPlaylist(id)
+		.then((page) => refreshStoredCover(id, page.cover ?? page.thumbnail))
+		.catch(() => {});
 }
 
 /** Add to Shortcuts (evicting the tile gone longest unplayed when the grid is full). */
@@ -1610,7 +1633,7 @@ export async function startRadio(
 // Transient UI state for write actions.
 export const ui = $state({
 	addSongs: null as SongItem[] | null, // add-to-playlist picker target(s), full items for optimistic appends
-	newPlaylist: null as { songs: SongItem[] } | null, // the create-playlist dialog, and what to add to it
+	newPlaylist: null as { songs: SongItem[]; title?: string } | null, // the create-playlist dialog, what to add to it, a name to start from
 	addPending: false, // one playlist batch at a time, even after the picker closes
 	share: null as BrowseItem | null, // the share modal's target
 	toast: null as Toast | null,
@@ -1622,6 +1645,7 @@ export const ui = $state({
 	linkOpen: false, // the "open a pasted link" modal
 	paletteOpen: false, // the Ctrl+K search palette
 	theaterOpen: false, // fullscreen theater view (artwork + lyrics and/or queue)
+	recapOpen: false, // the year's Recap, a full-window story over the app (Recap.svelte)
 	shortcutsOpen: false, // the Ctrl+H (⌘/ on macOS) keyboard-shortcuts list
 	channelPickerOpen: false,
 	channelPickerRequired: false, // true while a multi-channel login is not finalized yet
@@ -1711,9 +1735,9 @@ export function openAddToPlaylist(song: SongItem) {
 }
 
 /** The create-playlist dialog. `songs` go into the new playlist once it exists: the picker's
- *  "New playlist" row hands over whatever it was opened for. */
-export function openNewPlaylist(songs: SongItem[] = []) {
-	ui.newPlaylist = { songs };
+ *  "New playlist" row hands over whatever it was opened for. `title` fills the name box. */
+export function openNewPlaylist(songs: SongItem[] = [], title?: string) {
+	ui.newPlaylist = { songs, title };
 }
 
 async function addToOne(

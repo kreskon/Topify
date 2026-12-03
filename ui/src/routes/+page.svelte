@@ -22,6 +22,7 @@
 	import FamiliarArtists from '$lib/components/FamiliarArtists.svelte';
 	import LiveNow from '$lib/components/LiveNow.svelte';
 	import HomeLayoutDialog from '$lib/components/HomeLayoutDialog.svelte';
+	import RecapPopup from '$lib/components/RecapPopup.svelte';
 	import TrackRowSkeleton from '$lib/components/TrackRowSkeleton.svelte';
 	import * as api from '$lib/api';
 	import type { BrowseItem, HomeChip, HomePage, HomeSection } from '$lib/api';
@@ -306,6 +307,7 @@
 	// has to watch the ancestor rather than the window.
 	let scroller = $state<HTMLElement | null>(null);
 	let scrolled = $state(false);
+	let recapPopup = $state(false); // holds the back-to-top button's corner while it's up
 	// On a strip covering the page's first 400px: out of view means scrolled past it. An observer
 	// rather than a scroll listener reading scrollTop, which forced a layout on every scroll event
 	// that found one pending (perf/framecost.py: `jsElement_scrollTop -> updateLayout` in a fifth of
@@ -548,7 +550,9 @@
 	</div>
 </div>
 
-{#if scrolled}
+<RecapPopup bind:open={recapPopup} />
+
+{#if scrolled && !recapPopup}
 	<!-- Clears the player bar when there is one. z-10 keeps it under the queue/lyrics overlays. -->
 	<button
 		transition:fade={{ duration: 150 }}

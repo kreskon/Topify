@@ -635,6 +635,34 @@ impl Db {
         Ok(())
     }
 
+    /// Drop every other saved row signed in to the same channel as `keep_id`, giving `keep_id` the
+    /// oldest one's place in the list. A row's key comes from its session's SAPISID, so signing in
+    /// to a channel again after its session expired adds a new row and the dead one stayed in the
+    /// account menu for good (upstream #801). `data_sync_id` names the channel across sessions; an
+    /// empty one (a multi-channel sign-in still waiting for its pick) matches nothing. Returns how
+    /// many rows went.
+    pub fn fold_account_duplicates(
+        &self,
+        keep_id: &str,
+        data_sync_id: &str,
+    ) -> rusqlite::Result<usize> {
+        if data_sync_id.is_empty() {
+            return Ok(0);
+        }
+        let mut conn = self.0.lock().unwrap();
+        let tx = conn.transaction()?;
+        tx.execute(
+            "UPDATE accounts SET added_at =                 (SELECT MIN(added_at) FROM accounts WHERE id = ?1 OR data_sync_id = ?2)              WHERE id = ?1",
+            rusqlite::params![keep_id, data_sync_id],
+        )?;
+        let gone = tx.execute(
+            "DELETE FROM accounts WHERE id <> ?1 AND data_sync_id = ?2",
+            rusqlite::params![keep_id, data_sync_id],
+        )?;
+        tx.commit()?;
+        Ok(gone)
+    }
+
     /// Saved accounts, oldest first. No raw auth material leaves this function's callers except
     /// back into the transport; the UI only ever sees display fields plus the opaque id.
     pub fn list_accounts(&self) -> Vec<StoredAccount> {
@@ -1022,6 +1050,17 @@ impl Db {
         Listening {
             since,
             songs: songs(&conn, since, now),
+            // The window's earliest plays, for the Recap's first song. A few, not one: the first may
+            // be a stream or a podcast, which `stats.rs` passes over.
+            // shortcut: 200 non-songs in a row leave no first song; filter in SQL if that happens.
+            first: all(
+                &conn,
+                "SELECT s.song_json, l.played_at FROM listens l
+                 JOIN listen_songs s ON s.video_id = l.video_id
+                 WHERE l.played_at >= ?1 AND l.played_at < ?2 ORDER BY l.played_at LIMIT 200",
+                [since, now],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            ),
             days: all(
                 &conn,
                 "SELECT date(played_at, 'unixepoch', 'localtime') AS d, SUM(secs)
@@ -1101,6 +1140,38 @@ impl Db {
     /// stats page. Home's Familiar Artists (#497).
     pub fn listened_songs(&self, since: i64, now: i64) -> Vec<(String, i64, i64, i64)> {
         songs(&self.0.lock().unwrap(), since, now)
+    }
+
+    /// The Recap's soundtrack for a part of the day: per song heard in `[since, now)` at a local
+    /// hour from `from` up to `to` (round past midnight when `from > to`), `(song_json, plays,
+    /// secs)`, most played first.
+    pub fn hour_songs(&self, since: i64, now: i64, from: i64, to: i64) -> Vec<(String, i64, i64)> {
+        all(
+            &self.0.lock().unwrap(),
+            // An hour is in the part when it is fewer hours past `from` than `to` is.
+            // shortcut: 100 rows, then `stats::hour_songs` keeps the songs among them; a part of
+            // the day made of 100 streams first would come back empty.
+            "SELECT s.song_json, COUNT(*) AS n, SUM(l.secs) AS t FROM listens l
+             JOIN listen_songs s ON s.video_id = l.video_id
+             WHERE l.played_at >= ?1 AND l.played_at < ?2
+               AND (CAST(strftime('%H', l.played_at, 'unixepoch', 'localtime') AS INTEGER) + 24 - ?3)
+                   % 24 < (?4 + 24 - ?3) % 24
+             GROUP BY l.video_id ORDER BY n DESC, t DESC LIMIT 100",
+            [since, now, from, to],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+    }
+
+    /// The Recap's song of the year, day by day: plays of `video_id` per local day (`2026-10-17`)
+    /// in `[since, now)`, oldest first, days without one left out.
+    pub fn song_days(&self, video_id: &str, since: i64, now: i64) -> Vec<(String, i64)> {
+        all(
+            &self.0.lock().unwrap(),
+            "SELECT date(played_at, 'unixepoch', 'localtime') AS d, COUNT(*) FROM listens
+             WHERE video_id = ?1 AND played_at >= ?2 AND played_at < ?3 GROUP BY d ORDER BY d",
+            rusqlite::params![video_id, since, now],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
     }
 
     // --- playlist membership index (which of your playlists hold a track) ----------------------
@@ -1603,6 +1674,8 @@ pub struct Listening {
     pub since: i64,
     /// Per song played in the window: `(song_json, plays, secs, first play ever)`.
     pub songs: Vec<(String, i64, i64, i64)>,
+    /// The window's earliest plays, oldest first: `(song_json, played_at)`.
+    pub first: Vec<(String, i64)>,
     /// Seconds per local day (`2026-10-17`), oldest first, days with nothing left out.
     pub days: Vec<(String, i64)>,
     /// `(weekday, hour, secs)`, local, weekday 0 = Sunday. Hours with nothing left out.
@@ -2121,6 +2194,50 @@ mod tests {
         assert_eq!(l.today, *l.day_numbers.last().unwrap() + 1);
     }
 
+    /// The night (22 to 5) takes in both sides of midnight and stops short of five o'clock.
+    #[test]
+    fn hour_songs_go_round_midnight() {
+        let d = db();
+        // Local wall-clock times as instants, whatever zone the test runs in.
+        let at = |local: &str| -> i64 {
+            d.0.lock()
+                .unwrap()
+                .query_row("SELECT CAST(strftime('%s', ?1, 'utc') AS INTEGER)", [local], |r| {
+                    r.get(0)
+                })
+                .unwrap()
+        };
+        d.record_listen("late", "L", at("2026-03-01 23:30:00"), 60);
+        d.record_listen("late", "L", at("2026-03-02 01:10:00"), 30);
+        d.record_listen("dawn", "D", at("2026-03-02 05:00:00"), 60);
+        d.record_listen("noon", "N", at("2026-03-02 12:00:00"), 60);
+        assert_eq!(d.hour_songs(0, i64::MAX, 22, 5), vec![("L".to_string(), 2, 90)]);
+        assert_eq!(d.hour_songs(0, i64::MAX, 5, 12), vec![("D".to_string(), 1, 60)]);
+    }
+
+    /// One song's plays fold into local days; another song and the window's end stay out.
+    #[test]
+    fn song_days_count_one_song_per_local_day() {
+        let d = db();
+        let at = |local: &str| -> i64 {
+            d.0.lock()
+                .unwrap()
+                .query_row("SELECT CAST(strftime('%s', ?1, 'utc') AS INTEGER)", [local], |r| {
+                    r.get(0)
+                })
+                .unwrap()
+        };
+        d.record_listen("a", "A", at("2026-03-01 00:10:00"), 60);
+        d.record_listen("a", "A", at("2026-03-01 23:50:00"), 60);
+        d.record_listen("a", "A", at("2026-03-03 12:00:00"), 60);
+        d.record_listen("b", "B", at("2026-03-01 12:00:00"), 60);
+        d.record_listen("a", "A", at("2026-03-04 12:00:00"), 60);
+        assert_eq!(
+            d.song_days("a", 0, at("2026-03-04 00:00:00")),
+            vec![("2026-03-01".to_string(), 2), ("2026-03-03".to_string(), 1)]
+        );
+    }
+
     /// On Repeat's old `plays` table moves into `listens`, length standing in for time heard.
     #[test]
     fn opening_the_db_moves_plays_into_listens() {
@@ -2235,6 +2352,50 @@ mod tests {
     /// Switching to a saved account flips the `active_account` pointer in the same transaction as
     /// the restored projections, so a crash between them can't leave the pointer disagreeing with
     /// the projections a restart will actually use.
+    /// A new sign-in to the same channel mints a new SAPISID, so a new row; the row of the session
+    /// that expired stayed in the account menu for good, dead, one more per re-login (upstream
+    /// #801). Folding keeps the live row, in the old row's place in the list.
+    #[test]
+    fn folding_drops_the_dead_rows_of_the_same_channel() {
+        let d = db();
+        let row = |sapisid: &str, channel: Option<&str>, added_at: i64| StoredAccount {
+            id: account_key(&format!("SAPISID={sapisid}")).unwrap(),
+            session_cookie: format!("SAPISID={sapisid}"),
+            data_sync_id: channel.map(str::to_owned),
+            selected_identity_json: None,
+            account_json: None,
+            visitor_data: None,
+            added_at,
+        };
+        let dead = row("expired", Some("channel-a"), 100);
+        let other = row("other", Some("channel-b"), 150);
+        let pending = row("pending", None, 175);
+        let live = row("fresh", Some("channel-a"), 300);
+        for a in [&dead, &other, &pending, &live] {
+            d.upsert_account(a).unwrap();
+        }
+
+        assert_eq!(d.fold_account_duplicates(&live.id, "channel-a").unwrap(), 1);
+        let ids: Vec<(String, i64)> =
+            d.list_accounts().into_iter().map(|a| (a.id, a.added_at)).collect();
+        assert_eq!(
+            ids,
+            vec![(live.id.clone(), 100), (other.id.clone(), 150), (pending.id.clone(), 175)],
+            "the live row takes the dead one's place; other channels and pending rows stay"
+        );
+        assert_eq!(
+            d.fold_account_duplicates(&live.id, "channel-a").unwrap(),
+            0,
+            "folding twice is a no-op"
+        );
+        assert_eq!(
+            d.fold_account_duplicates(&live.id, "").unwrap(),
+            0,
+            "no channel, nothing to match"
+        );
+        assert_eq!(d.list_accounts().len(), 3);
+    }
+
     #[test]
     fn restore_account_moves_the_active_pointer_with_the_projections() {
         let d = db();

@@ -5,9 +5,10 @@
 	// the half second the blend takes to land, then not at all until the next frame or a resize.
 	import { fade } from 'svelte/transition';
 	import * as api from '$lib/api';
-	import { createGlow, type Box, type Glow } from '$lib/ambient';
+	import { createGlow, pictureRadius, type Box, type Glow } from '$lib/ambient';
 	import { logUi } from '$lib/errlog';
 	import { prefs } from '$lib/player.svelte';
+	import { effective } from '$lib/theme.svelte';
 	import { video, videoElement } from '$lib/video.svelte';
 
 	/** The picture's box in the player view. */
@@ -20,6 +21,13 @@
 	/** Draw soon: within GAP for a new frame, on the next animation frame when `now` (the picture
 	 *  moved, and the hole cut has to follow it). Swapped for the live one while the renderer exists. */
 	let kick: (now?: boolean) => void = () => {};
+	/** Re-reads the picture's box and corners. Swapped for the live one while the renderer exists. */
+	let remeasure = () => {};
+	// A Roundness change moves the picture's corners without resizing anything the observer sees.
+	$effect(() => {
+		void effective.radius;
+		remeasure();
+	});
 	/** Linux: the hole mpv's picture shows through, as the page reports it (viewport pixels). The
 	 *  glow must not paint it. Kept in viewport pixels and placed against the canvas at each draw,
 	 *  because the canvas moves too: collapsing the sidebar slides the whole view over. */
@@ -114,8 +122,11 @@
 			const b = el.getBoundingClientRect();
 			origin = { x: c.left, y: c.top };
 			pic = { x: b.left - c.left, y: b.top - c.top, w: b.width, h: b.height };
-			// rounded-2xl, as NowPlaying draws the picture.
-			radius = parseFloat(getComputedStyle(document.documentElement).fontSize);
+			// rounded-2xl, as NowPlaying draws the picture: it follows the theme's Roundness.
+			radius = pictureRadius(
+				effective.radius,
+				parseFloat(getComputedStyle(document.documentElement).fontSize)
+			);
 			const w = Math.round(c.width);
 			const h = Math.round(c.height);
 			if (canvas.width !== w || canvas.height !== h) {
@@ -127,6 +138,7 @@
 			}
 			kick(true);
 		};
+		remeasure = measure;
 		const ro = new ResizeObserver(measure);
 		ro.observe(canvas);
 		ro.observe(el);
@@ -235,6 +247,7 @@
 		return () => {
 			alive = false;
 			kick = () => {};
+			remeasure = () => {};
 			cancelAnimationFrame(raf);
 			clearTimeout(settle);
 			clearTimeout(wait);

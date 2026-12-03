@@ -255,6 +255,32 @@ export function freshen<T extends BrowseItem>(item: T, live: BrowseItem[]): T {
 	};
 }
 
+/**
+ * Point every card stored for `id` (saved, Shortcuts, recents) at a fresh cover. The cards keep the
+ * cover they were stored with, and YouTube signs a playlist's custom cover with an expiry, so a
+ * playlist kept only on this machine showed a broken image once it ran out (upstream #747). New
+ * arrays and entries, only where something changed. Returns whether anything did.
+ */
+export function refreshCover(p: Personal, id: string, thumbnail: string): boolean {
+	if (!thumbnail) return false;
+	const stale = (c: BrowseItem) => c.id === id && c.thumbnail !== thumbnail;
+	let changed = false;
+	if (p.saved.some(stale)) {
+		p.saved = p.saved.map((c) => (stale(c) ? { ...c, thumbnail } : c));
+		changed = true;
+	}
+	if (p.picks.some(stale)) {
+		p.picks = p.picks.map((c) => (stale(c) ? { ...c, thumbnail } : c));
+		changed = true;
+	}
+	const recent = p.recent[id];
+	if (recent && stale(recent)) {
+		p.recent = { ...p.recent, [id]: { ...recent, thumbnail } };
+		changed = true;
+	}
+	return changed;
+}
+
 // --- Saved library ------------------------------------------------------------------------------
 
 /** Save or unsave a playlist/album/artist. Returns whether it is saved now. */
