@@ -1583,5 +1583,9 @@
 		"keep_updated": "Manter atualizada com o Spotify",
 		"keep_updated_desc": "O Topify verifica a lista de reprodução do Spotify ao arrancar e a cada poucas horas, e adiciona, remove e reordena as músicas para corresponder.",
 		"auto_update_done": "{name} atualizada a partir do Spotify: {added} adicionadas, {removed} removidas"
+	},
+	"recovery": {
+		"crashed": "A janela do Topify deixou de responder e foi recarregada. A tua música continuou a tocar.",
+		"unresponsive": "A janela do Topify deixou de responder e foi recarregada. A tua música continuou a tocar."
 	}
 }

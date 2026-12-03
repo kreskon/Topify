@@ -21,7 +21,7 @@
 		"songs": "Músicas",
 		"albums": "Álbuns",
 		"artists": "Artistas",
-		"playlists": "Listas de reprodução",
+		"playlists": "Playlists",
 		"song_singular": "Música",
 		"album_singular": "Álbum",
 		"artist_singular": "Artista",
@@ -467,6 +467,8 @@
 			"lyrics_glow_hint": "Força do brilho suave nas palavras cantadas.",
 			"cover_lyric_romanized": "Letra romanizada abaixo da capa",
 			"cover_lyric_romanized_hint": "A linha da letra abaixo da capa mostra a romanização em vez da escrita original, para músicas que a possuem. A aba de letras mantém seu próprio botão de Romanizado. Apenas no novo layout.",
+			"player_album": "Álbum e ano sob o título",
+			"player_album_hint": "Mostra o álbum da música e seu ano de lançamento após o nome dos artistas. Ao clicar no álbum, ele será aberto. Disponível apenas no novo layout.",
 			"theater_clock": "Relógio do modo teatro",
 			"theater_clock_hint": "Mostra as horas em um canto do modo teatro, para quando ele preenche a tela e o relógio do sistema fica escondido.",
 			"theater_clock_side": "Canto do relógio",
@@ -778,6 +780,13 @@
 			"save_btn": "Salvar playlist",
 			"public_on": "Qualquer pessoa pode encontrar esta playlist no YouTube Music.",
 			"public_off": "Só você pode ver esta playlist.",
+			"public_unlisted": "Apenas pessoas com o link podem ver esta playlist.",
+			"collaborate": "Colaborar",
+			"collaborate_on": "Pessoas com o link de convite podem adicionar músicas a esta playlist.",
+			"collaborate_off": "Permita que outros adicionem músicas com um link de convite.",
+			"collaborate_private_note": "Outros podem adicionar músicas com um link de convite. Ligar isto torna a playlist não listada.",
+			"get_invite_link": "Obter link de convite",
+			"invite_link": "Link de convite",
 			"artwork_note": "A capa aplica aqui na hora e envia para o YouTube Music em segundo plano. JPEG ou PNG quadrado funciona melhor.",
 			"pick_artwork": "Escolher capa da playlist",
 			"image_filter": "Imagens",
@@ -890,6 +899,15 @@
 			"open": "Abrir",
 			"invalid_link": "Esse não é um link do YouTube Music ou do Spotify"
 		},
+		"collab_invite": {
+			"desc": "Você foi convidado a colaborar nesta playlist. Juntar permite adicionar músicas e salvá-las na sua biblioteca.",
+			"fallback_title": "Playlist colaborativa",
+			"loading": "Carregando detalhes da playlist…",
+			"sign_in_required": "Entre na sua conta do YouTube Music para se juntar a esta playlist como colaborador.",
+			"view_only": "Visualizar",
+			"join": "Entrar e colaborar",
+			"joining": "Entrando…"
+		},
 		"listen_together": {
 			"title": "Ouvir Juntos",
 			"desc": "Sessão sincronizada",
@@ -992,6 +1010,7 @@
 		"shrink_lyrics": "Reduzir letra",
 		"expand_lyrics": "Expandir letra",
 		"public_playlist": "Playlist pública",
+		"collaborate_playlist": "Colaborar na playlist",
 		"remove_folder": "Remover pasta",
 		"remove_font": "Remover {name}",
 		"sync_to_ytm": "Sincronizar {count} itens salvos com o YouTube Music",
@@ -1201,7 +1220,7 @@
 		"generic_title": "Algo deu errado"
 	},
 	"search": {
-		"recent": "Pesquisas recentes",
+		"recent": "Buscas recentes",
 		"clear_recent": "Limpar",
 		"forget": "Remover \"{query}\" das pesquisas recentes",
 		"filters": "Tipos de resultados"

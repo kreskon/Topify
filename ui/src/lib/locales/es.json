@@ -46,7 +46,7 @@
 		"maximize": "Maximizar",
 		"try_again": "Intentar de nuevo",
 		"sign_in_google": "Iniciar sesión con Google",
-		"public": "Público",
+		"public": "Pública",
 		"sorting": "Ordenando…",
 		"type_to_search": "Escribe para buscar.",
 		"nothing_quick": "Nada rápido para eso.",
@@ -63,7 +63,7 @@
 		"play_all": "Reproducir todo",
 		"top_result": "Resultado principal",
 		"all_results_for": "Todos los resultados de \"{query}\"",
-		"refresh": "Actualizar",
+		"refresh": "Refrescar",
 		"videos": "Videos",
 		"restore": "Restaurar"
 	},
@@ -164,7 +164,7 @@
 		"skip_back": "Retroceder {seconds} segundos",
 		"skip_forward": "Avanzar {seconds} segundos",
 		"speed": "Velocidad de reproducción",
-		"live": "En directo",
+		"live": "En vivo",
 		"karaoke": "Karaoke: eliminar voces"
 	},
 	"home": {
@@ -423,7 +423,7 @@
 			"app_icon_filter": "Imagen PNG",
 			"zoom": "Escala de la interfaz",
 			"zoom_hint": "Escala todo en la ventana. Los atajos para hacer zoom también lo cambian, y se recuerda entre reinicios.",
-			"mode": "Claro o oscuro",
+			"mode": "Claro u oscuro",
 			"mode_hint": "El sistema sigue la configuración de su equipo y cambia junto con ella.",
 			"mode_light": "Claro",
 			"mode_dark": "Oscuro",
@@ -786,7 +786,7 @@
 			"collaborate_off": "Permitir a otros agregar canciones con un enlace de invitación.",
 			"collaborate_private_note": "Otros pueden agregar canciones con un enlace de invitación. Activar esto hace que la playlist cambie a no listada.",
 			"get_invite_link": "Obtener enlace de invitación",
-			"invite_link": "Enlace the invitación",
+			"invite_link": "Enlace de invitación",
 			"artwork_note": "La portada se aplica aquí de inmediato y se sube a YouTube Music en segundo plano. JPEG o PNG cuadrados funcionan mejor.",
 			"pick_artwork": "Elegir portada de la lista",
 			"image_filter": "Imágenes",
@@ -1129,7 +1129,7 @@
 		"playlist_created": "Se creó \"{title}\"",
 		"collab_disabled": "Colaboración desactivada",
 		"collab_refused": "YouTube Music no dio un enlace de invitación para esta playlist.",
-		"collab_left_unlisted": "La colaboración no se activó, y la playlist ahora esta desenlistada en lugar de privada.",
+		"collab_left_unlisted": "La colaboración no se activó, y la playlist ahora está oculta en lugar de privada.",
 		"collab_joined": "Te uniste a una playlist colaborativa",
 		"collab_already_joined": "Ya eres colaborador en esta playlist.",
 		"collab_invite_invalid": "Este enlace de invitación ya no funciona. Es posible que el propietario haya desactivado la colaboración.",
@@ -1351,6 +1351,10 @@
 		"keep_updated": "Mantente al día con Spotify",
 		"keep_updated_desc": "Topify revisa la playlist de Spotify cuando inicia y cada pocas horas, y agrega, quita y reordena las canciones para que coincidan.",
 		"auto_update_done": "{name} actualizados desde Spotify: {added} agregados, {removed} eliminados"
+	},
+	"recovery": {
+		"crashed": "La ventana de Topify dejó de responder y se volvió a cargar. Tu música siguió reproduciéndose.",
+		"unresponsive": "La ventana de Topify dejó de responder y se volvió a cargar. Tu música siguió reproduciéndose."
 	},
 	"comments": {
 		"title": "Comentarios",
