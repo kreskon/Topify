@@ -144,6 +144,16 @@ void main() {
 	o = vec4(min(c.rgb, c.a), c.a);
 }`;
 
+/** `rounded-2xl`, the picture's corners, as layout.css sizes it: `--radius-2xl` is the theme's
+ *  `--radius` times this. */
+export const PICTURE_RADIUS_SCALE = 1.8;
+
+/** The picture's corner radius in CSS pixels, for a theme `--radius` of `radiusRem` and a root
+ *  font size of `rootPx`: what the glow cuts out of itself around the picture. */
+export function pictureRadius(radiusRem: number, rootPx: number): number {
+	return radiusRem * PICTURE_RADIUS_SCALE * rootPx;
+}
+
 /** The Gaussian's centre weight and its paired taps (offset, weight), for bilinear sampling. */
 export function kernel(sigma: number) {
 	const r = Math.ceil(sigma * 3);
