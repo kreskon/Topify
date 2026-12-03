@@ -32,6 +32,8 @@ const RED = '#F21B3F';
 const CREAM = '#FFF6EA';
 const DISPLAY = "'Montserrat Variable', ui-sans-serif, sans-serif";
 const DIGITS = "'Oxanium Variable', 'Montserrat Variable', ui-sans-serif, sans-serif";
+/** Topify's wordmark face, as the sidebar sets it (`font-brand`). */
+const BRAND = "'Syne Variable', 'Montserrat Variable', sans-serif";
 
 const load = (src: string) =>
 	new Promise<HTMLImageElement | null>((done) => {
@@ -151,8 +153,8 @@ export async function drawCard(d: Card): Promise<Uint8Array> {
 	const font = (weight: number, px: number, family = DISPLAY) => `${weight} ${px}px ${family}`;
 	// A weight the page hasn't drawn yet is only fetched on demand, and the canvas won't wait.
 	await Promise.all(
-		[...[600, 700, 800, 900].map((w) => font(w, 40)), font(800, 40, DIGITS)].map((f) =>
-			document.fonts.load(f).catch(() => null)
+		[...[600, 700, 800, 900].map((w) => font(w, 40)), font(800, 40, DIGITS), font(800, 40, BRAND)].map(
+			(f) => document.fonts.load(f).catch(() => null)
 		)
 	);
 	const cover = d.song.cover?.startsWith('https:') ? await load(d.song.cover) : null;
@@ -165,7 +167,7 @@ export async function drawCard(d: Card): Promise<Uint8Array> {
 	// Header: the mark and the name, the year's title in a pill.
 	logo(ctx, PAD, 98, 76, INK);
 	ctx.fillStyle = INK;
-	ctx.font = font(900, 54);
+	ctx.font = font(800, 54, BRAND);
 	ctx.textAlign = 'left';
 	ctx.textBaseline = 'alphabetic';
 	ctx.fillText('Topify', PAD + 92, 158);
@@ -253,7 +255,7 @@ export async function drawCard(d: Card): Promise<Uint8Array> {
 	ctx.fillStyle = INK;
 	ctx.font = font(900, 36);
 	ctx.textAlign = 'left';
-	ctx.fillText('limusic.app', PAD, H - 62);
+	ctx.fillText('kreskon.github.io/Topify', PAD, H - 62);
 	if (d.badge) pill(ctx, d.badge, { right: W - PAD }, H - 74, font(800, 30), RED, CREAM);
 
 	const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/png'));
