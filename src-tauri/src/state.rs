@@ -1352,6 +1352,17 @@ impl AppState {
         self.db.set_setting("active_account", &account.id);
         // The startup bootstrap reads this projection; keep it in step with the jar.
         self.db.set_setting("session_cookie", &cookie);
+        // Signing in to this channel again after its session expired made a new row; the dead
+        // one goes, and this row takes its place in the list (upstream #801).
+        if let Some(channel) = account.data_sync_id.as_deref() {
+            match self.db.fold_account_duplicates(&account.id, channel) {
+                Ok(0) => {}
+                Ok(gone) => {
+                    tracing::info!(gone, "dropped saved rows of expired sessions of this channel")
+                }
+                Err(error) => tracing::warn!(%error, "could not fold duplicate account rows"),
+            }
+        }
     }
 
     /// Write a jar the transport rotated (`cookie_changed`, #165 / KI-2) back where the next

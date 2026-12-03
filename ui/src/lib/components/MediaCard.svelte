@@ -3,6 +3,7 @@
 	import LogoMark from './LogoMark.svelte';
 	import TopifyLoader from './TopifyLoader.svelte';
 	import { ON_REPEAT_ID } from '$lib/api';
+	import { healCover } from '$lib/player.svelte';
 	import type { BrowseItem } from '$lib/api';
 	import { thumb } from '$lib/thumb';
 	import { setDragItem } from '$lib/dnd';
@@ -41,7 +42,11 @@
 	);
 	const src = $derived(attempt === 0 ? sized : item.thumbnail);
 	// Skip the retry when `thumb` left the URL untouched — it would refetch the same dead URL.
-	const imgFailed = () => (attempt = attempt === 0 && sized !== item.thumbnail ? 1 : 2);
+	const imgFailed = () => {
+		attempt = attempt === 0 && sized !== item.thumbnail ? 1 : 2;
+		// Out of sizes to try: a saved playlist's signed cover may have expired (`healCover`).
+		if (attempt === 2) healCover(item);
+	};
 
 	let playing = $state(false); // in-flight guard for the fetch-then-play path
 

@@ -800,6 +800,29 @@ function savePersonal() {
 	}
 }
 
+/** Give every card stored for a playlist its current cover (`personal.refreshCover`). */
+export function refreshStoredCover(id: string, thumbnail: string | undefined) {
+	if (thumbnail && pl.refreshCover(personal, id, thumbnail)) savePersonal();
+}
+
+/** Playlists already asked for a fresh cover this session: one try each, however often it fails. */
+const coverAsked = new Set<string>();
+
+/**
+ * A stored playlist card's cover failed to load: YouTube's signed custom covers expire (upstream
+ * #747), so fetch the playlist once for its current one. Offline or gone, the placeholder stays.
+ */
+export function healCover(item: BrowseItem) {
+	const { id } = item;
+	if (item.kind !== 'playlist' || id === api.ON_REPEAT_ID || api.isLocalPlaylist(id)) return;
+	if (coverAsked.has(id)) return;
+	coverAsked.add(id);
+	api
+		.getPlaylist(id)
+		.then((page) => refreshStoredCover(id, page.cover ?? page.thumbnail))
+		.catch(() => {});
+}
+
 /** Add to Shortcuts (evicting the tile gone longest unplayed when the grid is full). */
 export function addPick(item: BrowseItem) {
 	const added = pl.addPick(personal, item);

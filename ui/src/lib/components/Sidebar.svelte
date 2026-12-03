@@ -35,6 +35,7 @@
 	import { thumb } from '$lib/thumb';
 	import PlaylistMenu from './PlaylistMenu.svelte';
 	import {
+		healCover,
 		library,
 		personal,
 		playback,
@@ -72,6 +73,9 @@
 	// The cover plays the playlist, like Spotify's library, or pauses and resumes it once it is the
 	// one playing. `starting`: the playlist being fetched before it can play.
 	let starting = $state<string | null>(null);
+	/** Cover URLs that failed to load: the tile draws the mark instead until a fresh cover replaces
+	 *  the URL (`healCover`), which a new URL is not in here to stop. */
+	let failed = $state<Record<string, boolean>>({});
 	async function playRow(item: BrowseItem) {
 		if (starting) return;
 		if (playingFrom === item.id) return togglePause();
@@ -310,12 +314,16 @@
 									? 'rounded-full'
 									: 'rounded-md'}"
 							>
-								{#if pl.thumbnail && pl.id !== ON_REPEAT_ID}
+								{#if pl.thumbnail && !failed[pl.thumbnail] && pl.id !== ON_REPEAT_ID}
 									<img
 										src={thumb(pl.thumbnail, 96)}
 										alt=""
 										class="h-full w-full object-cover"
 										loading="lazy"
+										onerror={() => {
+											failed = { ...failed, [pl.thumbnail!]: true };
+											healCover(pl);
+										}}
 									/>
 								{:else}
 									<!-- On Repeat has no artwork by nature: icon tile, same as its card. -->

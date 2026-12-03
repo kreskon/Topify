@@ -32,7 +32,7 @@
 	import type { BrowseItem } from '$lib/api';
 	import { thumb } from '$lib/thumb';
 	import { openItem, playItem } from '$lib/browse';
-	import { library, personal, placePick, removePick } from '$lib/player.svelte';
+	import { healCover, library, personal, placePick, removePick } from '$lib/player.svelte';
 	import { freshen, MAX_PICKS } from '$lib/personal';
 	import { getDragItem, isDragItem, setDragItem } from '$lib/dnd';
 	import { t } from '$lib/i18n.svelte';
@@ -192,7 +192,10 @@
 										class="h-full w-full object-cover"
 										loading="lazy"
 										draggable="false"
-										onerror={() => (failed = { ...failed, [item.thumbnail!]: true })}
+										onerror={() => {
+											failed = { ...failed, [item.thumbnail!]: true };
+											healCover(item);
+										}}
 									/>
 								{:else}
 									<div

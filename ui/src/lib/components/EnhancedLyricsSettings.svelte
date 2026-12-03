@@ -2,6 +2,7 @@
 	// Enhanced lyrics (#591), in Playback ▸ Lyrics above the sources, and only there. The tuning rows
 	// only exist while the switch is on, and each slider carries a reset to its default.
 	import type { Snippet } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { Undo2 } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Switch } from '$lib/components/ui/switch';
@@ -14,6 +15,10 @@
 		appearance,
 		setAppearance
 	} from '$lib/theme.svelte';
+
+	/** LyricsView keeps every word still while the system asks for reduced motion (upstream #783):
+	 *  the same query here says so, and greys out the two settings that only move words. */
+	const reducedMotion = new MediaQuery('prefers-reduced-motion: reduce');
 
 	/** Only the sliders get a reset: a switch or a segmented pick is undone in one click anyway. */
 	type Key = 'lyricsAnimStrength' | 'lyricsGlow';
@@ -63,14 +68,20 @@
 
 <!-- Segmented, like audio quality: one exclusive choice. Wraps rather than overflowing when a
      translation runs long. -->
-{#snippet segmented(key: 'lyricsAnim' | 'lyricsStyle', options: readonly string[], prefix: string)}
+{#snippet segmented(
+	key: 'lyricsAnim' | 'lyricsStyle',
+	options: readonly string[],
+	prefix: string,
+	off = false
+)}
 	<div class="inline-flex max-w-full flex-wrap rounded-lg bg-muted p-0.5">
 		{#each options as opt (opt)}
 			<button
 				type="button"
 				onclick={() => setAppearance({ [key]: opt })}
 				aria-pressed={appearance[key] === opt}
-				class="cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium transition-colors {appearance[
+				disabled={off}
+				class="cursor-pointer rounded-md disabled:cursor-not-allowed disabled:opacity-50 px-3 py-1.5 text-xs font-medium transition-colors {appearance[
 					key
 				] === opt
 					? 'bg-background text-foreground shadow-sm'
@@ -89,9 +100,16 @@
 	{@render reset(key)}
 {/snippet}
 
-{#snippet slider(key: 'lyricsAnimStrength' | 'lyricsGlow', label: string, min: number, max: number)}
+{#snippet slider(
+	key: 'lyricsAnimStrength' | 'lyricsGlow',
+	label: string,
+	min: number,
+	max: number,
+	off = false
+)}
 	<Slider
 		type="single"
+		disabled={off}
 		aria-label={label}
 		{min}
 		{max}
@@ -111,10 +129,21 @@
 		checked={appearance.enhancedLyricsLineSync}
 		onCheckedChange={(on) => setAppearance({ enhancedLyricsLineSync: on })}
 	/>{/snippet}
-{#snippet animPicker()}{@render segmented('lyricsAnim', LYRICS_ANIMS, 'settings.themes.lyrics_anim_')}{/snippet}
+{#snippet animPicker()}{@render segmented(
+		'lyricsAnim',
+		LYRICS_ANIMS,
+		'settings.themes.lyrics_anim_',
+		reducedMotion.current
+	)}{/snippet}
 {#snippet stylePicker()}{@render segmented('lyricsStyle', LYRICS_STYLES, 'settings.themes.lyrics_style_')}{/snippet}
 {#snippet strengthValue()}{@render percent('lyricsAnimStrength')}{/snippet}
-{#snippet strengthSlider()}{@render slider('lyricsAnimStrength', t('settings.themes.lyrics_anim_strength'), 25, 200)}{/snippet}
+{#snippet strengthSlider()}{@render slider(
+		'lyricsAnimStrength',
+		t('settings.themes.lyrics_anim_strength'),
+		25,
+		200,
+		reducedMotion.current
+	)}{/snippet}
 {#snippet glowValue()}{@render percent('lyricsGlow')}{/snippet}
 {#snippet glowSlider()}{@render slider('lyricsGlow', t('settings.themes.lyrics_glow'), 0, 100)}{/snippet}
 
@@ -135,7 +164,9 @@
 			})}
 			{@render row({
 				title: t('settings.themes.lyrics_anim'),
-				desc: t('settings.themes.lyrics_anim_hint'),
+				desc: reducedMotion.current
+					? t('settings.themes.lyrics_anim_reduced_motion')
+					: t('settings.themes.lyrics_anim_hint'),
 				below: animPicker
 			})}
 			{@render row({

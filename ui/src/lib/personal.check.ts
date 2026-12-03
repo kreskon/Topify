@@ -28,6 +28,7 @@ import {
 	MAX_SEARCHES,
 	orderLibrary,
 	placePick,
+	refreshCover,
 	recentItems,
 	removePick,
 	resetHome,
@@ -414,6 +415,29 @@ const range = (n: number, prefix: string) => Array.from({ length: n }, (_, i) =>
 	ok(p.searches[0] === 'q28', 'forgotten');
 	ok(hydrate({ searches: ['a', 3, 'b'] }).searches.join() === 'a,b', 'hydrate drops junk');
 	ok(hydrate({}).searches.length === 0, 'an older blob has none');
+}
+
+// refreshCover: a stored card's cover is a snapshot, and YouTube signs custom playlist covers with
+// an expiry (upstream #747), so a fresh one replaces it wherever the playlist is stored.
+{
+	const p = empty();
+	const stale = 'https://i.ytimg.com/pl_c/PLx/studio_square_thumbnail.jpg?sqp=old&rs=old';
+	const fresh = 'https://i.ytimg.com/pl_c/PLx/studio_square_thumbnail.jpg?sqp=new&rs=new';
+	const card = { ...item('VLPLx'), thumbnail: stale };
+	toggleSaved(p, card);
+	addPick(p, card);
+	noteRecent(p, card);
+	toggleSaved(p, { ...item('VLother'), thumbnail: stale });
+	const saved = p.saved;
+	ok(refreshCover(p, 'VLPLx', fresh), 'a new cover for a stored playlist is a change');
+	ok(p.saved.find((s) => s.id === 'VLPLx')?.thumbnail === fresh, 'the saved card takes the fresh cover');
+	ok(p.picks.find((s) => s.id === 'VLPLx')?.thumbnail === fresh, 'the Shortcuts tile takes it');
+	ok(p.recent['VLPLx']?.thumbnail === fresh, 'the recent entry takes it');
+	ok(p.saved.find((s) => s.id === 'VLother')?.thumbnail === stale, 'another playlist keeps its cover');
+	ok(saved.find((s) => s.id === 'VLPLx')?.thumbnail === stale, 'the old array is left as it was');
+	ok(!refreshCover(p, 'VLPLx', fresh), 'the same cover again is no change');
+	ok(!refreshCover(p, 'VLnever', fresh), 'a playlist stored nowhere is no change');
+	ok(!refreshCover(p, 'VLPLx', ''), 'an empty cover never replaces one');
 }
 
 console.log('ok');

@@ -96,7 +96,8 @@
 		forgetPlaylist,
 		lastPlaylistAdd,
 		lastPlaylistRemove,
-		refreshLocalPlaylists
+		refreshLocalPlaylists,
+		refreshStoredCover
 	} from '$lib/player.svelte';
 
 	// `$state.raw`, not `$state`: a deep proxy makes every read of a row go through a trap and
@@ -590,6 +591,12 @@
 			// Nothing saved means asking for no order at all: what comes back is the order the
 			// account already has this list in, which is the one YouTube Music would show.
 			const fresh = await api.getPlaylist(pid, saved ? fetchSort(sort) : undefined, desc);
+			// The cards stored for it (saved, Shortcuts, recents) keep the cover they were stored with,
+			// and YouTube's signed custom covers expire (upstream #747). This is pid's own reply, so it
+			// renews them even when the page has moved on.
+			if (pid !== ON_REPEAT_ID && !api.isLocalPlaylist(pid)) {
+				refreshStoredCover(pid, fresh.cover ?? fresh.thumbnail);
+			}
 			// Superseded by navigation, or by a sort picked off the cached rows while this was in
 			// the air — either way `fetchSorted` owns the page now, so drop this response.
 			if (pid !== id || sort !== askedSort || desc !== askedDesc) return;
