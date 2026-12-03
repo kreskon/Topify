@@ -997,7 +997,7 @@
 			"cover": "Album art",
 			"cover_hint": "Show the artwork next to the track.",
 			"badge": "Artwork badge",
-			"badge_hint": "The circle in the artwork's corner: the Topify icon or the artist's photo.",
+			"badge_hint": "The circle in the artwork's corner.",
 			"badge_topify": "Topify",
 			"badge_artist": "Artist",
 			"badge_off": "Off",

@@ -156,7 +156,7 @@ export function cardLink(slot: string, t: PreviewTrack): string | null {
  * The badge exactly as `BADGE_URL` in discord.rs sends it: the same file off the repo's master, so
  * the preview shows what friends see, including while master still has an older badge.
  */
-export const BADGE_URL = 'https://raw.githubusercontent.com/kreskon/Topify/master/assets/discord/badge.png';
+export const BADGE_URL = 'https://raw.githubusercontent.com/kreskon/Topify/master/assets/discord/badge.png?v=2341dfd043eb';
 
 /**
  * The artist whose picture the badge would show, or `null` when it is Topify's or off. Mirrors
