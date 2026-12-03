@@ -75,7 +75,7 @@
 	import * as Popover from '$lib/components/ui/popover';
 	import LyricsSourcePicker from './LyricsSourcePicker.svelte';
 	import KaraokeButton from './KaraokeButton.svelte';
-	import { voices } from '$lib/lyricvoices';
+	import { groups, voices } from '$lib/lyricvoices';
 	import { durationSecs, lyricsFor, setNowLyrics } from '$lib/nowlyrics.svelte';
 	import { SCROLL_EASE, glowing, letters, scrollMs, sweep as sweepStyle } from '$lib/lyricmotion';
 
@@ -752,21 +752,31 @@
      per frame instead. -->
 {#snippet sweep(words: api.LyricWord[], active: boolean, halo: boolean, far = false)}
 	<span class="inline-flex flex-wrap items-baseline {far ? 'justify-end' : ''}">
-		{#each words as word, wIdx (wIdx)}
+		{#each groups(words) as group, gIdx (gIdx)}
+			{@const end = group[group.length - 1]}
 			<!-- No gap after the last word: on a far-side line it would hold the text off the edge. -->
-			{@const gap = word.text.endsWith(' ') && wIdx < words.length - 1 ? 'mr-[0.26em]' : ''}
-			{@const held = enhanced ? null : letters(word)}
-			{#if held}
-				<span class="relative isolate inline-block whitespace-nowrap {gap}"
-					>{#if halo}{@render glow(held, word, posMs)}{/if}{#each held as l, k (k)}{@render glyph(
-							l,
-							active,
-							'lyric-held'
-						)}{/each}</span
-				>
-			{:else}
-				{@render glyph(word, active, gap)}
-			{/if}
+			{@const gap =
+				end !== words[words.length - 1] && end.text.endsWith(' ') ? 'mr-[0.26em]' : ''}
+			<!-- One box per word, or per word filed as syllables (`lyricvoices.groups`). Only a
+			     group of several is nowrap, so a line never wraps between its syllables; a lone
+			     "word" keeps its own break points, as a line-synced CJK line split on spaces is
+			     one word, and nowrap would push it past the panel instead of wrapping it. -->
+			<span class="inline-flex items-baseline {group.length > 1 ? 'whitespace-nowrap' : ''} {gap}">
+				{#each group as word, wIdx (wIdx)}
+					{@const held = enhanced ? null : letters(word)}
+					{#if held}
+						<span class="relative isolate inline-block whitespace-nowrap"
+							>{#if halo}{@render glow(held, word, posMs)}{/if}{#each held as l, k (k)}{@render glyph(
+									l,
+									active,
+									'lyric-held'
+								)}{/each}</span
+						>
+					{:else}
+						{@render glyph(word, active, '')}
+					{/if}
+				{/each}
+			</span>
 		{/each}
 	</span>
 {/snippet}
