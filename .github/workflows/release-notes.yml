@@ -1,0 +1,42 @@
+name: Release notes
+
+# Puts every stable release's description into one file on the `beta` release, which the app's
+# What's new reads (`release_notes` in src-tauri/src/commands.rs). A release download comes off
+# GitHub's CDN; the releases API the app used to ask allows 60 unauthenticated requests an hour
+# per IP, and users behind a shared IP kept getting 403 "rate limit exceeded".
+#
+# scripts/release.sh creates releases with the maintainer's token, so `published` fires here.
+# Edits made in the web UI fire `edited`. Run it by hand after anything else.
+on:
+  release:
+    types: [published, edited, deleted]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-notes
+  cancel-in-progress: true
+
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write release-notes.json to the beta release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # Same list and shape the app built from the API itself: newest first, no drafts or
+          # prereleases, `v` dropped from the tag, the day the release went out.
+          gh api "repos/$GH_REPO/releases?per_page=100" --jq '
+            [.[] | select((.draft or .prerelease) | not)
+                 | { version: (.tag_name | ltrimstr("v")),
+                     date: ((.published_at // "") | split("T") | .[0] // ""),
+                     body: (.body // "") }]
+            | .[:20]' > release-notes.json
+          jq -e 'length > 0' release-notes.json > /dev/null
+          jq -r '.[].version' release-notes.json
+          gh release upload beta release-notes.json --clobber

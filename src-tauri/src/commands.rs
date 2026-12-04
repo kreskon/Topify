@@ -3046,7 +3046,7 @@ pub async fn copy_recap_card(
 
 // --- Changelog ------------------------------------------------------------------------------
 
-#[derive(Clone, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ReleaseNote {
     version: String,
     /// `YYYY-MM-DD`, or empty for an unpublished tag.
@@ -3055,14 +3055,34 @@ pub struct ReleaseNote {
     body: String,
 }
 
-/// What's new, read straight from the GitHub releases API so the release description is the only
-/// place the changelog is written. Cached for the process: the list only changes when a release
-/// is cut, and unauthenticated GitHub allows 60 requests an hour.
+/// The release descriptions as one file next to the beta manifest, written by
+/// `.github/workflows/release-notes.yml` whenever a release changes. A release download comes off
+/// GitHub's CDN, which has no per-IP quota.
+const RELEASE_NOTES_FILE: &str =
+    "https://github.com/kreskon/Topify/releases/download/beta/release-notes.json";
+/// The same list from the API, for when the file is missing. Unauthenticated, the API allows 60
+/// requests an hour per IP, shared with every other program on that IP (a VPN's exit, a carrier's
+/// NAT), so on its own it often answered 403 "rate limit exceeded".
+const RELEASES_API: &str = "https://api.github.com/repos/kreskon/Topify/releases?per_page=20";
+
+/// What's new. The release description is the only place the changelog is written. Cached for the
+/// process: the list only changes when a release is cut.
 #[tauri::command]
 pub async fn release_notes() -> Result<Vec<ReleaseNote>, String> {
     static CACHE: std::sync::OnceLock<Vec<ReleaseNote>> = std::sync::OnceLock::new();
     if let Some(cached) = CACHE.get() {
         return Ok(cached.clone());
+    }
+    let notes = release_notes_from(RELEASE_NOTES_FILE, RELEASES_API).await?;
+    Ok(CACHE.get_or_init(|| notes).clone())
+}
+
+/// The published file, or the API when the file can't be had (or is empty).
+async fn release_notes_from(file: &str, api: &str) -> Result<Vec<ReleaseNote>, String> {
+    match get_json::<Vec<ReleaseNote>>(file).await {
+        Ok(notes) if !notes.is_empty() => return Ok(notes),
+        Ok(_) => tracing::debug!("release notes file is empty, asking the API"),
+        Err(e) => tracing::debug!(error = %e, "release notes file unavailable, asking the API"),
     }
     #[derive(serde::Deserialize)]
     struct GhRelease {
@@ -3072,20 +3092,8 @@ pub async fn release_notes() -> Result<Vec<ReleaseNote>, String> {
         draft: bool,
         prerelease: bool,
     }
-    let releases: Vec<GhRelease> = crate::http::client()
-        .get("https://api.github.com/repos/kreskon/Topify/releases?per_page=20")
-        .header("User-Agent", concat!("Topify/", env!("CARGO_PKG_VERSION")))
-        .header("Accept", "application/vnd.github+json")
-        .timeout(std::time::Duration::from_secs(15))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?
-        .error_for_status()
-        .map_err(|e| e.to_string())?
-        .json()
-        .await
-        .map_err(|e| e.to_string())?;
-    let notes: Vec<ReleaseNote> = releases
+    let releases: Vec<GhRelease> = get_json(api).await?;
+    Ok(releases
         .into_iter()
         .filter(|r| !r.draft && !r.prerelease)
         .map(|r| ReleaseNote {
@@ -3096,8 +3104,23 @@ pub async fn release_notes() -> Result<Vec<ReleaseNote>, String> {
                 .unwrap_or_default(),
             body: r.body.unwrap_or_default(),
         })
-        .collect();
-    Ok(CACHE.get_or_init(|| notes).clone())
+        .collect())
+}
+
+async fn get_json<T: serde::de::DeserializeOwned>(url: &str) -> Result<T, String> {
+    crate::http::client()
+        .get(url)
+        .header("User-Agent", concat!("Topify/", env!("CARGO_PKG_VERSION")))
+        .header("Accept", "application/vnd.github+json")
+        .timeout(std::time::Duration::from_secs(15))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?
+        .error_for_status()
+        .map_err(|e| e.to_string())?
+        .json()
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// Whether this build can install an update itself, or only point the user at the download.
@@ -3126,9 +3149,9 @@ pub fn can_self_update(app: tauri::AppHandle) -> bool {
     }
 }
 
-/// The beta channel's manifest. `beta` is a permanent prerelease holding nothing but this file, and
-/// the release workflows move it to the newest release candidate, or to the newest release once that
-/// is ahead, so the URL never changes.
+/// The beta channel's manifest. `beta` is a permanent prerelease holding this file (and
+/// `RELEASE_NOTES_FILE`), and the release workflows move it to the newest release candidate, or to
+/// the newest release once that is ahead, so the URL never changes.
 const BETA_MANIFEST: &str = "https://github.com/kreskon/Topify/releases/download/beta/latest.json";
 
 /// What the updater plugin's own `check` command returns, so the UI can wrap it in the plugin's
@@ -3691,6 +3714,56 @@ pub fn stop_matugen_watcher() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One-shot stand-in server: answers the first request with `status` and `body`.
+    async fn stand_in(status: &'static str, body: &'static str) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/notes", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut buf = vec![0; 8192];
+            let _ = sock.read(&mut buf).await.unwrap();
+            let resp = format!(
+                "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            sock.write_all(resp.as_bytes()).await.unwrap();
+        });
+        url
+    }
+
+    fn note(version: &str, date: &str, body: &str) -> ReleaseNote {
+        ReleaseNote { version: version.into(), date: date.into(), body: body.into() }
+    }
+
+    #[tokio::test]
+    async fn release_notes_come_from_the_published_file_without_touching_the_api() {
+        let file = stand_in(
+            "200 OK",
+            r#"[{"version":"0.5.0","date":"2026-12-03","body":"- fix"},{"version":"0.4.0","date":"2026-12-02","body":""}]"#,
+        )
+        .await;
+        // Nothing listens on port 1: reaching for the API would fail the call.
+        let notes = release_notes_from(&file, "http://127.0.0.1:1/api").await.unwrap();
+        assert_eq!(notes, [note("0.5.0", "2026-12-03", "- fix"), note("0.4.0", "2026-12-02", "")]);
+    }
+
+    #[tokio::test]
+    async fn release_notes_fall_back_to_the_api_when_the_file_is_missing() {
+        let file = stand_in("404 Not Found", "Not Found").await;
+        let api = stand_in(
+            "200 OK",
+            r#"[
+                {"tag_name":"v0.6.0","published_at":null,"body":null,"draft":true,"prerelease":false},
+                {"tag_name":"v0.5.1-rc.1","published_at":"2026-12-04T10:00:00Z","body":"rc","draft":false,"prerelease":true},
+                {"tag_name":"v0.5.0","published_at":"2026-12-03T16:40:00Z","body":"- fix","draft":false,"prerelease":false}
+            ]"#,
+        )
+        .await;
+        let notes = release_notes_from(&file, &api).await.unwrap();
+        assert_eq!(notes, [note("0.5.0", "2026-12-03", "- fix")]);
+    }
 
     #[test]
     fn storage_tally_sorts_the_data_dir() {
