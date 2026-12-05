@@ -113,8 +113,8 @@ Inter, Open Sans, Montserrat, Nunito, IBM Plex Sans, Roboto Condensed, Exo 2 and
 
 ## Lyrics
 
-Open them with the microphone in the player bar. Eight sources are asked in order: [Boidu](https://boidu.dev),
-Unison, LyricsPlus, [LRCLIB](https://lrclib.net), YouTube Music's own, then Netease, QQ Music and Kugou.
+Open them with the microphone in the player bar. Eight sources are asked in order: Unison, LyricsPlus,
+[Lrc.Red](https://lrc.red), [LRCLIB](https://lrclib.net), YouTube Music's own, then Netease, QQ Music and Kugou.
 Synced lyrics beat plain text, and matching goes by the track's exact length, so the right cut of a song
 gets the right timing. Reorder the sources or switch them off in **Settings ▸ Playback ▸ Lyrics sources**;
 to try another source for one song, click its name under the lyrics.
