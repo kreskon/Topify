@@ -27,7 +27,7 @@ Rules that always hold:
 A version with a suffix is a pre-release: `0.3.1-rc.1`, `0.3.1-rc.2`, then `0.3.1`. It is published as a prerelease, never Latest, and reaches only installs with **Beta versions** turned on.
 
 - An RC is cut from `dev` (the `chore: release X.Y.Z-rc.N` commit goes on `dev`); the release it leads to is cut from `master` once `dev` is merged in.
-- The beta channel reads `latest.json` from the permanent `beta` prerelease on GitHub. The release workflows move it to each new RC, and to a release once that is ahead, so beta installs land on the release too.
+- The beta channel reads `latest.json` from the permanent `beta` prerelease on GitHub. The release workflows move it to each new RC, and to a release once that is ahead, so beta installs land on the release too. The same prerelease holds `release-notes.json`, the stable releases' descriptions that Settings > About shows, which `.github/workflows/release-notes.yml` rewrites whenever a release is published, edited or deleted.
 - Ported upstream fixes reach the beta channel first: they land on `dev`, ship in the next RC, and reach everyone in the release after it.
 
 ## Where the version lives

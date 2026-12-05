@@ -24,3 +24,17 @@
 # Follow-up to Listen Together guest control (upstream #603) and the device link, neither of
 # which Topify has taken. Port it with the feature if Topify ever wants it.
 e84c852d3e94  # listen together guest control follow-up: shuffle, repeat and play/pause edges
+
+# The listen-time cap: inflated listens came from the lyric editor, which Topify never shipped, and
+# repeat-one already counts every loop as its own play (#518). Its `user_version < 5` marker also
+# collides with Topify's own v5 migration, so it would never run for an existing install anyway.
+32eeb05ba4b4  # lyric editor (removed): syncing lyrics no longer fills the Recap, plus the listen cap
+054d27e39e32  # follow-up to the listen-time cap above
+57cad776bd60  # manual crossfade, playlist-toggle hotkey and the listen cap: none of the three is in Topify
+
+# Wayland command-line hotkeys (`--hotkey`, per-shortcut command), which Topify has not taken.
+973f4ca876a1  # wayland --hotkey command: shows the running program, hyprland bind
+4094d4ffbb04  # wayland --hotkey command: copy button per shortcut
+
+# Same fix already in Topify: 2c1f7b27 (`pictureRadius`, guarded by ambient.check.ts).
+f247e48d1abf  # ambient glow follows the picture's corner radius (#411)
