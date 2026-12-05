@@ -1598,6 +1598,7 @@ pub fn run() {
             commands::get_moods,
             commands::get_mood_art,
             commands::play_playlist,
+            commands::play_mix,
             commands::start_radio,
             commands::rate,
             commands::set_song_saved,

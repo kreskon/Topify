@@ -1827,6 +1827,14 @@ pub async fn play_playlist(
     Ok(())
 }
 
+/// Play a personal mix fresh, as YouTube Music's own Play button does (`AppState::play_mix`).
+/// `id` is the mix page's `VLRDTMAK…` browseId; `name` titles the queue.
+#[tauri::command]
+pub async fn play_mix(state: St<'_>, id: String, name: Option<String>) -> Result<(), String> {
+    let state = state.inner().clone();
+    state.play_mix(id, name).await
+}
+
 /// Start a radio seeded on a song, artist, album or playlist (context/08). `kind` is
 /// `song` | `artist` | `album` | `playlist`; `id` is the videoId (song) or browseId/playlistId
 /// (everything else) — the backend resolves it to a radio playlist. `name` titles the queue.
