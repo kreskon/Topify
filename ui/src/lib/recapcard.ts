@@ -255,7 +255,7 @@ export async function drawCard(d: Card): Promise<Uint8Array> {
 	ctx.fillStyle = INK;
 	ctx.font = font(900, 36);
 	ctx.textAlign = 'left';
-	ctx.fillText('kreskon.github.io/Topify', PAD, H - 62);
+	ctx.fillText('topify.kreskon.com', PAD, H - 62);
 	if (d.badge) pill(ctx, d.badge, { right: W - PAD }, H - 74, font(800, 30), RED, CREAM);
 
 	const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/png'));

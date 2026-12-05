@@ -36,7 +36,7 @@ const en = JSON.parse(read('locales', 'en.json'));
 ok(!/limusic/i.test(JSON.stringify(en.recap)), 'no "Limusic" in en.json\'s recap strings');
 
 const card = read('recapcard.ts');
-ok(card.includes("'kreskon.github.io/Topify'"), "the card's footer points at Topify's site");
+ok(card.includes("'topify.kreskon.com'"), "the card's footer points at Topify's site");
 ok(/\bSILHOUETTE\b/.test(card) && !/\b(RIND|NOTE)\b/.test(card), "the card draws Topify's mark");
 ok(/fillText\('Topify'/.test(card) && card.includes("'Syne Variable'"), 'the wordmark is Topify in Syne');
 ok(read('components', 'Recap.svelte').includes('topify-recap-${year}.png'), 'the saved file is topify-recap-<year>.png');
