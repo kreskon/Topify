@@ -1783,10 +1783,9 @@ impl AppState {
     }
 
     /// Play a personal mix (`source_id` is its `VLRDTMAK…` page) the way YouTube Music's own Play
-    /// button does, a new run dealt by `/next`, minus the opening it keeps repeating: YouTube's
-    /// first deal after you've been listening opens on the songs you just played from that mix,
-    /// the page and `/next` alike, so every Play started on the same few tracks (seen 2026-12-05:
-    /// three starts in a row on the same two). That run goes to the end ([`defer_heard_head`]).
+    /// button does (and Metrolist's home card): a new run dealt by `/next`, in the order YouTube
+    /// deals it. The page itself kept opening on the songs just played from it, for days, so every
+    /// Play that queued the page started on the same few tracks (seen 2026-12-05).
     /// Otherwise an ordinary queue from that page: same header, same autoplay past its end.
     pub async fn play_mix(
         self: &std::sync::Arc<Self>,
@@ -1801,7 +1800,7 @@ impl AppState {
         let client = self.clients.get(innertube::METADATA_CLIENT).ok_or("no metadata client")?;
         let params = Some(innertube::endpoints::MIX_PLAY_PARAMS);
         let epoch = self.queue.lock().await.epoch;
-        let mut items = self
+        let items = self
             .it
             .next_with_params(client, None, Some(mix), params)
             .await
@@ -1815,9 +1814,6 @@ impl AppState {
         if self.queue.lock().await.epoch != epoch {
             return Ok(());
         }
-        // Over the same window `freshen_radio` reads.
-        let heard = self.db.last_played(now_secs() - 30 * 24 * 3600).into_iter().collect();
-        defer_heard_head(&mut items, &heard);
         self.play_tracks(items, None, Some(source_id), name, false, None, None).await;
         Ok(())
     }
@@ -6037,14 +6033,6 @@ fn freshen(items: &mut [SongItem], heard: &std::collections::HashMap<String, i64
     items.sort_by_key(|i| heard.get(&i.video_id).copied());
 }
 
-/// [`AppState::play_mix`]'s order: the run of heard songs a deal opens on goes to its end, and
-/// everything else keeps YouTube's order, the favourites a mix works in further down included. A
-/// deal that is all heard (a replay mix) has nothing to put first instead, so it stays as dealt.
-fn defer_heard_head(items: &mut [SongItem], heard: &std::collections::HashMap<String, i64>) {
-    let run = items.iter().take_while(|i| heard.contains_key(&i.video_id)).count();
-    items.rotate_left(run);
-}
-
 /// Append radio-continuation tracks to the queue: dedupe against `existing` (the whole current
 /// queue + everything appended this hop), cap at `cap`, and mark each as `autoplay` so the UI can
 /// show where the chosen queue ends and autoplay begins. Returns how many were appended.
@@ -6812,14 +6800,14 @@ fn resolve_turn(
 mod tests {
     use super::{
         adopt_playlist_twins, adopt_twin, append_page, backfill_metadata, cache_horizon,
-        defer_heard_head, drop_duplicates, enqueue_at, format_duration, freshen, get_url,
-        guest_insert_index, history_threshold, interleave_suggestions, is_mix,
-        karaoke_prepare_request, loading_current, loudness_gain, merge_radio, next_index,
-        parse_duration_ms, persist_fingerprint, personal_mix_id, playlist_context, prefer_version,
-        prev_track_title, put_url, queue_fingerprint, radio_seed_for, retain_upcoming,
-        shuffle_new_queue, shuffle_upcoming, splice_radio_into, suggestion_anchor, swap_version,
-        trim_played, twin_position, unshuffled, upcoming_queued, LoadInFlight, QueueState,
-        RepeatMode, Shuffle, VideoUrls, KEEP_PLAYED, LOCAL_PLAYLIST_PREFIX, MAX_BOOST_DB,
+        drop_duplicates, enqueue_at, format_duration, freshen, get_url, guest_insert_index,
+        history_threshold, interleave_suggestions, is_mix, karaoke_prepare_request,
+        loading_current, loudness_gain, merge_radio, next_index, parse_duration_ms,
+        persist_fingerprint, personal_mix_id, playlist_context, prefer_version, prev_track_title,
+        put_url, queue_fingerprint, radio_seed_for, retain_upcoming, shuffle_new_queue,
+        shuffle_upcoming, splice_radio_into, suggestion_anchor, swap_version, trim_played,
+        twin_position, unshuffled, upcoming_queued, LoadInFlight, QueueState, RepeatMode, Shuffle,
+        VideoUrls, KEEP_PLAYED, LOCAL_PLAYLIST_PREFIX, MAX_BOOST_DB,
     };
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -8233,33 +8221,6 @@ mod tests {
         let ids: Vec<_> = items.iter().map(|i| i.video_id.as_str()).collect();
         // Unheard keep YouTube's order; heard follow, the one heard longest ago first.
         assert_eq!(ids, ["b", "d", "e", "c", "a"]);
-    }
-
-    #[test]
-    fn a_mix_deal_moves_only_its_opening_run_of_heard_songs_back() {
-        let ids = |items: &[innertube::SongItem]| -> Vec<String> {
-            items.iter().map(|i| i.video_id.clone()).collect()
-        };
-        let deal =
-            |list: [&str; 5]| -> Vec<innertube::SongItem> { list.map(|id| song(id, None)).into() };
-        let heard = [("a".to_owned(), 1), ("b".to_owned(), 2), ("d".to_owned(), 3)].into();
-
-        // The run it opens on goes to the end in its order; a heard song further in stays put.
-        let mut items = deal(["a", "b", "c", "d", "e"]);
-        defer_heard_head(&mut items, &heard);
-        assert_eq!(ids(&items), ["c", "d", "e", "a", "b"]);
-
-        // Opening on something new: nothing moves.
-        let mut items = deal(["c", "a", "b", "d", "e"]);
-        defer_heard_head(&mut items, &heard);
-        assert_eq!(ids(&items), ["c", "a", "b", "d", "e"]);
-
-        // All of it heard (a replay mix): there is nothing to put first instead, so it stays as dealt.
-        let all = [("c", 4), ("e", 5)].map(|(k, v)| (k.to_owned(), v));
-        let heard_all: std::collections::HashMap<_, _> = heard.into_iter().chain(all).collect();
-        let mut items = deal(["a", "b", "c", "d", "e"]);
-        defer_heard_head(&mut items, &heard_all);
-        assert_eq!(ids(&items), ["a", "b", "c", "d", "e"]);
     }
 
     #[test]
