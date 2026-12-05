@@ -6,7 +6,15 @@ import * as api from './api';
 import type { ArtistPage, BrowseItem, SongItem } from './api';
 import { getCached, putCached } from './pagecache';
 import { t } from './i18n.svelte';
-import { enqueue, openAddManyToPlaylist, playFrom, playSong, toast, touchPick } from './player.svelte';
+import {
+	enqueue,
+	openAddManyToPlaylist,
+	playFrom,
+	playMix,
+	playSong,
+	toast,
+	touchPick
+} from './player.svelte';
 
 /**
  * A song card carries everything a queue entry needs; the ⋯ menus take this shape. The one mapping
@@ -85,6 +93,8 @@ export async function playItem(item: BrowseItem, shuffle = false): Promise<void>
 		if (item.kind === 'album') {
 			const album = await api.getAlbum(item.id);
 			await playFrom(item, album.items, null, album.playlistId ?? undefined, shuffle);
+		} else if (!shuffle && api.isPersonalMix(item.id)) {
+			await playMix(item);
 		} else {
 			const pl = await api.getPlaylist(item.id);
 			// `sourceId` seeds autoplay off that playlist's radio. On Repeat is local, so there is

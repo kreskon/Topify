@@ -1537,6 +1537,21 @@ export function playFrom(
 	continuation?: string,
 	dynamic?: boolean
 ) {
+	notePlay(source, sourceId);
+	return api.playPlaylist(items, start, sourceId, source.title, shuffle, continuation, dynamic);
+}
+
+/**
+ * Play a personal mix the way YouTube Music's own Play button does: Rust asks YouTube for a new run
+ * of it and moves what you heard lately to the back. The page's rows top-down opened on the same
+ * played songs every time. Recorded like any other play.
+ */
+export function playMix(source: BrowseItem) {
+	notePlay(source, source.id);
+	return api.playMix(source.id, source.title);
+}
+
+function notePlay(source: BrowseItem, sourceId?: string) {
 	// No source id (On Repeat) or the queue already playing from it: no queue change to wait for.
 	if (!sourceId || playback.queue.sourceId === sourceId) {
 		pendingRecent = null;
@@ -1545,7 +1560,6 @@ export function playFrom(
 	pl.touchPick(personal, source.id);
 	savePersonal();
 	openPlayer();
-	return api.playPlaylist(items, start, sourceId, source.title, shuffle, continuation, dynamic);
 }
 
 /**
