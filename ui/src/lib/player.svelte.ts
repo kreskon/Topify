@@ -14,6 +14,7 @@ import type {
 	WebRecovery
 } from './api';
 import { applyLtState, lt } from './lt.svelte';
+import { logUi } from './errlog';
 import { clearCached, invalidateCached, LIBRARY_SONGS_KEY } from './pagecache';
 import * as pl from './personal';
 import type { Personal } from './personal';
@@ -1523,7 +1524,8 @@ function landRecent(sourceId?: string | null) {
 
 /**
  * Play a playlist/album/artist and record that it was played, which is what sorts the sidebar and
- * seeds Shortcuts. Every "play these tracks from somewhere" call site goes through this.
+ * seeds Shortcuts. Every "play these tracks from somewhere" call site goes through this, or through
+ * `playMix` for a personal mix's Play.
  * `sourceId` (playlist/album pages only) points autoplay at that context's radio.
  * `continuation` (the playlist page's next-page token) hands the rest of a long playlist to the
  * backend to walk in the background, so playback starts on the tracks already loaded.
@@ -1543,14 +1545,22 @@ export function playFrom(
 
 /**
  * Play a personal mix the way YouTube Music's own Play button does: Rust asks YouTube for a new run
- * of it and moves what you heard lately to the back. The page's rows top-down opened on the same
- * played songs every time. Recorded like any other play.
+ * of it, minus the songs you just heard it open on, where the page's rows top-down opened on those
+ * same songs every time. Recorded like any other play. Answers false when YouTube wouldn't deal
+ * one, for the caller to play the mix's page instead; the log says why.
  */
-export function playMix(source: BrowseItem) {
+export async function playMix(source: BrowseItem): Promise<boolean> {
 	notePlay(source, source.id);
-	return api.playMix(source.id, source.title);
+	try {
+		await api.playMix(source.id, source.title);
+		return true;
+	} catch (e) {
+		logUi('warn', `mix play failed, playing its page instead: ${e}`);
+		return false;
+	}
 }
 
+/** What every play of a whole source records (sidebar order, Shortcuts), then the player opens. */
 function notePlay(source: BrowseItem, sourceId?: string) {
 	// No source id (On Repeat) or the queue already playing from it: no queue change to wait for.
 	if (!sourceId || playback.queue.sourceId === sourceId) {

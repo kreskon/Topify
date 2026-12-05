@@ -987,8 +987,8 @@ export const playPlaylist = (
 	dynamic?: boolean
 ) =>
 	invoke<void>('play_playlist', { items, start, sourceId, sourceName, shuffle, continuation, dynamic });
-/** Play a personal mix (`isPersonalMix`) as a new run YouTube deals for it, recent songs last,
- *  not the page's rows. `id` is the mix page's browseId; `name` titles the queue. */
+/** Play a personal mix (`isPersonalMix`) as a new run YouTube deals for it rather than the page's
+ *  rows (see `play_mix` in state.rs). `id` is the mix page's browseId; `name` titles the queue. */
 export const playMix = (id: string, name?: string) => invoke<void>('play_mix', { id, name });
 /**
  * Start a radio: an endless YouTube-generated queue seeded on this item. `id` is the videoId

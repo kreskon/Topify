@@ -93,9 +93,9 @@ export async function playItem(item: BrowseItem, shuffle = false): Promise<void>
 		if (item.kind === 'album') {
 			const album = await api.getAlbum(item.id);
 			await playFrom(item, album.items, null, album.playlistId ?? undefined, shuffle);
-		} else if (!shuffle && api.isPersonalMix(item.id)) {
-			await playMix(item);
 		} else {
+			// A personal mix's Play is a new run of it; its page only when YouTube wouldn't deal one.
+			if (!shuffle && api.isPersonalMix(item.id) && (await playMix(item))) return;
 			const pl = await api.getPlaylist(item.id);
 			// `sourceId` seeds autoplay off that playlist's radio. On Repeat is local, so there is
 			// no radio for it. Pass none and let autoplay seed off the last video instead. The
