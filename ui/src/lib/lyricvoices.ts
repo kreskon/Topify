@@ -1,5 +1,5 @@
 // Singers and background vocals as the lyrics view lays them out: `agent` on a line (no current
-// source sends it), `bg` on a word (Apple's, through Boidu, LyricsPlus and Unison). Pure, so
+// source sends it), `bg` on a word (Apple's, through LyricsPlus and Unison). Pure, so
 // `lyricvoices.check.ts` can run it.
 import type { LyricLine, LyricWord } from './api';
 

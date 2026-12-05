@@ -2657,16 +2657,16 @@ impl AppState {
         if let Some(engine) = self.karaoke_engine() {
             engine.set_playing_stream(None);
         }
-        if let Err(e) = self.player.load(
-            &play_u,
-            &data.headers,
-            self.track_gain(data.loudness_db),
-            seek,
-            data.live,
-        ) {
-            self.emit_error(&item.video_id, &e.to_string());
-            return false;
-        }
+        // Every change of track lands here, so this is where one fades in over the track playing
+        // (#488). Matched in place: a `player::Error` held in a binding makes this future !Send.
+        let gain = self.track_gain(data.loudness_db);
+        let faded = match self.player.load_fading(&play_u, &data.headers, gain, seek, data.live) {
+            Ok(faded) => faded,
+            Err(e) => {
+                self.emit_error(&item.video_id, &e.to_string());
+                return false;
+            }
+        };
         self.queue.lock().await.loaded(req);
         drop(pending);
         drop(load_guard);
@@ -2707,7 +2707,11 @@ impl AppState {
             // Fresh play → fresh history state (context/01 §registerPlayback).
             q.playback_ping = data.playback_ping.clone();
             self.new_play(&mut q);
-            q.duration = 0.0;
+            // A fade sends the new track's length when it starts, which can be before this, and
+            // mpv reports a duration only when it changes: zeroed here, it would stay 0 all song.
+            if !faded {
+                q.duration = 0.0;
+            }
             // Across a restart too: the restored track is announced before anything resolves it,
             // and a broadcast restored as an ordinary track came back with a seek bar (#424).
             if q.live || data.live {
@@ -2995,6 +2999,28 @@ impl AppState {
     async fn current_item(&self) -> Option<SongItem> {
         let q = self.queue.lock().await;
         q.items.get(q.current).cloned()
+    }
+
+    /// Write a rating onto every copy of the track in the queue, the pre-shuffle order included:
+    /// `remove_row` finds a row's copy there by equality, so a copy left stale would come back when
+    /// shuffle turns off. Answers whether a live row changed.
+    pub(crate) async fn set_queue_rating(&self, video_id: &str, rating: innertube::Rating) -> bool {
+        let mut q = self.queue.lock().await;
+        let q = &mut *q;
+        let mut changed = false;
+        for item in q.items.iter_mut().filter(|i| i.video_id == video_id) {
+            changed |= item.rating != Some(rating);
+            item.rating = Some(rating);
+        }
+        for item in q.shuffle_orig.iter_mut().flatten().filter(|i| i.video_id == video_id) {
+            item.rating = Some(rating);
+        }
+        changed
+    }
+
+    /// The track the windows show: the queue's (Topify has no device link to follow another's).
+    pub(crate) async fn shown_item(&self) -> Option<SongItem> {
+        self.current_item().await
     }
 
     /// [`loudness_gain`] for one track, honouring the `normalize_volume` setting. Off means mpv
@@ -3678,16 +3704,7 @@ impl AppState {
             }
             // Write it back to every copy in the queue as well: that is what the queue panel
             // renders, what `persist_queue` saves, and what the next `now-playing` emits.
-            let changed = {
-                let mut q = me.queue.lock().await;
-                let mut changed = false;
-                for item in q.items.iter_mut().filter(|i| i.video_id == video_id) {
-                    changed |= item.rating != Some(rating);
-                    item.rating = Some(rating);
-                }
-                changed
-            };
-            if !changed {
+            if !me.set_queue_rating(&video_id, rating).await {
                 return;
             }
             // Not persisted on purpose: `persist_fingerprint` excludes `rating`, and this runs on
