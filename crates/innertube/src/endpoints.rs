@@ -36,6 +36,9 @@ pub const FILTER_ARTIST: &str = "EgWKAQIgAWoKEAkQChAFEAMQBA%3D%3D";
 /// search understands it.
 pub const FILTER_LIVE_NOW: &str = "EgJAAQ%3D%3D";
 pub const FILTER_COMMUNITY_PLAYLIST: &str = "EgeKAQQoAEABagoQAxAEEAoQCRAF";
+/// The `params` on a personal mix card's Play button (`watchPlaylistEndpoint` on Home, read live
+/// 2026-12-05): with them `/next` deals a run of the mix, as YouTube Music's own Play does.
+pub const MIX_PLAY_PARAMS: &str = "wAEB";
 
 /// A comment's like/unlike/dislike/undislike and delete: `{context, actions: [<token>]}`.
 pub const COMMENT_ACTION_PATH: &str = "comment/perform_comment_action";
@@ -260,6 +263,18 @@ impl InnerTube {
         video_id: Option<&str>,
         playlist_id: Option<&str>,
     ) -> Result<NextResult, Error> {
+        self.next_with_params(metadata_client, video_id, playlist_id, None).await
+    }
+
+    /// [`InnerTube::next`] with a watch endpoint's `params`, the part that says what kind of play
+    /// it is (e.g. [`MIX_PLAY_PARAMS`]).
+    pub async fn next_with_params(
+        &self,
+        metadata_client: &YouTubeClient,
+        video_id: Option<&str>,
+        playlist_id: Option<&str>,
+        params: Option<&str>,
+    ) -> Result<NextResult, Error> {
         #[derive(Serialize)]
         #[serde(rename_all = "camelCase")]
         struct NextBody {
@@ -268,12 +283,15 @@ impl InnerTube {
             video_id: Option<String>,
             #[serde(skip_serializing_if = "Option::is_none")]
             playlist_id: Option<String>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            params: Option<String>,
             is_audio_only: bool,
         }
         let body = NextBody {
             context: self.context_for(metadata_client),
             video_id: video_id.map(str::to_owned),
             playlist_id: playlist_id.map(str::to_owned),
+            params: params.map(str::to_owned),
             is_audio_only: true,
         };
         let value = self.post("next", metadata_client, &body, true).await?;
@@ -2107,6 +2125,24 @@ mod tests {
             "a comments request must never wake the healer"
         );
         assert!(it.is_logged_in(), "and the session is untouched");
+    }
+
+    // --- next: a watch endpoint's params ride along only when asked for ---
+
+    #[tokio::test]
+    async fn next_with_params_sends_them_and_plain_next_sends_none() {
+        let server = MockServer::start(|_| (200, "{}".to_owned()));
+        let it = it_against(&server, false);
+        it.next_with_params(&web(), None, Some("RDTMAKx"), Some(MIX_PLAY_PARAMS)).await.unwrap();
+        it.next(&web(), None, Some("RDTMAKx")).await.unwrap();
+
+        let sent = server.requests();
+        let body = |i: usize| serde_json::from_str::<serde_json::Value>(&sent[i].body).unwrap();
+        assert!(sent.iter().all(|r| r.path.starts_with("/youtubei/v1/next")));
+        assert_eq!(body(0)["playlistId"], "RDTMAKx");
+        assert_eq!(body(0)["params"], "wAEB", "what YouTube Music's mix Play button sends");
+        assert!(body(0).get("videoId").is_none(), "a mix opens with no seed track");
+        assert!(body(1).get("params").is_none(), "plain next is unchanged");
     }
 
     /// A refusal comes back as the HTTP error it was, never as an expired session.

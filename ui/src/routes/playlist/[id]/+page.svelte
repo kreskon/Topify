@@ -83,6 +83,7 @@
 		openAddManyToPlaylist,
 		openShare,
 		playFrom,
+		playMix,
 		shuffleFrom,
 		shuffleModeFor,
 		startRadio,
@@ -981,6 +982,13 @@
 	async function playAll(start: number | null) {
 		if (!pl) return;
 		const pid = id;
+		// Play on a personal mix is a new run of it (`playMix`): these rows top-down opened on the
+		// same just-played songs every time. A sort picked here is an order asked for, so that one
+		// still plays the rows, and so does a run YouTube wouldn't deal.
+		if (start === null && sort === 'default' && !desc && api.isPersonalMix(pid)) {
+			if (await playMix(asItem())) return;
+			if (!pl || pid !== id) return;
+		}
 		// Resolve the clicked row to a track first: awaiting the walk can grow and re-sort the list
 		// under it, which would leave the index pointing at a different song.
 		const pick = start === null ? null : shown[start];

@@ -243,6 +243,10 @@ export const isLocalPlaylist = (id: string | undefined | null): boolean =>
  *  add to it (mirrors `is_mix` in state.rs). */
 export const isMixId = (id: string | undefined | null): boolean =>
 	!!id && id.replace(/^VL/, '').startsWith('RD');
+/** A mix YouTube builds for this account (`RDTMAK…`: "My Supermix", "My Mix 1"…), whose Play
+ *  goes through `playMix` (mirrors `personal_mix_id` in state.rs). */
+export const isPersonalMix = (id: string | undefined | null): boolean =>
+	!!id && id.replace(/^VL/, '').startsWith('RDTMAK');
 /** Anything with no YouTube item behind it: nothing to share, no radio, no account to save it to. */
 export const isLocalId = (id: string | undefined | null): boolean =>
 	!!id &&
@@ -983,6 +987,9 @@ export const playPlaylist = (
 	dynamic?: boolean
 ) =>
 	invoke<void>('play_playlist', { items, start, sourceId, sourceName, shuffle, continuation, dynamic });
+/** Play a personal mix (`isPersonalMix`) as a new run YouTube deals for it rather than the page's
+ *  rows (see `play_mix` in state.rs). `id` is the mix page's browseId; `name` titles the queue. */
+export const playMix = (id: string, name?: string) => invoke<void>('play_mix', { id, name });
 /**
  * Start a radio: an endless YouTube-generated queue seeded on this item. `id` is the videoId
  * (song) or browseId/playlistId (everything else) — Rust resolves it to a radio playlist, so the

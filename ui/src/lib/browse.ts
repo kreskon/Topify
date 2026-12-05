@@ -6,7 +6,15 @@ import * as api from './api';
 import type { ArtistPage, BrowseItem, SongItem } from './api';
 import { getCached, putCached } from './pagecache';
 import { t } from './i18n.svelte';
-import { enqueue, openAddManyToPlaylist, playFrom, playSong, toast, touchPick } from './player.svelte';
+import {
+	enqueue,
+	openAddManyToPlaylist,
+	playFrom,
+	playMix,
+	playSong,
+	toast,
+	touchPick
+} from './player.svelte';
 
 /**
  * A song card carries everything a queue entry needs; the ⋯ menus take this shape. The one mapping
@@ -86,6 +94,8 @@ export async function playItem(item: BrowseItem, shuffle = false): Promise<void>
 			const album = await api.getAlbum(item.id);
 			await playFrom(item, album.items, null, album.playlistId ?? undefined, shuffle);
 		} else {
+			// A personal mix's Play is a new run of it; its page only when YouTube wouldn't deal one.
+			if (!shuffle && api.isPersonalMix(item.id) && (await playMix(item))) return;
 			const pl = await api.getPlaylist(item.id);
 			// `sourceId` seeds autoplay off that playlist's radio. On Repeat is local, so there is
 			// no radio for it. Pass none and let autoplay seed off the last video instead. The

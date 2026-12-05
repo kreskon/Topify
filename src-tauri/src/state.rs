@@ -1782,6 +1782,42 @@ impl AppState {
         }
     }
 
+    /// Play a personal mix (`source_id` is its `VLRDTMAK…` page) the way YouTube Music's own Play
+    /// button does (and Metrolist's home card): a new run dealt by `/next`, in the order YouTube
+    /// deals it. The page itself kept opening on the songs just played from it, for days, so every
+    /// Play that queued the page started on the same few tracks (seen 2026-12-05).
+    /// Otherwise an ordinary queue from that page: same header, same autoplay past its end.
+    pub async fn play_mix(
+        self: &std::sync::Arc<Self>,
+        source_id: String,
+        name: Option<String>,
+    ) -> Result<(), String> {
+        if self.lt.is_guest().await {
+            self.emit_guest_hint();
+            return Ok(());
+        }
+        let mix = personal_mix_id(&source_id).ok_or("This is not a mix.")?;
+        let client = self.clients.get(innertube::METADATA_CLIENT).ok_or("no metadata client")?;
+        let params = Some(innertube::endpoints::MIX_PLAY_PARAMS);
+        let epoch = self.queue.lock().await.epoch;
+        let items = self
+            .it
+            .next_with_params(client, None, Some(mix), params)
+            .await
+            .map_err(|e| e.to_string())?
+            .items;
+        if items.is_empty() {
+            return Err("YouTube sent this mix back empty.".into());
+        }
+        // Another queue started while YouTube dealt (a row, Shuffle, this Play pressed twice):
+        // leave it playing rather than replace it with this one.
+        if self.queue.lock().await.epoch != epoch {
+            return Ok(());
+        }
+        self.play_tracks(items, None, Some(source_id), name, false, None, None).await;
+        Ok(())
+    }
+
     /// Start a radio (context/08): an endless YouTube-generated queue seeded on a song, artist,
     /// album or playlist. `kind` is one of `song` / `artist` / `album` / `playlist` and `id` the
     /// matching videoId or browseId; `name` is what the queue header calls it.
@@ -6319,6 +6355,14 @@ fn is_mix(source_id: Option<&str>) -> bool {
     source_id.is_some_and(|id| id.strip_prefix("VL").unwrap_or(id).starts_with("RD"))
 }
 
+/// The `RDTMAK…` id of a mix YouTube builds for this account ("My Supermix", "My Mix 1"…), from
+/// its page's `VL…` browseId or bare. Not every `RD…` list: an editorial `RDCLAK…` one is a fixed
+/// playlist, and asking `/next` for it would deal a radio instead of its tracks.
+fn personal_mix_id(source_id: &str) -> Option<&str> {
+    let id = source_id.strip_prefix("VL").unwrap_or(source_id);
+    id.starts_with("RDTMAK").then_some(id)
+}
+
 /// The YouTube playlist a queue's `source_id` names, to ask `/next` about (#542). Not a playlist
 /// on this machine, nor a mix (YouTube generated its rows), nor an album, whose page already
 /// pairs its rows (`InnerTube::album`).
@@ -6759,11 +6803,11 @@ mod tests {
         drop_duplicates, enqueue_at, format_duration, freshen, get_url, guest_insert_index,
         history_threshold, interleave_suggestions, is_mix, karaoke_prepare_request,
         loading_current, loudness_gain, merge_radio, next_index, parse_duration_ms,
-        persist_fingerprint, playlist_context, prefer_version, prev_track_title, put_url,
-        queue_fingerprint, radio_seed_for, retain_upcoming, shuffle_new_queue, shuffle_upcoming,
-        splice_radio_into, suggestion_anchor, swap_version, trim_played, twin_position, unshuffled,
-        upcoming_queued, LoadInFlight, QueueState, RepeatMode, Shuffle, VideoUrls, KEEP_PLAYED,
-        LOCAL_PLAYLIST_PREFIX, MAX_BOOST_DB,
+        persist_fingerprint, personal_mix_id, playlist_context, prefer_version, prev_track_title,
+        put_url, queue_fingerprint, radio_seed_for, retain_upcoming, shuffle_new_queue,
+        shuffle_upcoming, splice_radio_into, suggestion_anchor, swap_version, trim_played,
+        twin_position, unshuffled, upcoming_queued, LoadInFlight, QueueState, RepeatMode, Shuffle,
+        VideoUrls, KEEP_PLAYED, LOCAL_PLAYLIST_PREFIX, MAX_BOOST_DB,
     };
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -8131,6 +8175,18 @@ mod tests {
         assert_eq!(radio_seed_for(None), None);
         // A playlist on this machine has no YouTube radio: autoplay seeds off the last track.
         assert_eq!(radio_seed_for(Some(format!("{LOCAL_PLAYLIST_PREFIX}7"))), None);
+    }
+
+    #[test]
+    fn personal_mix_id_is_only_the_account_built_mixes() {
+        // "My Supermix", "My Mix 1"…: reached as the VL browseId or bare.
+        assert_eq!(personal_mix_id("VLRDTMAK5uy_x"), Some("RDTMAK5uy_x"));
+        assert_eq!(personal_mix_id("RDTMAK5uy_x"), Some("RDTMAK5uy_x"));
+        // An editorial RDCLAK list is a fixed playlist: /next would turn it into a radio.
+        assert_eq!(personal_mix_id("VLRDCLAK5uy_x"), None);
+        assert_eq!(personal_mix_id("VLPL123"), None);
+        assert_eq!(personal_mix_id("VLLM"), None);
+        assert_eq!(personal_mix_id(&format!("{LOCAL_PLAYLIST_PREFIX}7")), None);
     }
 
     #[test]
