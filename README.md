@@ -9,7 +9,7 @@
 
 Native and light: Rust and Tauri, no Electron, no ads in your music.
 
-**[Download](https://github.com/kreskon/Topify/releases/latest)** &nbsp;·&nbsp; [Website](https://kreskon.github.io/Topify/) &nbsp;·&nbsp; [What's new](https://github.com/kreskon/Topify/releases)
+**[Download](https://github.com/kreskon/Topify/releases/latest)** &nbsp;·&nbsp; [Website](https://topify.kreskon.com/) &nbsp;·&nbsp; [What's new](https://github.com/kreskon/Topify/releases)
 
 [![Release](https://img.shields.io/github/v/release/kreskon/Topify?style=flat-square&label=release&color=ff54a5)](https://github.com/kreskon/Topify/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/kreskon/Topify/total?style=flat-square&color=2a2730)](https://github.com/kreskon/Topify/releases)
