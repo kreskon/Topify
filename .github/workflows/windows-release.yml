@@ -544,6 +544,34 @@ jobs:
           REQUIRED_PLATFORMS='["darwin-aarch64","linux-x86_64","windows-x86_64"]'
           retry 3 fetch_manifest final
           HAVE="$(jq -c '.platforms | keys' final/latest.json)"
+          # The merge above reads back only this leg's own key, and only once, so a leg that fetched
+          # the manifest before another leg uploaded can write after that leg's check and drop its
+          # entry for good: v0.5.2's Linux leg did that to darwin-aarch64, and the release sat
+          # un-Latest until macOS was re-dispatched. An entry is nothing but an updater signature
+          # and its artifact's URL, and every leg attaches both before it gets here (the artifact
+          # first), so once all three signatures are on the release the manifest is written whole
+          # from them. Whichever leg gets here last sees all three; legs that tie write the same.
+          if [ "$HAVE" != "$REQUIRED_PLATFORMS" ]; then
+            rm -rf sigs && retry 3 gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.sig' --dir sigs
+            entry() { # entry <platform> <artifact suffix>: its manifest entry, from the attached .sig
+              local sig
+              for sig in sigs/*"$2".sig; do
+                [ -f "$sig" ] || return 1
+                jq -n --arg p "$1" --arg s "$(cat "$sig")" \
+                  --arg u "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$(basename "$sig" .sig)" \
+                  '{($p): {signature: $s, url: $u}}'
+                return
+              done
+            }
+            if ENTRIES="$(entry darwin-aarch64 _aarch64.app.tar.gz && entry linux-x86_64 _amd64.AppImage \
+                && entry windows-x86_64 _x64-setup.exe)"; then
+              jq --argjson e "$(jq -s add <<<"$ENTRIES")" '.platforms = $e' final/latest.json > latest.json
+              retry 3 upload latest.json
+              retry 3 fetch_manifest final
+              HAVE="$(jq -c '.platforms | keys' final/latest.json)"
+              echo "rebuilt latest.json from the attached signatures: $HAVE"
+            fi
+          fi
           if [ "$HAVE" != "$REQUIRED_PLATFORMS" ]; then
             echo "::notice::not promoting yet, latest.json carries $HAVE and needs $REQUIRED_PLATFORMS"
             exit 0
