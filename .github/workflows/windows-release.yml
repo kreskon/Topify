@@ -551,20 +551,35 @@ jobs:
           # and its artifact's URL, and every leg attaches both before it gets here (the artifact
           # first), so once all three signatures are on the release the manifest is written whole
           # from them. Whichever leg gets here last sees all three; legs that tie write the same.
+          # Anything short of that (a .sig still uploading, one not there yet) writes nothing and
+          # falls through to the "not promoting yet" below, as before.
           if [ "$HAVE" != "$REQUIRED_PLATFORMS" ]; then
-            rm -rf sigs && retry 3 gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.sig' --dir sigs
+            fetch_sigs() { # the release's asset list and every .sig on it, into a fresh sigs/
+              rm -rf sigs && mkdir sigs \
+                && gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate --jq '.[]' > sigs/assets.jsonl \
+                && gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.sig' --dir sigs
+            }
             entry() { # entry <platform> <artifact suffix>: its manifest entry, from the attached .sig
-              local sig
+              local sig name
               for sig in sigs/*"$2".sig; do
                 [ -f "$sig" ] || return 1
+                name="$(basename "$sig" .sig)"
+                # The .sig has to be newer than a finished upload of its artifact. upload() deletes
+                # and re-posts the artifact before it replaces the .sig, so a leg re-dispatched
+                # beside this one leaves last run's .sig next to a new or half-sent binary.
+                jq -se --arg a "$name" --arg s "$name.sig" \
+                  'map(select(.state == "uploaded")) as $up
+                   | ([$up[] | select(.name == $a) | .updated_at][0]) as $art
+                   | ([$up[] | select(.name == $s) | .updated_at][0]) as $sig
+                   | $art != null and $sig != null and $sig >= $art' sigs/assets.jsonl > /dev/null || return 1
                 jq -n --arg p "$1" --arg s "$(cat "$sig")" \
-                  --arg u "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$(basename "$sig" .sig)" \
+                  --arg u "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$name" \
                   '{($p): {signature: $s, url: $u}}'
                 return
               done
             }
-            if ENTRIES="$(entry darwin-aarch64 _aarch64.app.tar.gz && entry linux-x86_64 _amd64.AppImage \
-                && entry windows-x86_64 _x64-setup.exe)"; then
+            if retry 3 fetch_sigs && ENTRIES="$(entry darwin-aarch64 _aarch64.app.tar.gz \
+                && entry linux-x86_64 _amd64.AppImage && entry windows-x86_64 _x64-setup.exe)"; then
               jq --argjson e "$(jq -s add <<<"$ENTRIES")" '.platforms = $e' final/latest.json > latest.json
               retry 3 upload latest.json
               retry 3 fetch_manifest final
