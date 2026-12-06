@@ -408,6 +408,13 @@ pub fn restore(db: &Db, b: &Backup, kinds: &[String]) -> Result<Restored, String
         if let Some(p) = b.playlists.as_ref().filter(|_| want("playlists")) {
             conn.execute("DELETE FROM local_playlist_tracks", [])?;
             conn.execute("DELETE FROM local_playlists", [])?;
+            // What this install keyed by its own playlists' ids (their artwork, a Spotify link that
+            // keeps one updated) goes with them, or it lands on the restored playlist taking the
+            // same id. GLOB, not LIKE: `_` is a wildcard there.
+            conn.execute(
+                "DELETE FROM settings WHERE key GLOB 'playlist_cover:LOCALPLAYLIST:*'                  OR key GLOB 'spotify_source:LOCALPLAYLIST:*'",
+                [],
+            )?;
             for pl in &p.playlists {
                 conn.execute(
                     "INSERT INTO local_playlists(id, title, description, created_at, updated_at) \
@@ -690,6 +697,37 @@ mod tests {
         }
         assert_eq!(target.get_setting("session_cookie").as_deref(), Some("SID=mine"));
         assert_eq!(target.get_setting("queue_json").as_deref(), Some("[1]"));
+    }
+
+    /// A restored playlist keeps its id, so a row this install keyed by a local playlist's id (its
+    /// artwork, its Spotify link that keeps it updated) would land on whichever restored playlist
+    /// took that id, and a Spotify sync would then rewrite it.
+    #[test]
+    fn a_playlists_restore_drops_rows_keyed_by_this_installs_playlist_ids() {
+        let source = db();
+        seed(&source);
+        let text = serde_json::to_string(
+            &export(&source, &["playlists".to_owned()], BTreeMap::new()).unwrap(),
+        )
+        .unwrap();
+        let target = db();
+        target.set_setting("playlist_cover:LOCALPLAYLIST:7", "C:/covers/mine.png");
+        target.set_setting("playlist_cover:LOCALPLAYLIST:7:synced", "1");
+        target.set_setting("spotify_source:LOCALPLAYLIST:7", "{\"url\":\"mine\"}");
+        target.set_setting("playlist_cover:PLonline", "C:/covers/online.png");
+        target.set_setting("spotify_source:PLonline", "{\"url\":\"online\"}");
+
+        restore(&target, &parse(&text).unwrap(), &["playlists".to_owned()]).unwrap();
+
+        for key in [
+            "playlist_cover:LOCALPLAYLIST:7",
+            "playlist_cover:LOCALPLAYLIST:7:synced",
+            "spotify_source:LOCALPLAYLIST:7",
+        ] {
+            assert_eq!(target.get_setting(key), None, "{key} belonged to the replaced playlist");
+        }
+        assert!(target.get_setting("playlist_cover:PLonline").is_some(), "a YouTube playlist's");
+        assert!(target.get_setting("spotify_source:PLonline").is_some());
     }
 
     #[test]

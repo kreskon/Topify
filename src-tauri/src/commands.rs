@@ -3103,6 +3103,11 @@ pub async fn backup_restore(
 ) -> Result<crate::backup::Restored, String> {
     let text = std::fs::read_to_string(&path).map_err(|_| "unreadable".to_owned())?;
     let backup = crate::backup::parse(&text)?;
+    // The play being heard keeps its `listens` row id, which a restored history can give to
+    // another play, and the exit flush would write this one's seconds into it: close it first.
+    if kinds.iter().any(|k| k == "history") {
+        state.end_listen();
+    }
     crate::backup::restore(&state.db, &backup, &kinds)
 }
 
