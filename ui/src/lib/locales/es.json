@@ -643,13 +643,17 @@
 			"off": "Apagado",
 			"rebind": "Reasignar",
 			"recording": "Mantén un modificador + tecla...",
-			"wayland_hint": "Puede que no funcione en GNOME (Wayland).",
+			"wayland_hint": "En Wayland esto solo funciona mientras Topify está en primer plano. Para usarlo desde cualquier lugar, copia su comando y asígnale una tecla en la configuración de tu escritorio.",
+			"hyprland_hint": "En Hyprland estas solo funcionan con Topify en primer plano. Para usar uno en donde sea, copia su línea a hyprland.lua.",
+			"copy_command": "Copiar comando",
+			"copied": "Copiado",
 			"clear": "Limpiar atajo",
 			"reset": "Restablecer valores predeterminados",
 			"conflict": "Este atajo ya está asignado a \"{action}\"",
 			"failed_register": "No se pudo registrar el atajo con el sistema (puede estar en uso por otra aplicación)",
 			"section_playback": "Reproducción",
 			"section_audio": "Audio",
+			"section_library": "Biblioteca",
 			"section_window": "Ventana",
 			"action_play_pause": "Reproducir / Pausa",
 			"action_play_pause_hint": "Alterna entre reproducir y pausar.",
@@ -671,6 +675,13 @@
 			"action_toggle_shuffle_hint": "Cambia la cola entre aleatorio, aleatorio dinámico o desactivado.",
 			"action_toggle_repeat": "Repetición",
 			"action_toggle_repeat_hint": "Modo de repetición: desactivado, todo, uno.",
+			"action_toggle_playlist": "Añadir / quitar de la playlist",
+			"action_toggle_playlist_hint": "Añade la canción actual a la playlist señalada, o presiona otra vez para quitarla.",
+			"target_playlist": "Playlist objetivo",
+			"target_playlist_hint": "Playlist usada por el atajo de añadir / quitar.",
+			"target_playlist_none": "Ninguna",
+			"playlist_notify": "Mostrar notificación",
+			"playlist_notify_hint": "Muestra una notificación cuando se añada o quite una canción.",
 			"action_show_app": "Mostrar la aplicación",
 			"action_show_app_hint": "Muestra la ventana de Topify en primer plano."
 		},
@@ -1075,6 +1086,7 @@
 		"about": {
 			"boidu": "La base de datos Better Lyrics. Palabra por palabra, para canciones buscadas anteriormente.",
 			"lyricsplus": "Letras de Apple Music. Palabra por palabra, con la romanización oficial de Apple.",
+			"lrcred": "Letras sincronizadas por pista, palabra por palabra si están disponibles.",
 			"lrclib": "Biblioteca abierta de letras sincronizadas. La cobertura mas amplia.",
 			"youtube": "Letras oficiales de YouTube Music, cuando estén licenciadas.",
 			"netease": "Gran catalogo chino. Agrega traducciones en chino bajo muchas canciones.",
@@ -1086,7 +1098,8 @@
 		"text_size_hint": "Hace las letras musicales más grandes o más pequeñas",
 		"text_size_larger": "Texto más grande",
 		"text_size_smaller": "Texto más pequeño",
-		"unison_rate": "Valora estas letras en Unison"
+		"unison_rate": "Valora estas letras en Unison",
+		"lrcred_view": "Letras de Lrc.Red"
 	},
 	"queue": {
 		"title": "Cola"
