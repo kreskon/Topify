@@ -2426,6 +2426,8 @@ impl AppState {
             tracing::info!("track failed while the next one loads, ignored");
             return true;
         }
+        // A dead track is not on air: its retry fades in over whatever is still heard, if anything.
+        *self.on_air.lock().unwrap() = None;
         let (video_id, client, already_retried) = {
             let q = self.queue.lock().await;
             let vid = q.items.get(q.current).map(|i| i.video_id.clone());
@@ -2666,7 +2668,11 @@ impl AppState {
         // reload and cuts, or the song fades into itself (#920). Matched in place: a
         // `player::Error` held in a binding makes this future !Send.
         let gain = self.track_gain(data.loudness_db);
-        let reload = reloads_on_air(self.on_air.lock().unwrap().as_deref(), &item);
+        let reload = reloads_on_air(
+            self.on_air.lock().unwrap().as_deref(),
+            &item,
+            self.player.change_opening(),
+        );
         let faded = match if reload {
             self.player.load(&play_u, &data.headers, gain, seek, data.live).map(|()| false)
         } else {
@@ -2678,7 +2684,8 @@ impl AppState {
                 return false;
             }
         };
-        // Under `load_guard`, so a second click that resolves fast sees this track as on air.
+        // Under `load_guard`, so a second click that resolves fast sees this track as on air
+        // (`change_opening` tells that apart from a track already heard).
         *self.on_air.lock().unwrap() = Some(item.video_id.clone());
         self.queue.lock().await.loaded(req);
         drop(pending);
@@ -6476,8 +6483,11 @@ fn format_duration(ms: i64) -> String {
 
 /// Whether loading `item` reloads the track on air: the same video, or its other version (the
 /// song/video switch has already swapped the row, so the one playing is its `counterpart`).
-fn reloads_on_air(on_air: Option<&str>, item: &SongItem) -> bool {
-    on_air.is_some_and(|id| id == item.video_id || item.counterpart.as_deref() == Some(id))
+/// Never while a manual change is still opening (`change_opening`): `on_air` names that change,
+/// and the track heard is still the one before it, so a second click on it fades in again.
+fn reloads_on_air(on_air: Option<&str>, item: &SongItem, change_opening: bool) -> bool {
+    !change_opening
+        && on_air.is_some_and(|id| id == item.video_id || item.counterpart.as_deref() == Some(id))
 }
 
 /// Trade a row's id for its `counterpart` (#442), keeping the old one as the way back. False when
@@ -6911,10 +6921,14 @@ mod tests {
             counterpart: Some("video".into()),
             ..Default::default()
         };
-        assert!(reloads_on_air(Some("audio"), &song), "the song playing, clicked again");
-        assert!(reloads_on_air(Some("video"), &song), "its other version, from the switch");
-        assert!(!reloads_on_air(Some("other"), &song), "another track");
-        assert!(!reloads_on_air(None, &song), "nothing on air");
+        assert!(reloads_on_air(Some("audio"), &song, false), "the song playing, clicked again");
+        assert!(reloads_on_air(Some("video"), &song, false), "its other version, from the switch");
+        assert!(!reloads_on_air(Some("other"), &song, false), "another track");
+        assert!(!reloads_on_air(None, &song, false), "nothing on air");
+        assert!(
+            !reloads_on_air(Some("audio"), &song, true),
+            "clicked again while it still opens: the track heard is the one before it"
+        );
     }
 
     /// The whole point of the video-URL map is answering a reopen without a round trip, so a live

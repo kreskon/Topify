@@ -876,6 +876,12 @@ impl Player {
         Ok(())
     }
 
+    /// A manual change's track is still opening, so the track heard is the one before it: the
+    /// app's "on air" record already names the new one.
+    pub fn change_opening(&self) -> bool {
+        self.decks.manual_fade_ms.load(Ordering::Acquire) > 0
+    }
+
     /// True when mpv has nothing loaded (playlist exhausted or the last load failed). The
     /// orchestrator uses this after a track ends/fails to tell "gaplessly advanced into the
     /// lookahead" apart from "stalled — load the next track explicitly".
