@@ -3,6 +3,7 @@
 mod appicon;
 mod audioproxy;
 mod autopause;
+mod backup;
 mod blocked;
 mod cipher;
 mod commands;
@@ -1658,6 +1659,10 @@ pub fn run() {
             commands::choose_lyrics_source,
             commands::set_lyrics_offset,
             commands::lyrics_providers,
+            commands::backup_export,
+            commands::backup_live,
+            commands::backup_manifest,
+            commands::backup_restore,
             commands::lastfm_connect,
             commands::lastfm_disconnect,
             commands::lastfm_status,

@@ -4967,7 +4967,7 @@ impl AppState {
     }
 
     /// A new track starts: settle the play before it and count this one from zero.
-    fn end_listen(&self) {
+    pub(crate) fn end_listen(&self) {
         let mut l = self.listen.lock().unwrap();
         self.save_listen(&mut l);
         *l = Listen::default();
