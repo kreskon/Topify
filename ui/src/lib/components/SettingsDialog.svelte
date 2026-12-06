@@ -15,7 +15,9 @@
 		TriangleExclamationPoint,
 		ExternalLink,
 		Search,
-		ChevronRight
+		ChevronRight,
+		Download,
+		Upload
 	} from '@lucide/svelte';
 	import { Discord, LastFm, type AppIcon } from '$lib/icons';
 	import Icon from '$lib/icons/Icon.svelte';
@@ -1223,6 +1225,18 @@
 										tall: true
 									})}
 								{/each}
+								{@render row({
+									title: t('settings.data.backup_export'),
+									desc: t('settings.data.backup_export_hint'),
+									control: backupExportButton,
+									tall: true
+								})}
+								{@render row({
+									title: t('settings.data.backup_restore'),
+									desc: t('settings.data.backup_restore_hint'),
+									control: backupRestoreButton,
+									tall: true
+								})}
 							</div>
 						</section>
 					{:else if tab === 'about'}
@@ -1359,6 +1373,24 @@
 {#snippet playOnStartSwitch()}<Switch checked={playOnStartOn} onCheckedChange={setPlayOnStart} />{/snippet}
 {#snippet autostartSwitch()}<Switch checked={autostartOn} onCheckedChange={setAutostart} />{/snippet}
 {#snippet startMinimizedSwitch()}<Switch checked={startMinimizedOn} onCheckedChange={setStartMinimized} />{/snippet}
+{#snippet backupExportButton()}<Button
+		variant="outline"
+		size="xs"
+		class="h-7 gap-1.5 px-2.5"
+		onclick={() => (ui.backupMode = 'export')}
+	>
+		<Download class="h-3.5 w-3.5" />
+		{t('settings.data.backup_export_action')}
+	</Button>{/snippet}
+{#snippet backupRestoreButton()}<Button
+		variant="outline"
+		size="xs"
+		class="h-7 gap-1.5 px-2.5"
+		onclick={() => (ui.backupMode = 'restore')}
+	>
+		<Upload class="h-3.5 w-3.5" />
+		{t('settings.data.backup_restore_action')}
+	</Button>{/snippet}
 {#snippet systemTitlebarSwitch()}<Switch
 		checked={systemTitlebarOn}
 		onCheckedChange={setSystemTitlebar}
