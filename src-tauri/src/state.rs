@@ -131,6 +131,9 @@ pub struct AppState {
     /// Latest mpv position (f64 bits) + wall-clock secs of the last DB write, for throttled
     /// resume-position persistence.
     latest_position: AtomicU64,
+    /// The video the player was last handed, at a load or a gapless advance: the one on air. A
+    /// load of it again (a second click, the song/video switch) cuts instead of fading (#920).
+    on_air: std::sync::Mutex<Option<String>>,
     last_pos_persist: AtomicU64,
     /// Wall-clock secs of the last position push to the OS media controls (throttled ~1s).
     last_media_push: AtomicU64,
@@ -753,6 +756,7 @@ impl AppState {
             pending_seek: std::sync::Mutex::new(None),
             video_urls: std::sync::Mutex::new(std::collections::HashMap::new()),
             latest_position: AtomicU64::new(0),
+            on_air: std::sync::Mutex::new(None),
             last_pos_persist: AtomicU64::new(0),
             last_media_push: AtomicU64::new(0),
             last_media_state: std::sync::Mutex::new(None),
@@ -2422,6 +2426,8 @@ impl AppState {
             tracing::info!("track failed while the next one loads, ignored");
             return true;
         }
+        // A dead track is not on air: its retry fades in over whatever is still heard, if anything.
+        *self.on_air.lock().unwrap() = None;
         let (video_id, client, already_retried) = {
             let q = self.queue.lock().await;
             let vid = q.items.get(q.current).map(|i| i.video_id.clone());
@@ -2658,15 +2664,29 @@ impl AppState {
             engine.set_playing_stream(None);
         }
         // Every change of track lands here, so this is where one fades in over the track playing
-        // (#488). Matched in place: a `player::Error` held in a binding makes this future !Send.
+        // (#488). A load of the track on air (a second click on it, the song/video switch) is a
+        // reload and cuts, or the song fades into itself (#920). Matched in place: a
+        // `player::Error` held in a binding makes this future !Send.
         let gain = self.track_gain(data.loudness_db);
-        let faded = match self.player.load_fading(&play_u, &data.headers, gain, seek, data.live) {
+        let reload = reloads_on_air(
+            self.on_air.lock().unwrap().as_deref(),
+            &item,
+            self.player.change_opening(),
+        );
+        let faded = match if reload {
+            self.player.load(&play_u, &data.headers, gain, seek, data.live).map(|()| false)
+        } else {
+            self.player.load_fading(&play_u, &data.headers, gain, seek, data.live)
+        } {
             Ok(faded) => faded,
             Err(e) => {
                 self.emit_error(&item.video_id, &e.to_string());
                 return false;
             }
         };
+        // Under `load_guard`, so a second click that resolves fast sees this track as on air
+        // (`change_opening` tells that apart from a track already heard).
+        *self.on_air.lock().unwrap() = Some(item.video_id.clone());
         self.queue.lock().await.loaded(req);
         drop(pending);
         drop(load_guard);
@@ -3800,6 +3820,7 @@ impl AppState {
     }
 
     fn emit_now_playing(&self, item: &SongItem, stream_client: &str, live: bool) {
+        *self.on_air.lock().unwrap() = Some(item.video_id.clone());
         let _ = self.app.emit("now-playing", Self::now_playing_json(item, stream_client, live));
         let _ = self.app.emit("playback-state", "playing");
         // Push the same metadata to the OS media widget (context/16) and Discord.
@@ -6460,6 +6481,15 @@ fn format_duration(ms: i64) -> String {
     }
 }
 
+/// Whether loading `item` reloads the track on air: the same video, or its other version (the
+/// song/video switch has already swapped the row, so the one playing is its `counterpart`).
+/// Never while a manual change is still opening (`change_opening`): `on_air` names that change,
+/// and the track heard is still the one before it, so a second click on it fades in again.
+fn reloads_on_air(on_air: Option<&str>, item: &SongItem, change_opening: bool) -> bool {
+    !change_opening
+        && on_air.is_some_and(|id| id == item.video_id || item.counterpart.as_deref() == Some(id))
+}
+
 /// Trade a row's id for its `counterpart` (#442), keeping the old one as the way back. False when
 /// there is none.
 pub(crate) fn swap_version(item: &mut SongItem) -> bool {
@@ -6846,10 +6876,10 @@ mod tests {
         history_threshold, interleave_suggestions, is_mix, karaoke_prepare_request,
         loading_current, loudness_gain, merge_radio, next_index, parse_duration_ms,
         persist_fingerprint, personal_mix_id, playlist_context, prefer_version, prev_track_title,
-        put_url, queue_fingerprint, radio_seed_for, retain_upcoming, shuffle_new_queue,
-        shuffle_upcoming, splice_radio_into, suggestion_anchor, swap_version, trim_played,
-        twin_position, unshuffled, upcoming_queued, LoadInFlight, QueueState, RepeatMode, Shuffle,
-        VideoUrls, KEEP_PLAYED, LOCAL_PLAYLIST_PREFIX, MAX_BOOST_DB,
+        put_url, queue_fingerprint, radio_seed_for, reloads_on_air, retain_upcoming,
+        shuffle_new_queue, shuffle_upcoming, splice_radio_into, suggestion_anchor, swap_version,
+        trim_played, twin_position, unshuffled, upcoming_queued, LoadInFlight, QueueState,
+        RepeatMode, Shuffle, VideoUrls, KEEP_PLAYED, LOCAL_PLAYLIST_PREFIX, MAX_BOOST_DB,
     };
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -6880,6 +6910,25 @@ mod tests {
         // A new one starts with nobody's.
         let (identity, id) = super::persisted_choice(&db, c);
         assert!(identity.is_none() && id.is_none());
+    }
+
+    /// #920: a second click on the song playing, or its song/video switch, reloads what is on air
+    /// and cuts; only another track fades in over it (#488).
+    #[test]
+    fn only_another_track_fades_in() {
+        let song = innertube::SongItem {
+            video_id: "audio".into(),
+            counterpart: Some("video".into()),
+            ..Default::default()
+        };
+        assert!(reloads_on_air(Some("audio"), &song, false), "the song playing, clicked again");
+        assert!(reloads_on_air(Some("video"), &song, false), "its other version, from the switch");
+        assert!(!reloads_on_air(Some("other"), &song, false), "another track");
+        assert!(!reloads_on_air(None, &song, false), "nothing on air");
+        assert!(
+            !reloads_on_air(Some("audio"), &song, true),
+            "clicked again while it still opens: the track heard is the one before it"
+        );
     }
 
     /// The whole point of the video-URL map is answering a reopen without a round trip, so a live
