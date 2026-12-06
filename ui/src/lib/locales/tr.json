@@ -1427,6 +1427,23 @@
 		"when": "Dinlediğiniz zamanlar",
 		"on_device": "Bu cihazda, Topify'te dinlediklerinizden hesaplanır. Herhangi bir yere bir şey gönderilmez."
 	},
+	"recap": {
+		"title": "{year} Özeti",
+		"close": "Özeti Kapat",
+		"previous": "Önceki",
+		"next": "Sonraki",
+		"intro_kicker": "Topify Yılın Özeti",
+		"intro_title": "Senin yılına geriye dönük bir bakış.",
+		"intro_partial": "{date} tarihinde Topify’i ilk kez dinlediğiniz andan itibaren sayıldı.",
+		"intro_sticker": "{count} şarkı",
+		"start": "Hadi başlayalım",
+		"first_kicker": "Birinci gün",
+		"first_lead": "Her şey bununla başladı",
+		"time_repeat": "“{song}” şarkısını arka arkaya {count} kez çalacak kadar uzun.",
+		"guess_kicker": "Küçük bir soru",
+		"guess_title": "Sizin için yılın şarkısı hangisiydi?",
+		"guess_right": "Tam isabet. Kendini çok iyi tanıyorsun."
+	},
 	"columns": {
 		"title": "Başlık",
 		"album": "Albüm",

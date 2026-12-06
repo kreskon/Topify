@@ -1331,6 +1331,9 @@
 			"slot_failed": "Vorbereitung nicht möglich",
 			"quality": "Qualität",
 			"settings": "Karaoke-Einstellungen"
+		},
+		"setup": {
+			"title": "Einstellungen Karaoke"
 		}
 	}
 }
