@@ -43,7 +43,9 @@ const UNSPACED = /[぀-ヿ㐀-䶿一-鿿豈-﫿฀-໿က-႟ក-៿]/;
  *  any two is one group. That is a word a provider files as syllables ("Psilo", "cybin "), so it
  *  moves down whole instead of leaving "Psilo" at the end of the line. A run in a script written
  *  without spaces stays split at its pieces: a Japanese line has no spaces at all, and one box
- *  there would overflow the panel instead of wrapping. */
+ *  there would overflow the panel instead of wrapping. A piece ending in a hyphen ends its box
+ *  too, where plain text could break as well: a long stutter like "Shu-|uh-|uh-" wraps after a
+ *  hyphen instead of running off the edge (#954). */
 export function groups(words: LyricWord[]): LyricWord[][] {
 	const out: LyricWord[][] = [];
 	for (const word of words) {
@@ -51,7 +53,7 @@ export function groups(words: LyricWord[]): LyricWord[][] {
 		const prev = run?.[run.length - 1];
 		const glued =
 			prev !== undefined &&
-			!/\s$/.test(prev.text) &&
+			!/[\s\-\u2010\u2013]$/.test(prev.text) &&
 			!/^\s/.test(word.text) &&
 			!UNSPACED.test(prev.text) &&
 			!UNSPACED.test(word.text);
