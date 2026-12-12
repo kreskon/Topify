@@ -1065,6 +1065,7 @@
 			"status_disconnected": "Đã ngắt kết nối",
 			"err_enter_name": "Vui lòng nhập tên trước",
 			"err_paste_code": "Hãy dán mã mời bạn bè đã gửi",
+			"err_already_in_room": "Hãy rời phòng hiện tại trước khi tham gia phòng khác",
 			"subtitle": "Nghe cùng một bài hát, tại cùng một thời điểm với bất kỳ ai.",
 			"host_blurb": "Bạn sẽ nhận được một mã ngắn để chia sẻ. Bất kỳ ai tham gia sẽ nghe chính xác những gì bạn đang nghe, hoàn toàn đồng bộ.",
 			"share_hint": "Gửi mã này cho những người bạn muốn nghe cùng.",
@@ -1074,11 +1075,13 @@
 			"approve": "Chấp nhận",
 			"decline": "Từ chối",
 			"auto_admit": "Cho phép bất kỳ ai có mã vào phòng",
+			"allow_guests": "Cho phép mọi người điều khiển phát nhạc",
 			"user_joined": "{user} đã tham gia",
 			"queue_it": "Thêm vào hàng đợi",
 			"dismiss": "Bỏ qua",
 			"alone_hint": "Chưa có ai khác. Hãy chia sẻ mã ở trên để mời mọi người vào phòng.",
 			"copy_code": "Sao chép mã",
+			"copy_link": "Sao chép liên kết",
 			"copied": "Đã sao chép"
 		},
 		"new_playlist": {

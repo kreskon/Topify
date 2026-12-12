@@ -1003,6 +1003,7 @@
 			"copy_code": "Copiar código",
 			"copied": "Copiado",
 			"auto_admit": "Permitir entrada com código",
+			"allow_guests": "Deixe todos controlar a reprodução",
 			"user_joined": "{user} entrou"
 		},
 		"new_playlist": {

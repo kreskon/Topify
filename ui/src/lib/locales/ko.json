@@ -1031,6 +1031,7 @@
 			"approve": "참여 수락",
 			"decline": "참여 거절",
 			"auto_admit": "초대 코드가 있는 사람 모두 자동 수락",
+			"allow_guests": "모든 참여자에게 재생 제어 허용",
 			"user_joined": "{user} 님이 참여했습니다",
 			"queue_it": "대기열에 추가",
 			"dismiss": "닫기",

@@ -436,6 +436,7 @@
 			"zoom_hint": "Penceredeki her şeyi ölçeklendirir. Yakınlaştırma kısayolları da bunu değiştirir ve uygulama yeniden başlatıldığında hatırlanır.",
 			"mode": "Aydınlık veya karanlık",
 			"mode_hint": "Sistem bilgisayarınızın ayarını takip eder ve ona göre değiştirir.",
+			"match": "Diğer cihazlarım ile eşleştir",
 			"mode_light": "Aydınlık",
 			"mode_dark": "Karanlık",
 			"mode_system": "Sistem",
@@ -811,7 +812,13 @@
 			"intro": "Telefonunuzdaki Topify'le eşleştirin: Cihazlar birbirini kontrol edebilir ve müzik seçtiğiniz cihazda çalar.",
 			"linked": "Eşleştirildi",
 			"unlink_desc": "Artık bu bilgisayarı kontrol edemeyecek. Yeni bir kodla yeniden eşleştirebilirsiniz.",
-			"unreachable": "Sunucuya ulaşılamıyor.İnternet bağlantınızı kontrol edin ve tekrar deneyin; VPN veya güvenlik duvarı engelliyor olabilir."
+			"share": "Geçmişi ve aramaları paylaş",
+			"share_hint": "İki cihazda da açıkken açılır. Oynatmalarınız ve son aratmalarınız iki uygulama da açıkken birbirine gider.",
+			"share_off_there": "{name} cihazında kapalı. Orada da açın.",
+			"share_title": "{name} ile paylaşılsın mı?",
+			"share_not_now": "Şimdi değil",
+			"share_yes": "Paylaş",
+			"unreachable": "Sunucuya ulaşılamadı.İnternet bağlantınızı kontrol edin,VPN ya da firewall engelliyor olabilir."
 		},
 		"search": {
 			"placeholder": "Ayarlarda ara",
@@ -991,6 +998,7 @@
 			"status_disconnected": "Bağlantı kesildi",
 			"err_enter_name": "Önce adınızı girin",
 			"err_paste_code": "Arkadaşınızın gönderdiği davet kodunu yapıştırın",
+			"err_already_in_room": "Başka bir odaya katılmadan önce şimdikinden ayrılın",
 			"subtitle": "Aynı müziği, aynı anda, istediğinizle birlikte çalın.",
 			"host_blurb": "Paylaşılacak kısa bir kod alırsınız. Katılan herkes eşzamanlı olarak çaldığınızı dinler.",
 			"share_hint": "Bunu birlikte dinlemek istediklerinize gönderin.",
@@ -1004,6 +1012,7 @@
 			"dismiss": "Çıkart",
 			"alone_hint": "Şimdilik başka biri yok. Odayı doldurmak için yukarıdaki kodu paylaşın.",
 			"copy_code": "Kodu kopyala",
+			"copy_link": "Bağlantıyı kopyala",
 			"copied": "Kopyalandı"
 		},
 		"new_playlist": {

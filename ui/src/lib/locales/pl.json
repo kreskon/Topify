@@ -1031,6 +1031,7 @@
 			"approve": "Wpuść",
 			"decline": "Odrzuć",
 			"auto_admit": "Zezwól komu kolwiek z kodem żeby dołączyć",
+			"allow_guests": "Zezwól wszystkim kontrolować odtwarzanie",
 			"user_joined": "{user} dołączył(a)",
 			"queue_it": "Dodaj do kolejki",
 			"dismiss": "Odrzuć",
