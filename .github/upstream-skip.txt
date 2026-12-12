@@ -1,4 +1,4 @@
-# Upstream Limusic commits that .github/workflows/upstream-sync.yml must not cherry-pick, and
+# Upstream Topify commits that .github/workflows/upstream-sync.yml must not cherry-pick, and
 # upstream translations it must not merge.
 #
 # One entry per line, then `#` and the reason, which is required:
@@ -20,10 +20,6 @@
 
 # The lyric editor, which Topify removed; only its new en.json strings sit outside REMOVED_AREAS.
 8e3659d499a8  # lyric editor (removed): a failed instrumental mark never mentions a draft
-
-# Follow-up to Listen Together guest control (upstream #603) and the device link, neither of
-# which Topify has taken. Port it with the feature if Topify ever wants it.
-e84c852d3e94  # listen together guest control follow-up: shuffle, repeat and play/pause edges
 
 # The listen-time cap: inflated listens came from the lyric editor, which Topify never shipped, and
 # repeat-one already counts every loop as its own play (#518). Its `user_version < 5` marker also
