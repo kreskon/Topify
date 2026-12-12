@@ -97,6 +97,9 @@
 		"next": "التالي",
 		"previous": "السابق",
 		"shuffle": "خلط",
+		"shuffle_hint": "هذه الأغاني بترتيب عشوائي",
+		"dynamic_shuffle": "خلط ديناميكي",
+		"dynamic_shuffle_hint": "ممزوجة بأغانِ قد تعجبك",
 		"repeat_off": "إيقاف التكرار",
 		"repeat_all": "تكرار الكل",
 		"repeat_one": "تكرار واحدة",
@@ -110,6 +113,7 @@
 		"exit_theater": "الخروج من وضع المسرح",
 		"now_playing": "قيد التشغيل الآن",
 		"autoplay_notice": "التشغيل التلقائي مفعّل",
+		"suggested": "مقترح عبر الخلط الديناميكي",
 		"clear_queue": "مسح قائمة الانتظار",
 		"empty_queue": "قائمة الانتظار فارغة",
 		"play_next": "تشغيل كالتالي",
@@ -202,6 +206,7 @@
 		"live_now": "مباشر الآن",
 		"kinds": {
 			"listen_again": "استمع مجدداً",
+			"listen_together": "الاستماع معًا",
 			"quick_picks": "اختيارات سريعة",
 			"from_library": "من مكتبتك",
 			"community": "من المجتمع",
@@ -1126,7 +1131,7 @@
 			"runtime_windows": "تم تنزيل ONNX Runtime و DirectML (من مايكروسوفت) أيضًا، من حزم NuGet الخاصة بمايكروسوفت.",
 			"runtime_linux": "تم تنزيل ONNX Runtime (من إصدار GitHub الرسمي) ومكون 'ONNX Runtime WebGPU' الإضافي (من files.pythonhosted.org).",
 			"credit": "UVR-MDX-NET-Inst_HQ_3، وUVR-MDX-NET-Inst_Main، وUVR_MDXNET_3_9662، من Ultimate Vocal Remover من تطوير Anjok07 وaufr33، بموجب رخصة MIT.",
-			"credit_link": "Ultimate Vocal Remover",
+			"credit_link": "مزيل الصوت النهائي",
 			"redownload": "لتجهيز الأغنية، يقوم Topify بتنزيل الصوت مرة أخرى.",
 			"directml": "على بطاقة الرسومات، يعمل الكاريوكي عبر مايكروسوفت DirectML، الذي قد يرسل بيانات الاستخدام إلى مايكروسوفت."
 		},
@@ -1237,9 +1242,58 @@
 		"title": "إحصائيات الاستماع",
 		"ranges": {
 			"week": "7 أيام",
-			"month": "30 أيام",
+			"month": "30 يوم",
 			"year": "12 شهراً",
 			"all": "كل الأوقات"
-		}
+		},
+		"listened": {
+			"week": "المستمَع إليها في آخر 7 أيام",
+			"month": "المستمَع إليها في آخر 30 يوم",
+			"year": "المستمَع إليها في آخر 12 شهر",
+			"all": "المُستمَع إليها منذ {date}"
+		},
+		"compared": {
+			"week": "مقارنةً بالأيام الـ7 السابقة",
+			"month": "مقارنةً بالأيام الـ30 السابقة",
+			"year": "مقارنةً بالشهور الـ12 السابقة"
+		},
+		"plays": "التشغيلات",
+		"new_songs": "{count} جديدة",
+		"streak": "سلسلة الأيام المتتالية",
+		"best_streak": "الأفضل: {count}",
+		"activity": "نشاط الاستماع",
+		"daily_average": "المعدل اليومي",
+		"monthly_average": "المعدل الشهري",
+		"busiest_day": "أكثر يوم نشاطاً",
+		"busiest_month": "أكثر شهر نشاطاً",
+		"busiest_weekday": "أكثر أيام الأسبوع نشاطاً",
+		"busiest_hour": "أكثر ساعة نشاطاً",
+		"top_songs": "أفضل الأغاني",
+		"top_artists": "أفضل الفنانين",
+		"top_albums": "أفضل الالبومات",
+		"share": "{percent} من استماعك",
+		"when": "أوقات استماعك",
+		"dayparts": {
+			"morning": "الصباح",
+			"afternoon": "الظهيرة",
+			"evening": "المساء",
+			"night": "الليل"
+		},
+		"persona": {
+			"morning": "طائر الصباح",
+			"afternoon": "مستمع الظهيرة",
+			"evening": "مستمع المساء",
+			"night": "بومة الليل"
+		},
+		"persona_hint": "يتركّز استماعك غالباً بين {from} و {to}.",
+		"less": "أقل",
+		"more": "أكثر",
+		"nothing_in_range": "لم يتم تشغيل شيء خلال هذه الفترة.",
+		"empty_title": "إحصائياتك تبدأ من هنا",
+		"empty": "شغّل بضع أغانٍ لتظهر هنا تفاصيل ما تستمع إليه، وأوقاته، ومدته.",
+		"on_device": "تُحتسب على هذا الجهاز مما تشغّله في Topify. ولا يتم إرسال أي بيانات إلى أي مكان.",
+		"clear": "مسح سجل الاستماع",
+		"clear_title": "مسح سجل الاستماع؟",
+		"clear_desc": "سيحذف هذا كل تشغيل مُحتسب على هذا الجهاز، فتبدأ إحصائياتك من الصفر وتُفرَّغ قائمة \"الأكثر تكراراً\". سجلّك في YouTube Music لن يتأثر."
 	}
 }
