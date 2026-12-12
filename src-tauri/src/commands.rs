@@ -3062,8 +3062,6 @@ pub async fn backup_export(
 
     let web: std::collections::BTreeMap<String, String> =
         serde_json::from_str(&web).map_err(|_| "unreadable".to_owned())?;
-    let backup = crate::backup::export(&state.db, &kinds, web)?;
-    let text = serde_json::to_string_pretty(&backup).map_err(|e| e.to_string())?;
     // On the window, like `save_recap_card`: on Windows a dialog with no owner opens behind.
     let dialog =
         app.dialog().file().set_parent(&window).add_filter(&filter, &["json"]).set_file_name(&name);
@@ -3071,7 +3069,13 @@ pub async fn backup_export(
         return Ok(false);
     };
     let path = file.into_path().map_err(|e| e.to_string())?;
-    std::fs::write(path, text).map_err(|e| e.to_string())?;
+    let db = state.db.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let backup = crate::backup::export(&db, &kinds, web)?;
+        crate::backup::write_file(&path, &backup, true)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     Ok(true)
 }
 
@@ -3098,17 +3102,26 @@ pub async fn backup_manifest(path: String) -> Result<crate::backup::Manifest, St
 #[tauri::command]
 pub async fn backup_restore(
     state: St<'_>,
+    automatic: State<'_, Arc<crate::auto_backup::AutoBackup>>,
     path: String,
     kinds: Vec<String>,
 ) -> Result<crate::backup::Restored, String> {
-    let text = std::fs::read_to_string(&path).map_err(|_| "unreadable".to_owned())?;
-    let backup = crate::backup::parse(&text)?;
+    let backup = tauri::async_runtime::spawn_blocking(move || {
+        let text = std::fs::read_to_string(&path).map_err(|_| "unreadable".to_owned())?;
+        crate::backup::parse(&text)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     // The play being heard keeps its `listens` row id, which a restored history can give to
     // another play, and the exit flush would write this one's seconds into it: close it first.
     if kinds.iter().any(|k| k == "history") {
         state.end_listen();
     }
-    crate::backup::restore(&state.db, &backup, &kinds)
+    let db = state.db.clone();
+    let automatic = automatic.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || automatic.restore(&db, &backup, &kinds))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// The Recap's share card: a PNG the page drew, sent as the raw request body. Only a PNG: this

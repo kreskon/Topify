@@ -24,7 +24,7 @@
 		if (next === undefined) return;
 		size.value = next;
 		try {
-			localStorage.setItem(SIZE_KEY, String(next));
+			setWebPref(SIZE_KEY, String(next));
 		} catch {
 			// Private storage: the size still applies for this session.
 		}
@@ -48,7 +48,7 @@
 	export function toggle(pref: Pref) {
 		prefs[pref] = !prefs[pref];
 		try {
-			localStorage.setItem(KEYS[pref], prefs[pref] ? '1' : '0');
+			setWebPref(KEYS[pref], prefs[pref] ? '1' : '0');
 		} catch {
 			// Private storage: the toggle still works for this session.
 		}
@@ -56,6 +56,7 @@
 </script>
 
 <script lang="ts">
+	import { setWebPref } from '$lib/webprefs';
 	import { MediaQuery } from 'svelte/reactivity';
 	import {
 		Letters,

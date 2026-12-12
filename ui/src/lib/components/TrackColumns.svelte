@@ -27,7 +27,7 @@
 	function toggle(c: TrackColumn) {
 		chosen.list = chosen.list.includes(c) ? chosen.list.filter((x) => x !== c) : [...chosen.list, c];
 		try {
-			localStorage.setItem(KEY, JSON.stringify(chosen.list));
+			setWebPref(KEY, JSON.stringify(chosen.list));
 		} catch {
 			/* a full or disabled store only means the choice lasts until restart */
 		}
@@ -53,6 +53,7 @@
 </script>
 
 <script lang="ts">
+	import { setWebPref } from '$lib/webprefs';
 	import { ChevronDown, Clock } from '@lucide/svelte';
 	import { CELL, END, TITLE } from '$lib/trackcolumns';
 	import { anchorMenu, fitMenu, NO_ANCHOR, toBody } from '$lib/menu';
