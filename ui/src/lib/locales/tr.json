@@ -97,6 +97,7 @@
 		"next": "Sonraki",
 		"previous": "Önceki",
 		"shuffle": "Karışık",
+		"dynamic_shuffle": "Dinamik karıştırma",
 		"repeat_off": "Tekrar Kapalı",
 		"repeat_all": "Tümünü Tekrarla",
 		"repeat_one": "Tekrarla (1)",
@@ -110,6 +111,7 @@
 		"exit_theater": "Tiyatro modundan çık",
 		"now_playing": "Şu An Çalıyor",
 		"autoplay_notice": "Otomatik oynatma açık",
+		"suggested": "Dinamik karıştırma tarafondan önerildi",
 		"clear_queue": "Sırayı Temizle",
 		"empty_queue": "Sıra boş",
 		"play_next": "Bundan sonra oynat",
@@ -210,7 +212,7 @@
 			"mixed_for_you": "Senin için hazırlandı",
 			"music_videos": "Senin için müzik videoları",
 			"daily_discover": "Günlük keşif",
-			"trending": "Sizin için trend şarkılar",
+			"trending": "Senin için popüler şarkılar",
 			"featured_playlists": "Sizin için öne çıkan çalma listeleri",
 			"listen_together": "Birlikte dinle"
 		},
@@ -467,6 +469,7 @@
 			"empty_click_player_hint": "Açıkken oynatıcı çubuğunun boş bir yerine tıklamak oynatıcı görünümünü açar veya kapatır; albüm kapağının etrafına tıklamak ise oynatıcı görünümü sadece kapatır. Kapalıyken yalnızca ok düğmeleri, Esc ve klavye kısayolu çalışır.",
 			"cover_lyric_romanized": "Albüm kapağı altında Latin harfli şarkı sözü",
 			"cover_lyric_romanized_hint": "Okunuş bilgisi bulunan şarkılarda, albüm kapağının altındaki şarkı sözü satırında orijinal alfabe yerine okunuşu gösterilir. Şarkı sözleri sekmesi kendi okunuş anahtarını korur. Yalnızca yeni düzende geçerlidir.",
+			"player_album": "Başlık altında albüm ve yıl",
 			"enhanced_lyrics_line_sync_hint": "Yalnızca satır zamanlamasına sahip şarkı sözleri için kelime zamanlamasını tahmin eder. Kapalıyken sözler satır satır senkronize kalır.",
 			"theater_clock_hint": "Tiyatro modunun bir köşesinde saati gösterir; ekranı kapladığı ve sistem saatinin görünmediği durumlar için kullanışlıdır.",
 			"theater_clock_side": "Saat konumu",
@@ -532,6 +535,10 @@
 			"auto_pause_other_audio_hint": "Tarayıcı sekmesi ya da video oynatıcı gibi başka bir uygulamada medya çalarken duraklatır, bitince devam ettirir. Bildirim sesleri ve oyunlar dikkate alınmaz."
 		},
 		"data": {
+			"backup_export": "Verini yedekle",
+			"backup_export_action": "Dışa aktar",
+			"backup_restore": "Yedekten geri yükle",
+			"backup_restore_action": "İçe aktar",
 			"clear_cache_button": "Önbelleği temizle",
 			"used": "Kullanılan alan",
 			"used_hint": "Topify herşeyi bu bilgisayarda saklar.",
@@ -637,12 +644,15 @@
 			"rebind": "Yeniden ata",
 			"recording": "Bir değiştirici tuşu basılı tut ve bir tuşa bas...",
 			"wayland_hint": "GNOME (Wayland) üzerinde çalışmayabilir.",
+			"copy_command": "Komutu kopyala",
+			"copied": "Kopyalandı",
 			"clear": "Kısayolu temizle",
 			"reset": "Varsayılanlara geri dön",
 			"conflict": "Bu kısayol zaten \"{action}\" eylemine atanmış",
 			"failed_register": "Kısayol sisteme kaydedilemedi (başka bir uygulama tarafından kullanılıyor olabilir)",
 			"section_playback": "Oynatma",
 			"section_audio": "Ses",
+			"section_library": "Kütüphane",
 			"section_window": "Pencere",
 			"action_play_pause": "Oynat / Duraklat",
 			"action_play_pause_hint": "Çalma ve duraklatma arasında geçiş yapar.",
@@ -664,6 +674,11 @@
 			"action_toggle_shuffle_hint": "Kuyruk için karıştırmayı açar veya kapatır.",
 			"action_toggle_repeat": "Tekrarı aç/kapat",
 			"action_toggle_repeat_hint": "Tekrar modunu değiştirir: kapalı, tümü, tek.",
+			"action_toggle_playlist": "Çalma listesinden kaldır / ekle",
+			"target_playlist": "Hedef çalma listesi",
+			"target_playlist_hint": "Ekle / kaldır kısayolu tarafından kullanılan çalma listesi.",
+			"target_playlist_none": "Hiçbiri",
+			"playlist_notify": "Bildirim göster",
 			"action_show_app": "Uygulamayı göster",
 			"action_show_app_hint": "Topify penceresini ön plana getirir."
 		},
@@ -724,7 +739,7 @@
 			"import_skipped": "Burada karşılığı bulunmayan, iptal edilen: {count}.",
 			"import_unknown": "Bu dosya, Pano Scrobbler veya Web Scrobbler'dan dışa aktarılmış bir dosya değil.",
 			"edit_hint": "Bu parça her çalındığında kullanılır. YouTube Music’in ayarını kullanmak için bir alanı boş bırakın.",
-			"preview_back": "Şimdi çalana geri dön",
+			"preview_back": "Şimdi çalıyora geri dön",
 			"applied_edit": "Düzenlemeniz",
 			"applied_split": "Başlık ayrımı",
 			"since": "{date} tarihinden beri skroplanıyor",
@@ -773,6 +788,10 @@
 			"save_btn": "Çalma Listesini Kaydet",
 			"public_on": "Bu çalma listesini YouTube Music’te herkes bulabilir.",
 			"public_off": "Bu çalma listesini yalnızca sen görebilirsin.",
+			"public_unlisted": "Sadece bağlantısı olan kişiler bu çalma listesini görebilir.",
+			"collaborate_on": "Davet linkine sahip insanlar bu çalma listesine şarkı ekleyebilirler.",
+			"get_invite_link": "Davet linki al",
+			"invite_link": "Davet linki",
 			"artwork_note": "Kapak görseli anında uygulanır ve arka planda YouTube Music’e yüklenir. Kare JPEG veya PNG en iyi sonucu verir.",
 			"pick_artwork": "Çalma listesi görselini seç",
 			"image_filter": "Resimler",
@@ -884,6 +903,10 @@
 			"desc": "Şarkı, çalma listesi, albüm veya sanatçıya ait bir YouTube Music veya Spotify bağlantısı yapıştırın.",
 			"open": "Aç",
 			"invalid_link": "Bu geçerli bir YouTube Music veya Spotify bağlantısı değil"
+		},
+		"collab_invite": {
+			"loading": "Çalma listesi detayları yükleniyor…",
+			"joining": "Katılıyor…"
 		},
 		"listen_together": {
 			"title": "Birlikte Dinle",
@@ -1061,7 +1084,8 @@
 		"text_size_smaller": "Daha küçük metin",
 		"text_size": "Metin boyutu",
 		"text_size_hint": "Şarkı sözlerini daha büyük veya daha küçük yapın",
-		"unison_rate": "Unison'da bu şarkı sözlerini değerlendirin"
+		"unison_rate": "Unison'da bu şarkı sözlerini değerlendirin",
+		"lrcred_view": "Lrc.Red'den şarkı sözleri bulunfu"
 	},
 	"queue": {
 		"title": "Sıra"
@@ -1204,7 +1228,7 @@
 		"confirm": "Çalma listelerine ekle",
 		"confirm_one": "Çalma listesine ekle",
 		"dupes_title": "Yinelenen kayıtlar bulundu",
-		"dupes_there": "Zaten orada",
+		"dupes_there": "Zaten var",
 		"skip_hint": "Sadece eksik olanları ekleyin",
 		"skip_none": "Eklenecek yeni bir şey yok",
 		"dupes_add": "Yine de ekle",
@@ -1212,7 +1236,7 @@
 		"anyway_hint_local": "İkinci kopyalar yalnızca YouTube çalma listelerine eklenir",
 		"adds": "+{count}",
 		"dupes_of": "{total} tanenin {count} tanesi zaten var",
-		"dupes_skip": "Tekrarlayanları atla"
+		"dupes_skip": "Yinelenenleri atla"
 	},
 	"import": {
 		"button": "İçe aktar",
@@ -1319,6 +1343,29 @@
 		"nudge_desc": "Birkaç tıklamayla çalma listelerinizi ve Beğenilen Şarkılarınızı aktarın.",
 		"nudge_title": "Spotify'dan mı geliyorsunuz?",
 		"paste_link_hint": "YouTube'da sadece video olarak mı var? Bağlantısını yapıştırın."
+	},
+	"backup": {
+		"restore_done": "Yedek geri yüklendi.",
+		"choose_file": "Bir yedek dosyası seçin",
+		"choose_file_hint": "Topify tarafından yapılmış, .json ile biten bir dosya.",
+		"kind_settings": "Ayarlar",
+		"kind_settings_hint": "Tercihler, tema ve görünüm, Kısayollarınız, sabitli çalma listeleriniz ve kaydedilen öğeleriniz.",
+		"kind_playlists": "Çalma listeleri",
+		"kind_playlists_hint": "Çalma listteleri şarkıları ile bu bilgisayarda saklanır ki bağlantı olmadan açılırlar.",
+		"kind_history": "Dinleme geçmişi",
+		"kind_connections": "Bağlantılar",
+		"file_made": "{date} tarihinde Topify {version} sürümü ile yapıldı",
+		"change_file": "Değiştir",
+		"warn_credentials": "Dosya hesabınuz için anahtarları içerecek. Bu dosyaya sahip olan herkes siz olarak davranabilir, o yüzden şifrenizi saklarcasına güvenli bir yerde saklayın.",
+		"warn_credentials_restore": "Bu dosya bir hesaba ait anahtarları içeriyor. Bunu geri yüklemek bu bilgisayarı yedeği yapan kişi olarak imzalayacak.",
+		"warn_replace": "Seçtikleriniz şu anki bilgisayardakileri değiştirir.",
+		"restart_note": "Topify uygulamak için tekrar başlatılıyor.",
+		"file_filter": "Topify yedeği",
+		"error_bad_file": "Bu dosya bir Topify yedeği değil, veya zarar görmüş.",
+		"error_too_new": "Bu yedek yeni bir Topify sürümü tarafından oluşturulmuş."
+	},
+	"recovery": {
+		"unresponsive": "Topify'in penceresi yanıt vermeyi bıraktı ve yenilendi. Müziğiniz çalmaya devam etti."
 	},
 	"comments": {
 		"title": "Yorumlar",
@@ -1428,6 +1475,8 @@
 		"on_device": "Bu cihazda, Topify'te dinlediklerinizden hesaplanır. Herhangi bir yere bir şey gönderilmez."
 	},
 	"recap": {
+		"banner_title": "{year} Özetiniz burada",
+		"open": "Özeti Aç",
 		"title": "{year} Özeti",
 		"close": "Özeti Kapat",
 		"previous": "Önceki",
@@ -1442,7 +1491,15 @@
 		"time_repeat": "“{song}” şarkısını arka arkaya {count} kez çalacak kadar uzun.",
 		"guess_kicker": "Küçük bir soru",
 		"guess_title": "Sizin için yılın şarkısı hangisiydi?",
-		"guess_right": "Tam isabet. Kendini çok iyi tanıyorsun."
+		"guess_right": "Tam isabet. Kendini çok iyi tanıyorsun.",
+		"type_means": "Anlamı",
+		"save_image": "Fotoğrafı kaydet",
+		"copy_image": "Fotoğrafı kopyala",
+		"saved": "Özzet fotoğrafı kaydedildi",
+		"copied": "Özet fotoğrafı kopyalandı",
+		"again": "Tekrar izle",
+		"card_alt": "Özet kartınız",
+		"card_song": "Yılın şarkısı"
 	},
 	"columns": {
 		"title": "Başlık",
@@ -1475,7 +1532,7 @@
 		},
 		"panel": {
 			"title": "Karaoke",
-			"hint": "Vokalleri kaldırır, böylece şarkıya eşlik edebilirsiniz.",
+			"hint": "Vokalleri kaldırır ki şarkıya eşlik edebilirsiniz.",
 			"now_ready": "Vokaller kaldırıldı",
 			"now_starting": "Şarkı hazırlanıyor",
 			"now_progress": "{pct}% tamamlandı",
