@@ -84,26 +84,27 @@ impl Status {
     }
 }
 
-/// The server a user gets when they have set none of their own. Empty until Topify runs its own
-/// (`crates/sync-server`): with no server saved either, create and join fail before any I/O. An
-/// empty `server_url` means "this one", resolved at connect time in [`LtSession::run`].
-const DEFAULT_SERVER: &str = "";
+/// The server a user gets when they have set none of their own. Kept out of the UI on purpose:
+/// the settings field seeds empty, `snapshot_of` reports it empty, and an invite minted on it is a
+/// bare room code, so nobody has to see (or retype) somebody else's hostname to listen together.
+/// An empty `server_url` means "this one", resolved at connect time in [`LtSession::run`], so
+/// clearing the field is how a self-hoster comes back to the default. Topify runs its own relay
+/// (`crates/sync-server`), which Topify for Android defaults to as well.
+pub(crate) const DEFAULT_SERVER: &str = "wss://sync.topify.kreskon.com/ws";
 
-/// What create and join answer while there is no server to connect to.
-const UNAVAILABLE: &str = "listen together is not available";
+/// The previous default, a Tailscale Funnel address some ISP filters reset (#627). Builds that
+/// pre-filled the server field saved it into the setting and minted it into invites, so it still
+/// arrives from both. It means the default, so it is stored as empty and moves with
+/// [`DEFAULT_SERVER`]. The default itself, typed into the field, is stored as empty too, so its
+/// invites stay bare codes.
+const OLD_DEFAULT_SERVER: &str = "wss://fedora-1.tail9c4985.ts.net/ws";
 
-/// The server to connect to: the user's own, else [`DEFAULT_SERVER`].
-fn server_for(saved: &str) -> &str {
-    if saved.is_empty() {
-        DEFAULT_SERVER
+pub(crate) fn stored_url(url: String) -> String {
+    if [OLD_DEFAULT_SERVER, DEFAULT_SERVER].contains(&url.trim()) {
+        String::new()
     } else {
-        saved
+        url
     }
-}
-
-/// Whether there is a server to connect to, given the saved `server_url` setting.
-fn is_available_with(saved: &str) -> bool {
-    !server_for(saved).is_empty()
 }
 
 #[derive(Default)]
@@ -222,7 +223,7 @@ impl LtSession {
         // rustls needs a process-wide crypto provider before the first `wss://` handshake.
         let _ = rustls::crypto::ring::default_provider().install_default();
         let (sync_tx, sync_rx) = mpsc::unbounded_channel();
-        let inner = Inner { server_url, auto_admit, ..Inner::default() };
+        let inner = Inner { server_url: stored_url(server_url), auto_admit, ..Inner::default() };
         let s = Arc::new(LtSession {
             app,
             inner: Arc::new(Mutex::new(inner)),
@@ -235,13 +236,8 @@ impl LtSession {
     // --- public API (called by commands + AppState) -----------------------------------------
 
     pub async fn set_server_url(&self, url: String) {
-        self.inner.lock().await.server_url = url;
+        self.inner.lock().await.server_url = stored_url(url);
         self.emit_state().await;
-    }
-
-    /// False while there is neither a saved server nor a default one.
-    pub async fn is_available(&self) -> bool {
-        is_available_with(&self.inner.lock().await.server_url)
     }
 
     /// Turning it on also lets in whoever is already waiting.
@@ -293,12 +289,12 @@ impl LtSession {
         }
     }
 
-    pub async fn create_room(self: &Arc<Self>, username: String) -> Result<(), String> {
-        self.start(ClientMessage::CreateRoom { username }).await
+    pub async fn create_room(self: &Arc<Self>, username: String) {
+        self.start(ClientMessage::CreateRoom { username }).await;
     }
 
-    pub async fn join_room(self: &Arc<Self>, code: String, username: String) -> Result<(), String> {
-        self.start(ClientMessage::JoinRoom { room_code: code, username }).await
+    pub async fn join_room(self: &Arc<Self>, code: String, username: String) {
+        self.start(ClientMessage::JoinRoom { room_code: code, username }).await;
     }
 
     pub async fn approve_join(&self, user_id: String) {
@@ -366,11 +362,7 @@ impl LtSession {
 
     // --- connection loop --------------------------------------------------------------------
 
-    async fn start(self: &Arc<Self>, initial: ClientMessage) -> Result<(), String> {
-        // Nothing to connect to: refuse before touching the running session or the network.
-        if !self.is_available().await {
-            return Err(UNAVAILABLE.to_string());
-        }
+    async fn start(self: &Arc<Self>, initial: ClientMessage) {
         // Cancel any existing connection, reset, then spawn a fresh loop.
         self.gen.fetch_add(1, Ordering::SeqCst);
         {
@@ -385,7 +377,6 @@ impl LtSession {
         tokio::spawn(async move {
             me.run(gen, initial).await;
         });
-        Ok(())
     }
 
     async fn run(self: Arc<Self>, gen: u64, initial: ClientMessage) {
@@ -395,7 +386,10 @@ impl LtSession {
             if self.gen.load(Ordering::SeqCst) != gen {
                 return;
             }
-            let url = server_for(&self.inner.lock().await.server_url).to_string();
+            let mut url = self.inner.lock().await.server_url.clone();
+            if url.is_empty() {
+                url = DEFAULT_SERVER.to_string();
+            }
             {
                 let mut inner = self.inner.lock().await;
                 inner.connecting = true;
@@ -813,7 +807,7 @@ impl LtSession {
 /// so a peer could point us at any path. On Windows a UNC path (`\\host\share`) makes the OS
 /// connect to that host and offer the user's NTLM credentials. Outbound, the same rule keeps our
 /// local paths, and the username in them, off the relay; guests couldn't play the file anyway.
-fn shareable(t: &Track) -> bool {
+pub(crate) fn shareable(t: &Track) -> bool {
     t.id.len() == 11 && t.id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
@@ -877,7 +871,7 @@ const SILENCE_LIMIT: Duration = Duration::from_secs(60);
 /// AAAA ingress is a black hole from some networks; glibc sorts IPv6 first, so a host with working
 /// IPv6 burned six minutes on dead addresses before ever trying the IPv4 that works. Same reason a
 /// join request never reached the host: the socket carrying it was still in a SYN retry.
-async fn connect_ws(url: &str) -> Result<WebSocketStream<MaybeTlsStream<TcpStream>>, WsError> {
+pub(crate) async fn connect_ws(url: &str) -> Result<WebSocketStream<MaybeTlsStream<TcpStream>>, WsError> {
     let req = url.into_client_request()?;
     let uri = req.uri().clone();
     let host = uri
@@ -991,14 +985,10 @@ mod tests {
     }
 
     #[test]
-    fn no_default_server() {
-        assert_eq!(DEFAULT_SERVER, "");
-        assert!(!is_available_with(""));
-    }
-
-    #[test]
-    fn a_saved_server_url_still_counts() {
-        assert!(is_available_with("wss://example.invalid/ws"));
+    fn the_old_default_server_means_the_default() {
+        assert_eq!(stored_url(OLD_DEFAULT_SERVER.into()), "");
+        assert_eq!(stored_url(DEFAULT_SERVER.into()), "");
+        assert_eq!(stored_url("wss://my.host/ws".into()), "wss://my.host/ws");
     }
 
     fn host(auto_admit: bool) -> Inner {
@@ -1049,7 +1039,7 @@ mod tests {
 }
 
 /// Exponential backoff, capped at 32s (context/19 Part B §1: the client's real ceiling).
-fn backoff_delay(attempt: u32) -> Duration {
+pub(crate) fn backoff_delay(attempt: u32) -> Duration {
     let shift = attempt.clamp(1, 6) - 1; // 0..=5 → 1,2,4,8,16,32
     Duration::from_secs(1u64 << shift)
 }

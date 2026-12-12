@@ -1263,7 +1263,6 @@
 		"unsubscribed": "Вы отписались",
 		"signed_in_as": "Вход выполнен от имени {name}",
 		"switched_to": "Переключено на аккаунт {name}",
-		"listen_together_unavailable": "Функция «Слушать вместе» пока недоступна",
 		"could_not_load_comments": "Не удалось загрузить комментарии",
 		"comment_action_rejected": "YouTube отклонил действие. Ваша оценка не была изменена.",
 		"comment_action_failed": "Не удалось обновить оценку. Попробуйте снова.",

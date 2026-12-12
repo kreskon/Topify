@@ -7,7 +7,6 @@
 - Account linking (Discord/GitHub) for lyrics, the anonymous contributor account and the Contributing tab in Settings.
 - Notes from reviewers on your lyrics.
 - Team and leaderboard pages, in the app and on the website.
-- Listen Together: off until a Topify server exists
 - Icons: the whole app uses Lucide instead of Hugeicons, with the same icons in the same places; the 15-second skip icons and the follow icon on an artist card are kept.
 
 # Upstream fixes

@@ -1,13 +1,15 @@
 // Invites for Listen Together rooms and device-link pairing codes: `CODE` on the default server,
 // `CODE@host` on any other. Shared by the Listen Together dialog and the Devices tab.
-import { FEATURES } from './features.ts';
 
 // An invite bundles the server + code so a guest only pastes one thing: `<code>@<host>`.
 // `wss://` and the `/ws` path are implied, so the usual invite stays short and typable.
 // An empty server is the built-in default, which the backend fills in, so that invite is the
 // bare code: a host on the default never shares a hostname, and a guest never types one.
+// The default is Topify's own relay (`DEFAULT_SERVER` in `listentogether/mod.rs`): spelled out it
+// is still the default, so the invite stays the bare code Topify for Android mints and reads too.
+export const DEFAULT_SERVER = 'wss://sync.topify.kreskon.com/ws';
 export function makeInvite(server: string, code: string): string {
-	if (!server) return code;
+	if (!server || server === DEFAULT_SERVER) return code;
 	return code + '@' + server.replace(/^wss:\/\//, '').replace(/\/ws$/, '');
 }
 export function parseInvite(raw: string): { server: string; code: string } | null {
@@ -27,20 +29,6 @@ export function parseInvite(raw: string): { server: string; code: string } | nul
 	let server = s.slice(at + 1);
 	if (!/^wss?:\/\//.test(server)) server = 'wss://' + server;
 	if (!server.replace(/^wss?:\/\//, '').includes('/')) server += '/ws';
+	if (server === DEFAULT_SERVER) server = '';
 	return { server, code: s.slice(0, at).toUpperCase() };
-}
-
-export type InviteOutcome = 'unavailable' | 'invalid' | 'joining';
-
-/** Where a pasted invite goes. While Listen Together is off it never reaches `join`. */
-export async function joinInvite(
-	raw: string,
-	join: (invite: { server: string; code: string }) => Promise<void>,
-	enabled: boolean = FEATURES.listenTogether
-): Promise<InviteOutcome> {
-	if (!enabled) return 'unavailable';
-	const parsed = parseInvite(raw);
-	if (!parsed || !parsed.code) return 'invalid';
-	await join(parsed);
-	return 'joining';
 }
