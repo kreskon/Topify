@@ -4586,9 +4586,16 @@ impl AppState {
         // record when the play didn't start near zero.
         if let Some(item) = played {
             if let Ok(json) = serde_json::to_string(&item) {
-                let mut l = self.listen.lock().unwrap();
-                l.row = self.db.record_listen(&item.video_id, &json, now_secs(), l.heard as i64);
-                l.saved = l.heard;
+                {
+                    let mut l = self.listen.lock().unwrap();
+                    l.row =
+                        self.db.record_listen(&item.video_id, &json, now_secs(), l.heard as i64);
+                    l.saved = l.heard;
+                }
+                // Linked devices that share history get it, and the play before it, now final.
+                if self.link.linked() {
+                    self.link.sync_play_counted();
+                }
             }
         }
 
