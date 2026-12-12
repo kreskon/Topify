@@ -4,20 +4,21 @@ Topify follows [Semantic Versioning 2.0.0](https://semver.org): `MAJOR.MINOR.PAT
 
 ## Which number goes up
 
-While the version is `0.y.z` (initial development, as now):
+Since `1.0.0` (December 2026), the usual rules:
 
 | What the release brings | Bump | Example |
 |---|---|---|
-| Bug fixes only (`fix:`, `perf:`, ported upstream fixes) | PATCH | 0.2.0 → 0.2.1 |
-| Anything new: a feature, a setting, a new look or theme (`feat:`) | MINOR | 0.2.1 → 0.3.0 |
-| Something that breaks what users had (`feat!:`, a removed feature, settings that do not carry over) | MINOR, said loudly in the notes | 0.3.0 → 0.4.0 |
+| Bug fixes only (`fix:`, `perf:`, ported upstream fixes) | PATCH | 1.0.0 → 1.0.1 |
+| Anything new: a feature, a setting, a new look or theme (`feat:`) | MINOR | 1.0.1 → 1.1.0 |
+| Something that breaks what users had (`feat!:`, a removed feature, settings that do not carry over) | MAJOR, said loudly in the notes | 1.1.0 → 2.0.0 |
 
-From `1.0.0` on, the usual rules: a breaking change bumps MAJOR, a feature MINOR, a fix PATCH.
-`1.0.0` is cut once Topify is stable enough to promise that.
+Before `1.0.0`, in initial development, a breaking change bumped MINOR instead. `1.0.0` came once
+Topify was in everyday use and every upgrade had to keep what users had: their library, settings
+and linked devices.
 
 Rules that always hold:
 
-- A bump resets everything to its right: 0.2.3 → 0.3.0, never 0.3.3.
+- A bump resets everything to its right: 1.2.3 → 1.3.0, never 1.3.3.
 - A published version is never reused or moved. A broken release is fixed by the next one.
 - The version only goes up: `scripts/release.sh` refuses one that is not above the newest published release, because installed apps are never offered a lower one.
 - The commit types decide the bump: the highest one since the last release wins (`feat` over `fix`).
