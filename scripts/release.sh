@@ -239,5 +239,7 @@ else
   exit 1
 fi
 
+# Topify has no Discord server yet, so the post is off. To turn it on, uncomment the line below
+# and set RELEASE_ROLE/BETA_ROLE plus the webhook files that scripts/announce.sh describes.
 # Complete either way, so tell the Discord: #announcements for a release, #betas for an RC.
-scripts/announce.sh "$TAG" || echo "    WARNING: the Discord post failed. Retry: scripts/announce.sh $TAG"
+# scripts/announce.sh "$TAG" || echo "    WARNING: the Discord post failed. Retry: scripts/announce.sh $TAG"
