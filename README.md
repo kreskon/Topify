@@ -162,7 +162,7 @@ names in the environment or in a `lastfm.keys` in the app's config directory; wi
 
 ## License
 
-[GPL-3.0](LICENSE). Topify is based on [Topify](https://github.com/kreskon/Topify) by SimoHypers and
+[GPL-3.0](LICENSE). Topify is based on [Limusic](https://github.com/SimoHypers/limusic) by SimoHypers and
 its contributors (GPL-3.0). The karaoke models, ONNX Runtime and DirectML, the icons, the fonts and the
 theme palettes come from the projects listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 

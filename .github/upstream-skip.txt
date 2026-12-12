@@ -1,4 +1,4 @@
-# Upstream Topify commits that .github/workflows/upstream-sync.yml must not cherry-pick, and
+# Upstream Limusic commits that .github/workflows/upstream-sync.yml must not cherry-pick, and
 # upstream translations it must not merge.
 #
 # One entry per line, then `#` and the reason, which is required:
