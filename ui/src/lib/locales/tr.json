@@ -532,6 +532,8 @@
 			"auto_pause_other_audio": "Diğer uygulamalar medya oynatırken duraklat",
 			"lyrics_prefer_words": "Sözcük sözcük şarkı sözlerini tercih et",
 			"lyrics_prefer_words_hint": "Herhangi bir kaynaktan alınan sözcük sözcük şarkı sözleri, yukarısındaki kaynaktan alınan satır satır şarkı sözlerinden daha iyidir. Bir şarkı ilk kez çalındığında, şarkı sözlerinin görünmesi birkaç saniye daha uzun sürebilir.",
+			"lyrics_whole_line": "Tüm satırları vurgula",
+			"lyrics_whole_line_hint": "Sırayla her kelime yerine, tüm satır çalınırken parlar.",
 			"auto_pause_other_audio_hint": "Tarayıcı sekmesi ya da video oynatıcı gibi başka bir uygulamada medya çalarken duraklatır, bitince devam ettirir. Bildirim sesleri ve oyunlar dikkate alınmaz."
 		},
 		"data": {

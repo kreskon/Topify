@@ -665,6 +665,8 @@
 			"lyrics_sources_none": "Toate sursele sunt dezactivate, așa că nu vor fi găsite versuri.",
 			"lyrics_prefer_words": "Prefer versurile cuvânt cu cuvânt",
 			"lyrics_prefer_words_hint": "Versurile cuvânt cu cuvânt, indiferent de sursă, sunt preferabile celor rând cu rând, chiar dacă provin dintr-o sursă mai bună. La prima redare a unei melodii, poate dura câteva secunde în plus până când versurile acesteia apar.",
+			"lyrics_whole_line": "Evidențiază rânduri întregi",
+			"lyrics_whole_line_hint": "Întregul rând strălucește în timp ce e cântat, în loc de fiecare cuvânt.",
 			"videos_first": "Redă mai întâi videoclipul",
 			"videos_first_hint": "Melodiile din albume și liste de redare care au un videoclip se redau inițial cu videoclipul. Dezactivează această opțiune pentru a începe redarea cu melodia. Butonul „Melodie/Videoclip” din fereastra playerului permite comutarea între cele două opțiuni în ambele sensuri."
 		},

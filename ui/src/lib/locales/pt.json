@@ -875,6 +875,8 @@
 			"lyrics_sources_none": "Todas as fontes estão desativadas, por isso não será encontrada nenhuma letra.",
 			"lyrics_prefer_words": "Preferir letras palavra a palavra",
 			"lyrics_prefer_words_hint": "As letras palavra a palavra de qualquer fonte prevalecem sobre as letras linha a linha de uma fonte acima. Da primeira vez que uma música é reproduzida, a letra pode demorar mais alguns segundos a aparecer.",
+			"lyrics_whole_line": "Destacar linhas inteiras",
+			"lyrics_whole_line_hint": "A linha inteira acende-se à medida que é cantada, em vez de cada palavra por sua vez.",
 			"auto_pause_other_audio": "Pausar quando outras aplicações reproduzem multimédia",
 			"auto_pause_other_audio_hint": "Pausa enquanto outra aplicação, como um separador do navegador ou um leitor de vídeo, reproduz multimédia, e retoma quando para. Sons de notificação e jogos não contam."
 		},

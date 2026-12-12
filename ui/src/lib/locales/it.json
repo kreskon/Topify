@@ -543,7 +543,9 @@
 			"lyrics_use_source": "Usa {name}",
 			"lyrics_sources_none": "Tutte le fonti sono disattivate, pertanto non verrà trovato alcun testo.",
 			"lyrics_prefer_words": "Preferisci i testi parola per parola",
-			"lyrics_prefer_words_hint": "I testi parola per parola di qualsiasi fonte hanno la precedenza su quelli riga per riga di una fonte sopra di essa. La prima volta che un brano viene riprodotto, i suoi testi possono comparire con qualche secondo di ritardo."
+			"lyrics_prefer_words_hint": "I testi parola per parola di qualsiasi fonte hanno la precedenza su quelli riga per riga di una fonte sopra di essa. La prima volta che un brano viene riprodotto, i suoi testi possono comparire con qualche secondo di ritardo.",
+			"lyrics_whole_line": "Evidenzia intere righe",
+			"lyrics_whole_line_hint": "Si illumina l'intera riga mentre viene cantata, invece di una parola alla volta."
 		},
 		"data": {
 			"backup_export": "Esegui il backup dei dati",
