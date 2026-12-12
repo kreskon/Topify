@@ -1669,6 +1669,7 @@ export const ui = $state({
 	settingsFocus: null as 'lyrics' | 'scrobbling' | 'devices' | 'karaoke' | null, // a section to open settings on, once
 	scrobbleTrack: null as SongItem | null, // "Edit scrobble" from a track menu: the track to edit
 	ltOpen: false, // the Listen Together modal
+	ltPendingInvite: null as string | null, // pre-filled invite from a `topify://listen/...` deep link
 	linkOpen: false, // the "open a pasted link" modal
 	backupMode: null as 'export' | 'restore' | null, // the backup dialog, in the direction it was opened
 	paletteOpen: false, // the Ctrl+K search palette

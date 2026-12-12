@@ -54,9 +54,11 @@
     },
     "linux": {
       "deb": {
+        "desktopTemplate": "topify.desktop",
         "depends": ["libwebkit2gtk-4.1-0", "libmpv2", "libc6 (>= 2.39)"]
       },
       "rpm": {
+        "desktopTemplate": "topify.desktop",
         "depends": [
           "libappindicator-gtk3",
           "mpv-libs",
@@ -67,6 +69,11 @@
     }
   },
   "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["topify"]
+      }
+    },
     "updater": {
       "endpoints": [
         "https://github.com/kreskon/Topify/releases/latest/download/latest.json"
