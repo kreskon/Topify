@@ -137,6 +137,12 @@ marked experimental.
 - **Discord**: click the Discord mark. Your status shows the track, the cover and a progress bar, and goes
   away when you pause.
 
+## Something not working?
+
+If Device Link, Listen Together or anything else that goes through Topify's own servers stops working,
+check [status.kreskon.com](https://status.kreskon.com/) first: it shows whether they are up. The same link
+is in **Settings ▸ About ▸ Service status**. If everything there is green, open an issue.
+
 ## Build from source
 
 Fedora:

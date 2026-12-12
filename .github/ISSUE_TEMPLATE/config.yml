@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Something stopped working for everyone?
+    url: https://status.kreskon.com/
+    about: See whether Topify's servers (Device Link, Listen Together) are up before filing a bug.
   - name: Question, or not sure it is a bug
     url: https://github.com/kreskon/Topify/discussions
     about: Ask here, no form to fill in.
