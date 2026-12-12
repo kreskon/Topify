@@ -149,8 +149,8 @@ cargo tauri build --no-bundle
 ```
 
 Windows and macOS: [docs/BUILD-PLATFORMS.md](docs/BUILD-PLATFORMS.md). Last.fm needs your own API key in
-`src-tauri/lastfm.keys` (`TOPIFY_LASTFM_API_KEY=…` and `TOPIFY_LASTFM_API_SECRET=…`); without it the
-rest builds and runs. Translations live in `ui/src/lib/locales/`, see [CONTRIBUTING.md](CONTRIBUTING.md#translations).
+`src-tauri/lastfm.keys` (`TOPIFY_LASTFM_API_KEY=…` and `TOPIFY_LASTFM_API_SECRET=…`), or at runtime the same two
+names in the environment or in a `lastfm.keys` in the app's config directory; without them the rest builds and runs. Translations live in `ui/src/lib/locales/`, see [CONTRIBUTING.md](CONTRIBUTING.md#translations).
 
 ## How it works
 
@@ -162,7 +162,7 @@ rest builds and runs. Translations live in `ui/src/lib/locales/`, see [CONTRIBUT
 
 ## License
 
-[GPL-3.0](LICENSE). Topify is based on [Limusic](https://github.com/SimoHypers/limusic) by SimoHypers and
+[GPL-3.0](LICENSE). Topify is based on [Topify](https://github.com/kreskon/Topify) by SimoHypers and
 its contributors (GPL-3.0). The karaoke models, ONNX Runtime and DirectML, the icons, the fonts and the
 theme palettes come from the projects listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
