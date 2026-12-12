@@ -33,3 +33,7 @@ e84c852d3e94  # listen together guest control follow-up: shuffle, repeat and pla
 
 # Same fix already in Topify: 2c1f7b27 (`pictureRadius`, guarded by ambient.check.ts).
 f247e48d1abf  # ambient glow follows the picture's corner radius (#411)
+
+# Follow-up to the device link's history/search sharing (832ef1c1): every hunk edits code that feature
+# added (received plays, search stamps, the listens_play index). Topify removed the device link.
+a943d573b2e0  # device link (removed): cursor on a failed save, look/stamp pairing, search stamps
