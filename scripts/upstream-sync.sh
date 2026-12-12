@@ -46,9 +46,6 @@ REMOVED_AREAS=(
 	'ui/src/lib/components/LimusicAccountSettings.svelte' 'ui/src/lib/components/LimusicNotes.svelte'
 	'ui/src/lib/components/LimusicNotice.svelte' 'ui/src/lib/components/LyricTimeline.svelte'
 	'ui/src/lib/components/LyricsFileButton.svelte' 'ui/src/lib/components/SongMap.svelte'
-	# device link, the pairing with the author's phone app
-	'src-tauri/src/devicelink.rs' 'ui/src/lib/link.svelte.ts'
-	'ui/src/lib/components/DevicePicker.svelte' 'ui/src/lib/components/DevicesSettings.svelte'
 	# upstream's website: Topify keeps its own copy in website/ and does not follow upstream's
 	'website/*'
 	'.github/FUNDING.yml'

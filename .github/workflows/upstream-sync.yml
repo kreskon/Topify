@@ -13,8 +13,8 @@ name: Upstream sync
 # first, that are not merges, not already here (a `(cherry picked from commit ...)` trailer on
 # dev or the sync branch, or an identical patch), not in `.github/upstream-skip.txt`, and typed
 # fix, perf or security. A revert of a fix we took is picked too, or we would keep upstream's
-# mistake. A fix that touches only what Topify removed (the author's lyrics service, device link,
-# upstream's website: REMOVED_AREAS in the script) is listed as not applicable instead.
+# mistake. A fix that touches only what Topify removed (the author's lyrics service, upstream's
+# website: REMOVED_AREAS in the script) is listed as not applicable instead.
 #
 # WHERE THEY LAND: the pull request goes into `dev`, not `master`. Upstream's fixes are often
 # hours old and untried, so they wait on dev for a test build and reach master with a release.
