@@ -47,6 +47,7 @@ export const ICON_MAP: Record<string, string> = {
 	ColorPickerIcon: 'Pipette',
 	Comment01Icon: 'MessageSquareText',
 	ComputerIcon: 'Monitor',
+	ComputerPhoneSyncIcon: 'MonitorSmartphone', // the device picker and the Devices tab
 	Copy01Icon: 'Copy',
 	CopyIcon: 'Copy', // the titlebar's restore glyph: Lucide's needs mirroring, not the half turn HugeIcons' took
 	CrownIcon: 'Crown',
@@ -133,6 +134,7 @@ export const ICON_MAP: Record<string, string> = {
 	Settings02Icon: 'Settings',
 	Share08Icon: 'Share2',
 	ShuffleIcon: 'Shuffle',
+	SmartPhone01Icon: 'Smartphone',
 	SmileIcon: 'FaceSlightlySmiling',
 	Sorting01Icon: 'ArrowDownWideNarrow',
 	SparklesIcon: 'Sparkles',

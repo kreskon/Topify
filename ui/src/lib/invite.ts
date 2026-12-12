@@ -1,4 +1,5 @@
-// Invites for Listen Together rooms: `CODE` on the default server, `CODE@host` on any other.
+// Invites for Listen Together rooms and device-link pairing codes: `CODE` on the default server,
+// `CODE@host` on any other. Shared by the Listen Together dialog and the Devices tab.
 import { FEATURES } from './features.ts';
 
 // An invite bundles the server + code so a guest only pastes one thing: `<code>@<host>`.
