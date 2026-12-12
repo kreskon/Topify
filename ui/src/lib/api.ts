@@ -446,6 +446,8 @@ export const setVolume = (volume: number) => invoke<void>('set_volume', { volume
 export const setKaraoke = (enabled: boolean) => invoke<void>('set_karaoke', { enabled });
 /** Microsoft's permalink for the latest x64 VC++ runtime (karaoke's ONNX Runtime needs >= 14.44). */
 export const VC_REDIST_URL = 'https://aka.ms/vc14/vc_redist.x64.exe';
+/** Kreskon's status page: whether Topify's own servers (sync, device link) are up. */
+export const STATUS_URL = 'https://status.kreskon.com/';
 export type KaraokeDevice = 'auto' | 'cpu' | 'gpu';
 export type KaraokeModelId = 'light' | 'balanced' | 'best';
 

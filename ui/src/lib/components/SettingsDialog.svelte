@@ -1322,6 +1322,11 @@
 									desc: t('settings.about.report_issue_hint'),
 									control: reportButton
 								})}
+								{@render row({
+									title: t('settings.about.status'),
+									desc: t('settings.about.status_hint'),
+									control: statusButton
+								})}
 							</div>
 						</section>
 
@@ -1621,6 +1626,12 @@
 
 {#snippet reportButton()}
 	<Button size="sm" onclick={openBugForm}>{t('settings.about.report_issue_button')}</Button>
+{/snippet}
+
+{#snippet statusButton()}
+	<Button variant="secondary" size="sm" onclick={() => api.openExternal(api.STATUS_URL)}>
+		{t('settings.about.status_button')}
+	</Button>
 {/snippet}
 
 {#snippet diagAlert()}
