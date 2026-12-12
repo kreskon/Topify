@@ -36,8 +36,8 @@
 	let copied = $state<'' | 'code' | 'link'>('');
 
 	// Seed inputs when the modal opens: remembered name + the persisted server URL. `serverUrl` is
-	// empty until the user saves a server of their own; there is no default one yet, so the panel
-	// below is the only way to get one.
+	// empty on the default server, which is the whole point: the address only appears once the user
+	// opens the panel below and asks for it.
 	$effect(() => {
 		if (ui.ltOpen) {
 			name = localStorage.getItem('lt_name') ?? '';

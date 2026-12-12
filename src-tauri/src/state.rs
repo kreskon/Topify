@@ -3217,9 +3217,12 @@ impl AppState {
         changed
     }
 
-    /// The track the windows show: the queue's (Topify has no device link to follow another's).
+    /// The track the windows show: another device's while they follow it, else the queue's.
     pub(crate) async fn shown_item(&self) -> Option<SongItem> {
-        self.current_item().await
+        match self.link.remote_view().filter(|_| self.showing_remote()) {
+            Some(v) => Some(track_to_song(&v.track)),
+            None => self.current_item().await,
+        }
     }
 
     /// [`loudness_gain`] for one track, honouring the `normalize_volume` setting. Off means mpv

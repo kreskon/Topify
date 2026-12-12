@@ -51,6 +51,7 @@
 	import { isMissingThumb, thumb } from '$lib/thumb';
 	import { openNewPlaylist, pageCover, playback, toast, ui } from '$lib/player.svelte';
 	import { inRoom } from '$lib/lt.svelte';
+	import { link } from '$lib/link.svelte';
 	import { typing } from '$lib/shortcuts';
 	import { windowCorners } from '$lib/win.svelte';
 	import {
@@ -381,11 +382,12 @@
 	// --- Soundtrack ---------------------------------------------------------------------------
 	// Each slide plays its own song on a preview player (`preview.rs`): the queue, the stats, the
 	// scrobbles and YouTube's history never see it. What was playing is paused for it and resumed
-	// after. Not in a Listen Together room, where pausing would pause the room.
-	// Live, not read once: a room joined from the titlebar while this is open stops the
-	// soundtrack before it can pause the room.
-	const canPlay = $derived(!inRoom());
-	let sound = $state(!inRoom());
+	// after. Not in a Listen Together room or as a phone's remote, where pausing would pause the
+	// room or the phone.
+	// Live, not read once: a room joined or a phone linked from the titlebar while this is open
+	// stops the soundtrack before it can pause the room or the phone.
+	const canPlay = $derived(!inRoom() && !link.remote);
+	let sound = $state(!inRoom() && !link.remote);
 	/** The song on the preview player now. */
 	let previewing: string | null = null;
 	/** Whether we paused the main player, so closing resumes it. */
