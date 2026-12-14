@@ -705,6 +705,7 @@
 			"new_code": "New code",
 			"unsupported": "This server doesn't support linking yet.",
 			"unreachable": "Couldn't reach the server. Check your connection, VPN or firewall, then try again.",
+			"status_link": "Check service status",
 			"try_again": "Try again",
 			"connecting": "Connecting…",
 			"this_computer": "This computer",
@@ -1059,7 +1060,10 @@
 			"diagnostics_saved": "Saved",
 			"report_issue": "Open the bug form",
 			"report_issue_hint": "Opens GitHub in your browser, with the version and system filled in.",
-			"report_issue_button": "Report"
+			"report_issue_button": "Report",
+			"status": "Service status",
+			"status_hint": "Something not working? See whether Topify's servers are up.",
+			"status_button": "Open"
 		},
 		"discord": {
 			"enable": "Rich Presence",
@@ -1379,6 +1383,7 @@
 			"status_connecting": "Connecting",
 			"status_connected": "Connected",
 			"status_disconnected": "Disconnected",
+			"status_link": "Check service status",
 			"err_enter_name": "Enter a name first",
 			"err_paste_code": "Paste the invite code your friend sent",
 			"err_already_in_room": "Leave your current room before joining another",

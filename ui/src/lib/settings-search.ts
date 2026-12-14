@@ -323,7 +323,8 @@ const TABLE: [SettingsTab, K | null, Row[]][] = [
 		[
 			['settings.about.diagnostics', 'settings.about.diagnostics_hint'],
 			['settings.about.diagnostics_save', 'settings.about.diagnostics_save_hint'],
-			['settings.about.report_issue', 'settings.about.report_issue_hint']
+			['settings.about.report_issue', 'settings.about.report_issue_hint'],
+			['settings.about.status', 'settings.about.status_hint']
 		]
 	],
 	['about', 'settings.sections.whats_new', [['settings.about.changelog']]]

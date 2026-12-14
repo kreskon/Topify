@@ -299,6 +299,15 @@
 							? t('dialogs.listen_together.hosting')
 							: t('dialogs.listen_together.listening')}
 					</div>
+					{#if lt.status === 'disconnected' && !onCustomServer}
+						<button
+							type="button"
+							class="mt-1 text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+							onclick={() => api.openExternal(api.STATUS_URL)}
+						>
+							{t('dialogs.listen_together.status_link')}
+						</button>
+					{/if}
 
 					<!-- Spaced out because this gets read aloud and typed by hand. The left padding
 					     puts the trailing letter-space back on the right so it stays centred. -->

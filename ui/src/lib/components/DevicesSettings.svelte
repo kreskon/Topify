@@ -321,6 +321,7 @@
 			</div>
 			{#if failed}
 				<p class="mt-3 px-1 text-sm text-destructive">{t(failed)}</p>
+				{#if link.status === 'unreachable'}<div class="mt-1 px-1">{@render statusLink()}</div>{/if}
 			{:else if link.status === 'connecting'}
 				<p class="mt-3 px-1 text-xs text-muted-foreground">{t('settings.devices.connecting')}</p>
 			{/if}
@@ -332,6 +333,7 @@
 				<p class="max-w-md text-sm text-muted-foreground">{t('settings.devices.intro')}</p>
 				{#if failed}
 					<p class="text-sm text-destructive">{t(failed)}</p>
+					{#if link.status === 'unreachable'}{@render statusLink()}{/if}
 				{:else if link.error}
 					<p class="text-sm text-destructive">{link.error}</p>
 				{/if}
@@ -344,6 +346,16 @@
 		</section>
 	{/if}
 </div>
+
+{#snippet statusLink()}
+	<button
+		type="button"
+		class="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+		onclick={() => api.openExternal(api.STATUS_URL)}
+	>
+		{t('settings.devices.status_link')}
+	</button>
+{/snippet}
 
 <AlertDialog.Root bind:open={confirmOpen}>
 	<AlertDialog.Content>
