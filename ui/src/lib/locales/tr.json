@@ -97,7 +97,9 @@
 		"next": "Sonraki",
 		"previous": "Önceki",
 		"shuffle": "Karışık",
+		"shuffle_hint": "Bu şarkılar rastgele sırayla",
 		"dynamic_shuffle": "Dinamik karıştırma",
+		"dynamic_shuffle_hint": "Hoşunuza gidebilecek şarkılarla birlikte karıştırma",
 		"repeat_off": "Tekrar Kapalı",
 		"repeat_all": "Tümünü Tekrarla",
 		"repeat_one": "Tekrarla (1)",
@@ -437,6 +439,7 @@
 			"mode": "Aydınlık veya karanlık",
 			"mode_hint": "Sistem bilgisayarınızın ayarını takip eder ve ona göre değiştirir.",
 			"match": "Diğer cihazlarım ile eşleştir",
+			"match_hint": "Bağlı telefonunuzun temasını seçin ve değişiklikleri takip edin. Telefonunuzda da bu özelliği etkinleştirin; böylece buradaki değişiklikler telefona yansıtılır.",
 			"mode_light": "Aydınlık",
 			"mode_dark": "Karanlık",
 			"mode_system": "Sistem",
@@ -484,12 +487,14 @@
 			"cover_lyric_romanized": "Albüm kapağı altında Latin harfli şarkı sözü",
 			"cover_lyric_romanized_hint": "Okunuş bilgisi bulunan şarkılarda, albüm kapağının altındaki şarkı sözü satırında orijinal alfabe yerine okunuşu gösterilir. Şarkı sözleri sekmesi kendi okunuş anahtarını korur. Yalnızca yeni düzende geçerlidir.",
 			"player_album": "Başlık altında albüm ve yıl",
+			"player_album_hint": "Sanatçı adlarının yanında şarkının yer aldığı albümü ve yayınlanma yılını gösterir. Tıklandığında albüm açılır. Yalnızca yeni düzen için geçerlidir.",
 			"enhanced_lyrics_line_sync_hint": "Yalnızca satır zamanlamasına sahip şarkı sözleri için kelime zamanlamasını tahmin eder. Kapalıyken sözler satır satır senkronize kalır.",
 			"theater_clock_hint": "Tiyatro modunun bir köşesinde saati gösterir; ekranı kapladığı ve sistem saatinin görünmediği durumlar için kullanışlıdır.",
 			"theater_clock_side": "Saat konumu",
 			"theater_clock_left": "Sol üst",
 			"theater_clock_right": "Sağ üst",
-			"cover_lyric": "Kapağın altındaki şarkı sözü satırı"
+			"cover_lyric": "Kapağın altındaki şarkı sözü satırı",
+			"cover_lyric_hint": "Sözleri senkronize edilmiş şarkılarda, kapak görseli ile şarkı başlığının arasında söylenen şarkı sözü satırını gösterir. Üzerine tıklandığında şarkı sözleri açılır. Yalnızca yeni düzen için geçerlidir."
 		},
 		"playback": {
 			"audio_quality": "Ses kalitesi",
@@ -552,10 +557,13 @@
 		},
 		"data": {
 			"backup_export": "Verini yedekle",
+			"backup_export_hint": "Ayarlarınızı, çalma listelerinizi, dinleme geçmişinizi ve bağlantılarınızı tek bir dosyaya kaydedin. İçine nelerin ekleneceğine siz karar verirsiniz.",
 			"backup_export_action": "Dışa aktar",
 			"backup_restore": "Yedekten geri yükle",
+			"backup_restore_hint": "Bir yedek dosyasını geri yükleyin. Dosyanın hangi kısımlarını geri yüklemek istediğinizi seçersiniz ve seçtikleriniz mevcut içeriğin yerini alır .",
 			"backup_restore_action": "İçe aktar",
 			"auto_backup": "Otomatik yedeklemeler",
+			"auto_backup_hint": "Topify çalışırken ayarları, yerel çalma listelerini, dinleme geçmişini ve bağlantıları kaydeder. Kaçırılan yedeklemeler, uygulamayı yeniden açtığınızda gerçekleştirilir. Oturum açma bilgileri hariç tutulur.",
 			"auto_backup_enable": "Otomatik yedeklemeyi etkinleştir",
 			"auto_backup_interval": "Her",
 			"auto_backup_unit": "Zaman birimi",
@@ -676,6 +684,7 @@
 			"rebind": "Yeniden ata",
 			"recording": "Bir değiştirici tuşu basılı tut ve bir tuşa bas...",
 			"wayland_hint": "Wayland'da bunlar yalnızca Topify'in ön planda olduğu sırada çalışır. Bunlardan birini herhangi bir yerde kullanmak için ilgili komutu kopyalayın ve masaüstünüzün ayarlarından ona bir tuş atayın.",
+			"hyprland_hint": "Hyprland masaüstünde sadece Topify penceresi önplandayken çalışır. Kısayolları heryerde kullanmak için satırı hyprland.lua dosyasına kopyalayın.",
 			"copy_command": "Komutu kopyala",
 			"copied": "Kopyalandı",
 			"clear": "Kısayolu temizle",
@@ -707,10 +716,12 @@
 			"action_toggle_repeat": "Tekrarı aç/kapat",
 			"action_toggle_repeat_hint": "Tekrar modunu değiştirir: kapalı, tümü, tek.",
 			"action_toggle_playlist": "Çalma listesinden kaldır / ekle",
+			"action_toggle_playlist_hint": "Çalınan şarkıyı bir çalma listesine ekleyin veya tekrar basarak şarkıyı listeden çıkarın.",
 			"target_playlist": "Hedef çalma listesi",
 			"target_playlist_hint": "Ekle / kaldır kısayolu tarafından kullanılan çalma listesi.",
 			"target_playlist_none": "Hiçbiri",
 			"playlist_notify": "Bildirim göster",
+			"playlist_notify_hint": "Bir şarkı eklendiğinde veya çıkarıldığında masaüstü bildirimi gösterir.",
 			"action_show_app": "Uygulamayı göster",
 			"action_show_app_hint": "Topify penceresini ön plana getirir."
 		},
@@ -832,6 +843,7 @@
 			"share_hint": "İki cihazda da açıkken açılır. Oynatmalarınız ve son aratmalarınız iki uygulama da açıkken birbirine gider.",
 			"share_off_there": "{name} cihazında kapalı. Orada da açın.",
 			"share_title": "{name} ile paylaşılsın mı?",
+			"share_message": "Her iki uygulama da açıkken dinleme geçmişiniz ve son aramalarınız bu bilgisayar ile {name} arasında paylaşılacak, dolayısıyla istatistikler her ikisini de kapsayacaktır. Yalnızca kendi cihazlarınız için evet deyin. Bu ayarı daha sonra “Cihazlar” bölümünden değiştirebilirsiniz.",
 			"share_not_now": "Şimdi değil",
 			"share_yes": "Paylaş",
 			"unreachable": "Sunucuya ulaşılamadı.İnternet bağlantınızı kontrol edin,VPN ya da firewall engelliyor olabilir."
@@ -1453,7 +1465,7 @@
 		"kind_history": "Dinleme geçmişi",
 		"kind_history_hint": "Tüm oynatmalar, İstatistikler ve Sürekli Çalınanlar bu veriyle oluşturulur.",
 		"kind_connections": "Bağlantılar",
-		"kind_credentials": "Kimlik bilgileri",
+		"kind_credentials": "Oturum bilgileri",
 		"kind_credentials_hint": "YouTube Music ve yukarıda belirtilen her bir hizmette oturumunuzun açık kalmasını sağlayan anahtarlar ve çerezler.",
 		"group_data": "Verileriniz",
 		"group_sign_in": "Oturumlar",
@@ -1472,7 +1484,7 @@
 		"file_made": "{date} tarihinde Topify {version} sürümü ile yapıldı",
 		"change_file": "Değiştir",
 		"warn_credentials": "Dosya hesabınız için anahtarları içerecek. Bu dosyaya sahip olan herkes siz olarak davranabilir, o yüzden şifrenizi saklarcasına güvenli bir yerde saklayın.",
-		"warn_credentials_restore": "Bu dosya bir hesaba ait anahtarları içeriyor. Bunu geri yüklemek bu bilgisayarı yedeği yapan kişi olarak imzalayacak.",
+		"warn_credentials_restore": "Bu dosya bir hesaba ait anahtarları içeriyor. Dosyanın geri yüklenmesi, yedeklemeyi yapan kişinin kimliği ile oturum açılmasına neden olur.",
 		"warn_replace": "Seçtikleriniz şu anki bilgisayardakileri değiştirir.",
 		"restart_note": "Topify değişiklikleri uygulamak için tekrar başlatılıyor.",
 		"file_filter": "Topify yedeği",
@@ -1480,6 +1492,7 @@
 		"error_too_new": "Bu yedek yeni bir Topify sürümü tarafından oluşturulmuş."
 	},
 	"recovery": {
+		"crashed": "Topify'in penceresi yanıt vermeyi bıraktı ve yenilendi. Müziğiniz çalmaya devam etti.",
 		"unresponsive": "Topify'in penceresi yanıt vermeyi bıraktı ve yenilendi. Müziğiniz çalmaya devam etti."
 	},
 	"comments": {
@@ -1629,6 +1642,7 @@
 		"artist_kicker": "En sevdiğin sanatçı",
 		"artist_lead": "Dinlemeye doyamadığınız sanatçı",
 		"artist_fact": "Birlikte {time}, dinlediğiniz tüm şarkılar arasında {percent}.",
+		"album_kicker": "Sıkça dinlenen",
 		"album_lead": "Yılın albümü",
 		"share_line": {
 			"morning": "Şarkılarınızın {percent} kadarını sabah dinlediniz.",
@@ -1636,13 +1650,30 @@
 			"evening": "Şarkılarınızın {percent} kadarını akşam dinlediniz.",
 			"night": "Şarkılarınızın {percent} kadarını gece dinlediniz."
 		},
+		"weekday_line": "En yoğun gününüz: {day}.",
+		"part_songs": {
+			"morning": "Sabah müzikleriniz",
+			"afternoon": "Öğle müzikleriniz",
+			"evening": "Akşam müzikleriniz",
+			"night": "Gece müzikleriniz"
+		},
+		"persona_line": {
+			"morning": "Bir elinde kahve, bir diğerinde müzik.",
+			"evening": "Harika zaman, harika çalma listesi.",
+			"night": "Dünya sessizliğe büründüğünde oynat tuşuna basarsın."
+		},
+		"type_kicker": "Dinleyici türünüz",
 		"types": {
 			"loyalist": {
 				"name": "Sadık",
 				"line": "Aradığınız sanatçıyı bulduğunuzda, ona bağlı kalırsınız. {artist}, yılınızın {percent}’ini oluşturdu.",
 				"meaning": "Sadık dinleyiciler, kendilerine uygun sanatçıları bulur ve onlara sadık kalır. Bir sanatçı, dinleme sürenizin en az dörtte birini kapladı."
 			},
+			"replayer": {
+				"line": "Eskisi dururken neden yeni bir şarkı arayayım ki? “{song}”: {plays}"
+			},
 			"explorer": {
+				"name": "Kaşif",
 				"line": "{songs} farklı şarkı. Asla keşfetmekten vazgeçmedin.",
 				"meaning": "Kaşifler her zaman bir sonraki şarkıyı ararlar. Dinlediğin şarkıların çoğunu sadece bir ya da iki kez çaldın."
 			},
