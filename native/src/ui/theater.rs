@@ -1065,16 +1065,18 @@ impl Render for Chrome {
                 ))
             })
             .child(div().min_w_0().children(left_text))
-            .child(round(
-                "theater-close",
-                "Cancel01Icon",
-                20.,
-                40.,
-                format!("{} (Esc)", t("player.exit_theater")),
-                muted,
-                cx,
-                |_, window, cx| set_open(false, window, cx),
-            ));
+            .when(cinema, |d| {
+                d.child(round(
+                    "theater-close",
+                    "Cancel01Icon",
+                    20.,
+                    40.,
+                    format!("{} (Esc)", t("player.exit_theater")),
+                    muted,
+                    cx,
+                    |_, window, cx| set_open(false, window, cx),
+                ))
+            });
 
         // The clock: beside the way out, sliding to the corner in calm; or after the strip's text.
         let clock_el = clock_on.then(|| {
@@ -1138,16 +1140,7 @@ impl Render for Chrome {
             |d, song| {
                 let liked = super::rating::rating_of(&song, cx) == Rating::Like;
                 let heart = if liked { "FavouriteIconFill" } else { "FavouriteIcon" };
-                let (like, menu) = (song.clone(), song);
-                let more = button("theater-more")
-                    .custom(ghost(muted, cx))
-                    .icon(Icon::new(Hi("MoreVerticalIcon")))
-                    .with_size(px(20. / 0.75))
-                    .size(px(40.))
-                    .tooltip(t("a11y.track_options"))
-                    .dropdown_menu_with_anchor(Anchor::BottomLeft, move |m, window, cx| {
-                        tracks::track_menu(m, &menu, tracks::From::Bar, window, cx)
-                    });
+                let like = song;
                 d.when(!local, |d| {
                     d.child(
                         round(
@@ -1169,7 +1162,6 @@ impl Render for Chrome {
                         }),
                     )
                 })
-                .child(more)
                 .when(switch, |d| {
                     d.child(div().ml_2().child(video::switch(&self.videos, &self.queue, cx)))
                 })
@@ -1247,7 +1239,10 @@ impl Render for Chrome {
                     call(|st| Box::pin(async move { st.resume_or_toggle().await })),
                 )
                 .success()
-                .squeeze(Some((px(motion::lerp(32., 18., m3_playing)), px(14.))))
+                .rounded(px(match crate::theme::extra(cx).material {
+                    true => motion::lerp(32., 18., m3_playing),
+                    false => 32.,
+                }))
                 .mx_1(),
             )
             .children(forward)
@@ -1298,7 +1293,6 @@ impl Render for Chrome {
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .when(on, |d| d.bg(fg.opacity(0.1)))
                 .hover(move |s| s.bg(fg.opacity(0.1)))
                 .tooltip(move |window, cx| {
                     gpui_component::tooltip::Tooltip::new(label.clone()).build(window, cx)
@@ -1312,9 +1306,6 @@ impl Render for Chrome {
                 .flex()
                 .items_center()
                 .gap_0p5()
-                .rounded(theme::radius_4xl())
-                .bg(fg.opacity(0.06))
-                .p_1()
                 .child(side(
                     "theater-lyrics",
                     "Mic01Icon",
@@ -1385,7 +1376,20 @@ impl Render for Chrome {
             .children(sleep)
             .children(pill)
             .child(volume_group)
-            .children(cinema_button);
+            .children(cinema_button)
+            // Over a video the way out is at the top: here is the picture's own.
+            .when(!cinema, |d| {
+                d.child(round(
+                    "theater-exit",
+                    "MinimizeScreenIcon",
+                    20.,
+                    40.,
+                    format!("{} (Esc)", t("player.exit_theater")),
+                    muted,
+                    cx,
+                    |_, window, cx| set_open(false, window, cx),
+                ))
+            });
 
         let calm_e = self.calm.clone();
         let dock = div().absolute().left_0().right_0().bottom_0().flex().justify_center().child(

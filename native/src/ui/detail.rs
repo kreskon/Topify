@@ -1730,8 +1730,7 @@ impl DetailPage {
         let head = parts(a.subtitle.as_deref());
         let year = head.last().filter(|y| is_year(y)).cloned();
         let kind = head.first().filter(|k| !is_year(k)).cloned();
-        let mut badges =
-            vec![badge(kind.unwrap_or_else(|| t("common.album_singular")), cx)];
+        let mut badges = vec![badge(kind.unwrap_or_else(|| t("common.album_singular")), cx)];
         badges.extend(year.map(|y| badge(y, cx)));
         let counts = parts(a.second_subtitle.as_deref());
         badges.extend(counts.iter().map(|p| badge(p.clone(), cx)));
@@ -1919,7 +1918,10 @@ impl DetailPage {
             };
             art_frame(r, cover(&song, side, r, 1200, cx), cx).into_any_element()
         };
-        let subtitle = if local {
+        let subtitle = if id == ON_REPEAT_ID {
+            let n = p.items.len().to_string();
+            Some(tf("library.on_repeat_subtitle", &[("count", &n)]))
+        } else if local {
             match p.items.len() {
                 1 => Some(t("library.songs_count_one")),
                 n => Some(tf("library.songs_count", &[("count", &n.to_string())])),
@@ -1962,9 +1964,9 @@ impl DetailPage {
             use chrono::TimeZone as _;
             chrono::Local.timestamp_opt(at, 0).single().map(|d| d.date_naive())
         });
-        badges.extend(updated.map(|d| {
-            badge(tf("common.updated_on", &[("date", &self.dates.medium(d))]), cx)
-        }));
+        badges.extend(
+            updated.map(|d| badge(tf("common.updated_on", &[("date", &self.dates.medium(d))]), cx)),
+        );
         badges.extend(plays.map(|n| badge(played(n), cx)));
         let owner = p.owner.clone().map(|o| {
             let runs =
@@ -2086,7 +2088,10 @@ impl DetailPage {
             .gap_2()
             .children(filter)
             .child(self.sort_controls(none, cx));
-        let name = p.title.clone().unwrap_or_default();
+        let name = match id == ON_REPEAT_ID {
+            true => t("library.on_repeat"),
+            false => p.title.clone().unwrap_or_default(),
+        };
         let size = title_size(title_width(&name, window), title_room(width, side), width);
         let head = div().min_w_0().child(title(name, size)).children(owner.map(|d| d.mt_3()));
         let description = self.description(description, long, 2, cx);

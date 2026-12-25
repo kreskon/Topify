@@ -10,7 +10,7 @@ use std::sync::Arc;
 use gpui::{
     canvas, div, img, list, prelude::*, px, Anchor, AnyElement, App, ClickEvent, Context, Corners,
     ElementId, Entity, FontWeight, ListAlignment, ListState, PathPromptOptions, RenderImage, Rgba,
-    ScrollHandle, SharedString, Subscription, Window,
+    SharedString, Subscription, Window,
 };
 use gpui_component::button::ButtonVariants as _;
 use gpui_component::input::{Input, InputEvent, InputState};
@@ -22,7 +22,6 @@ use innertube::{BrowseItem, Rating, SongItem};
 use topify_core::local::LocalLibrary;
 use topify_core::state::{is_local_playlist, AppState, ON_REPEAT_ID};
 use topify_core::stats::Heard;
-use topify_core::writes::LIKED_MUSIC_ID;
 
 use super::detail::{play_source, Source};
 use super::hover::{self, Draw};
@@ -53,14 +52,14 @@ enum Tab {
     Local,
 }
 
-const TABS: [(Tab, &str, &str); 7] = [
-    (Tab::All, "common.all", "SquareStackIcon"),
-    (Tab::Playlists, "library.playlists_tab", "Playlist02Icon"),
-    (Tab::Albums, "library.albums_tab", "MusicNoteSquare02Icon"),
-    (Tab::Artists, "library.artists_tab", "UserSharingIcon"),
-    (Tab::Songs, "library.songs_tab", "MusicNote01Icon"),
-    (Tab::Uploads, "library.uploads_tab", "CloudUploadIcon"),
-    (Tab::Local, "library.local_tab", "DriveIcon"),
+const TABS: [(Tab, &str); 7] = [
+    (Tab::All, "common.all"),
+    (Tab::Playlists, "library.playlists_tab"),
+    (Tab::Albums, "library.albums_tab"),
+    (Tab::Artists, "library.artists_tab"),
+    (Tab::Songs, "library.songs_tab"),
+    (Tab::Uploads, "library.uploads_tab"),
+    (Tab::Local, "library.local_tab"),
 ];
 
 /// Library ▸ Artists: the artists behind your songs, or the ones you subscribe to.
@@ -102,6 +101,8 @@ impl Where {
 /// A list of cards with its own filter, sort and view.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Slot {
+    /// Playlists, albums and artists in one list.
+    All,
     Playlists,
     Albums,
     Artists,
@@ -109,8 +110,14 @@ enum Slot {
     UploadAlbums,
 }
 
-const SLOTS: [Slot; 5] =
-    [Slot::Playlists, Slot::Albums, Slot::Artists, Slot::Subscriptions, Slot::UploadAlbums];
+const SLOTS: [Slot; 6] = [
+    Slot::All,
+    Slot::Playlists,
+    Slot::Albums,
+    Slot::Artists,
+    Slot::Subscriptions,
+    Slot::UploadAlbums,
+];
 
 impl Slot {
     /// The sorts it offers. A playlist has no plays of its own to count: only where a play
@@ -119,6 +126,7 @@ impl Slot {
         use Sort::*;
         match self {
             Slot::Playlists => &[Added, Played, Title, Maker],
+            Slot::All => &[Played, Added, Title],
             Slot::Albums | Slot::UploadAlbums => &[Added, Played, Plays, Title, Maker],
             Slot::Artists | Slot::Subscriptions => &[Added, Played, Plays, Title],
         }
@@ -126,6 +134,7 @@ impl Slot {
 
     fn placeholder(self) -> &'static str {
         match self {
+            Slot::All => "library.search_all",
             Slot::Playlists => "library.search_playlists",
             Slot::Albums | Slot::UploadAlbums => "library.search_albums",
             Slot::Artists | Slot::Subscriptions => "library.search_artists",
@@ -135,6 +144,7 @@ impl Slot {
     /// What an empty one says.
     fn empty(self) -> &'static str {
         match self {
+            Slot::All => "library.empty",
             Slot::Playlists => "library.no_saved_playlists",
             Slot::Albums => "library.no_saved_albums",
             Slot::Artists => "library.no_artists",
@@ -146,6 +156,7 @@ impl Slot {
     /// What its cards' ids are made from.
     fn key(self) -> &'static str {
         match self {
+            Slot::All => "lib-all",
             Slot::Playlists => "lib-playlists",
             Slot::Albums => "lib-albums",
             Slot::Artists => "lib-artists",
@@ -157,6 +168,7 @@ impl Slot {
     /// Its sort's key in the settings (D5: the native app's own).
     fn setting(self) -> &'static str {
         match self {
+            Slot::All => "native_library_sort_all",
             Slot::Playlists => "native_library_sort_playlists",
             Slot::Albums => "native_library_sort_albums",
             Slot::Artists => "native_library_sort_artists",
@@ -205,24 +217,6 @@ impl Sort {
     }
 }
 
-/// The overview's shelves (the All tab), top to bottom.
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Shelf {
-    /// Liked Music, On Repeat and the newest album saved, as wide cards in their covers' light.
-    Lead,
-    /// What plays last started from (Home's Jump back in).
-    Recent,
-    Playlists,
-    Albums,
-    Artists,
-}
-
-/// How many cards Quick access holds: a row's worth, so its cards keep Top picks' size.
-const QUICK: usize = 10;
-
-const SHELVES: [Shelf; 5] =
-    [Shelf::Lead, Shelf::Recent, Shelf::Playlists, Shelf::Albums, Shelf::Artists];
-
 /// The grid or list view of every list of cards, kept between sessions.
 const VIEW_SETTING: &str = "native_library_view";
 
@@ -247,8 +241,6 @@ enum Half {
 enum Row {
     /// The title and the tabs.
     Head,
-    /// All: one shelf of the overview.
-    Shelf(Shelf),
     /// Artists, Uploads and Playlists: the line tabs under the main ones.
     Sub,
     /// A list of cards: its filter, sort and view.
@@ -369,28 +361,20 @@ pub struct LibraryPage {
     local: Local,
     /// Each list of cards' filter and sort, by `Slot`.
     filters: Vec<Entity<InputState>>,
-    sorts: [Sort; 5],
+    sorts: [Sort; 6],
     /// Every list of cards as rows rather than a grid.
     list_view: bool,
     /// How often and how lately each album and artist was heard, read on each visit.
     heard: Arc<Heard>,
     /// What plays last started from, newest first (Home's Jump back in).
     recents: Vec<BrowseItem>,
-    /// Recently played's editorial lines, by place in `recents`: the artist's photograph and what
-    /// the card is, as Home's Latest from your artists draws them (D68).
-    /// Quick access's cards (`pick_quick`), as last laid out.
-    quick: Vec<BrowseItem>,
     /// Counts `read_heard`'s reads, so an older one finishing late leaves a newer one's answer.
     heard_read: u64,
     /// The Settings switches `recents` was read under: a flip reads it again.
     hiding: (bool, bool),
-    /// On Repeat's first cover: the lead card draws it where the grid draws an icon.
-    repeat_cover: Option<String>,
     dates: Dates,
     rows: Vec<Row>,
     pub(super) list: ListState,
-    /// The overview's shelves' scroll, by `Shelf`.
-    shelves: Vec<ScrollHandle>,
     /// The grid's cards and the key their ids are made from, as last laid out, and how many fit
     /// across the page.
     grid: (&'static str, Vec<BrowseItem>),
@@ -477,7 +461,7 @@ impl LibraryPage {
                 .get_setting(s.setting())
                 .as_deref()
                 .and_then(Sort::parse)
-                .unwrap_or(Sort::Added)
+                .unwrap_or(if s == Slot::All { Sort::Played } else { Sort::Added })
         });
         let list_view = state.db.get_setting(VIEW_SETTING).as_deref() == Some("list");
         let dates = Dates::new(crate::i18n::current(state.db.get_setting("locale").as_deref()));
@@ -498,7 +482,6 @@ impl LibraryPage {
                 songs: Vec::new(),
             },
             recents: super::home::recents(&state),
-            quick: Vec::new(),
             heard_read: 0,
             hiding: crate::model::hiding(),
             state,
@@ -514,11 +497,9 @@ impl LibraryPage {
             sorts,
             list_view,
             heard: Arc::default(),
-            repeat_cover: None,
             dates,
             rows: Vec::new(),
             list,
-            shelves: Vec::new(),
             grid: ("lib", Vec::new()),
             cols: cards::columns(content_w(window, cx)),
             width: content_w(window, cx),
@@ -542,17 +523,15 @@ impl LibraryPage {
             cx,
             async move {
                 let heard = Heard::new(st.db.song_heard());
-                let repeat =
-                    topify_core::pages::on_repeat_songs(&st).into_iter().find_map(|s| s.thumbnail);
                 let recents = super::home::recents(&st);
-                Ok::<_, String>((heard, recents, repeat))
+                Ok::<_, String>((heard, recents))
             },
             move |this, got, cx| {
-                let Ok((heard, recents, repeat)) = got else { return };
+                let Ok((heard, recents)) = got else { return };
                 if read != this.heard_read {
                     return;
                 }
-                (this.heard, this.recents, this.repeat_cover) = (Arc::new(heard), recents, repeat);
+                (this.heard, this.recents) = (Arc::new(heard), recents);
                 this.layout(false, cx);
                 cx.notify();
             },
@@ -639,6 +618,7 @@ impl LibraryPage {
     /// The list of cards the tab shows, if it shows one.
     fn slot(&self) -> Option<Slot> {
         match (self.tab, self.who, self.up) {
+            (Tab::All, ..) => Some(Slot::All),
             (Tab::Playlists, ..) => Some(Slot::Playlists),
             (Tab::Albums, ..) => Some(Slot::Albums),
             (Tab::Artists, Who::Artists, _) => Some(Slot::Artists),
@@ -652,6 +632,10 @@ impl LibraryPage {
     fn items_of(&self, slot: Slot, cx: &App) -> Vec<BrowseItem> {
         let lib = self.library.read(cx);
         match slot {
+            Slot::All => {
+                let playlists = lib.playlists.iter().filter(|p| !hidden(&p.id));
+                playlists.chain(&lib.albums).chain(&lib.artists).cloned().collect()
+            }
             Slot::Playlists => {
                 let place = if self.splits(cx) { self.place } else { Where::All };
                 lib.playlists.iter().filter(|p| place.holds(p) && !hidden(&p.id)).cloned().collect()
@@ -932,23 +916,10 @@ impl LibraryPage {
     /// only the run that changed is measured again, so a page landing at the end keeps the
     /// scroll where it is.
     fn layout(&mut self, reset: bool, cx: &App) {
-        self.quick = self.pick_quick(cx);
         let mut rows = vec![Row::Head];
         let mut grid = None;
         let signed_in = self.state.it.is_logged_in();
         match self.tab {
-            Tab::All => {
-                let shown: Vec<Shelf> =
-                    SHELVES.into_iter().filter(|&s| !self.shelf_items(s, cx).is_empty()).collect();
-                if shown.is_empty() {
-                    rows.push(Row::Grid);
-                } else {
-                    if self.half(cx).1.is_some() {
-                        rows.push(Row::Notice);
-                    }
-                    rows.extend(shown.into_iter().map(Row::Shelf));
-                }
-            }
             Tab::Songs | Tab::Uploads if self.tab_songs().is_some() => {
                 if self.tab == Tab::Uploads && signed_in {
                     rows.push(Row::Sub);
@@ -1012,75 +983,9 @@ impl LibraryPage {
         self.rows = rows;
     }
 
-    /// What one of the overview's shelves holds. The lead cards are left out of the shelves under
-    /// them, so nothing shows twice on one screen.
-    fn shelf_items(&self, shelf: Shelf, cx: &App) -> Vec<BrowseItem> {
-        let lib = self.library.read(cx);
-        let quick = |i: &&BrowseItem| !self.quick.iter().any(|q| q.id == i.id);
-        match shelf {
-            Shelf::Lead => self.quick.clone(),
-            Shelf::Recent => self.recents.clone(),
-            Shelf::Playlists => {
-                lib.playlists.iter().filter(quick).filter(|i| !hidden(&i.id)).cloned().collect()
-            }
-            Shelf::Albums => lib.albums.iter().filter(quick).cloned().collect(),
-            Shelf::Artists => lib.artists.clone(),
-        }
-    }
-
-    /// Quick access, picked again on each layout (what it reads only changes then): Liked Music,
-    /// On Repeat, then the most played saved albums, then the newest saved albums and playlists.
-    fn pick_quick(&self, cx: &App) -> Vec<BrowseItem> {
-        let lib = self.library.read(cx);
-        let lead = |i: &&BrowseItem| i.id == LIKED_MUSIC_ID || i.id == ON_REPEAT_ID;
-        let shown = |i: &BrowseItem| !hidden(&i.id);
-        {
-            {
-                let liked = lib
-                    .playlists
-                    .iter()
-                    .find(|p| p.id == LIKED_MUSIC_ID)
-                    .filter(|p| shown(p))
-                    .cloned();
-                // The grid draws On Repeat an icon; a tall card needs a cover.
-                let repeat =
-                    lib.playlists.iter().find(|p| p.id == ON_REPEAT_ID).filter(|p| shown(p));
-                let repeat = repeat.map(|p| {
-                    let thumbnail = p.thumbnail.clone().or_else(|| self.repeat_cover.clone());
-                    BrowseItem { thumbnail, ..p.clone() }
-                });
-                // Then the most played saved albums, then the newest saved, past what Recently
-                // played shows (as Home's Top picks pass over Jump back in).
-                let fresh =
-                    |i: &&BrowseItem| !lead(i) && !self.recents.iter().any(|r| r.id == i.id);
-                let mut played: Vec<(i64, &BrowseItem)> = lib
-                    .albums
-                    .iter()
-                    .filter(fresh)
-                    .filter_map(|i| Some((heard_of(i, &self.heard, &[])?.0, i)))
-                    .filter(|(plays, _)| *plays > 0)
-                    .collect();
-                played.sort_by_key(|(plays, _)| std::cmp::Reverse(*plays));
-                let newest = lib.albums.iter().filter(fresh).take(QUICK);
-                let newest = newest.chain(lib.playlists.iter().filter(fresh).take(QUICK));
-                let mut out: Vec<BrowseItem> = liked.into_iter().chain(repeat).collect();
-                for i in played.into_iter().map(|(_, i)| i).chain(newest) {
-                    if out.len() == QUICK {
-                        break;
-                    }
-                    if !out.iter().any(|o| o.id == i.id) {
-                        out.push(i.clone());
-                    }
-                }
-                out
-            }
-        }
-    }
-
     fn row(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         match self.rows.get(ix).copied().unwrap_or(Row::Foot) {
             Row::Head => self.head(cx),
-            Row::Shelf(s) => self.shelf(s, window, cx),
             Row::Sub => self.sub(cx),
             Row::Tools => self.tools(cx),
             Row::Notice => self.notice(cx),
@@ -1102,30 +1007,53 @@ impl LibraryPage {
     }
 
     fn head(&self, cx: &mut Context<Self>) -> AnyElement {
-        let tabs = TabBar::new("library-tabs")
-            .segmented()
-            .mb_4()
-            .self_start()
-            // Wider than the page (a long language, a narrow window): the kit's bar scrolls, the
-            // wheel moving it sideways, rather than running past the edge.
-            .max_w_full()
-            .selected_index(TABS.iter().position(|(tab, ..)| *tab == self.tab).unwrap_or(0))
-            .on_click(cx.listener(|this, ix: &usize, _, cx| this.open_tab(TABS[*ix].0, cx)))
-            .children(TABS.iter().map(|&(_, key, icon_name)| icon_tab(icon_name, t(key), 6.)));
+        let fg = cx.theme().foreground;
+        let tabs = TABS.iter().map(|&(tab, key)| {
+            super::widgets::chip(SharedString::from(key), t(key), tab == self.tab, cx)
+                .on_click(cx.listener(move |this, _, _, cx| this.open_tab(tab, cx)))
+        });
+        let create = button("lib-create")
+            .custom(ghost(fg, cx))
+            .bg(fg.opacity(0.08))
+            .icon(Icon::new(Hi("Add01Icon")))
+            .label(t("common.create"))
+            .h(px(36.))
+            .px_4()
+            .dropdown_menu_with_anchor(Anchor::TopRight, |m, _, _| {
+                let item = |key: &str, mark: &'static str| {
+                    PopupMenuItem::new(t(key)).icon(Icon::new(Hi(mark)))
+                };
+                // Signed out too: a playlist can live on this machine with no account.
+                m.item(item("nav.new_playlist", "Add01Icon").on_click(
+                    |_: &ClickEvent, window, cx: &mut App| {
+                        super::playlists::open_new(Vec::new(), false, window, cx)
+                    },
+                ))
+                .item(item("folders.new", "FolderAddIcon").on_click(
+                    |_: &ClickEvent, window, cx: &mut App| {
+                        super::folders::open_new(None, None, window, cx)
+                    },
+                ))
+                .separator()
+                .item(item("import.button_tooltip", "SpotifyIcon").on_click(
+                    |_: &ClickEvent, window, cx: &mut App| super::import::open(None, window, cx),
+                ))
+            });
         div()
             .w_full()
             .px_6()
             .pt_6()
             .flex()
             .flex_col()
+            .gap_4()
             .child(
                 div()
-                    .mb_6()
                     .flex()
                     .items_center()
-                    .justify_between()
+                    .gap_2()
                     .child(
                         div()
+                            .flex_1()
                             .min_w_0()
                             .truncate()
                             .font_family(theme::heading())
@@ -1134,68 +1062,20 @@ impl LibraryPage {
                             .child(t("library.title")),
                     )
                     .child(
-                        div()
-                            .flex_none()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                button("lib-history")
-                                    .outline()
-                                    .icon(Icon::new(Hi("HistoryIcon")))
-                                    .label(t("nav.history"))
-                                    .px_3()
-                                    .on_click(|_, _, cx| nav::go(nav::Page::History, cx)),
-                            )
-                            .child(
-                                button("lib-import")
-                                    .outline()
-                                    .icon(Icon::new(Hi("SpotifyIcon")))
-                                    .label(t("import.button"))
-                                    .px_3()
-                                    .tooltip(t("import.button_tooltip"))
-                                    .on_click(|_, window, cx| {
-                                        super::import::open(None, window, cx)
-                                    }),
-                            )
-                            // Signed out too: a playlist can live on this machine with no account.
-                            .child(
-                                button("lib-new-playlist")
-                                    .outline()
-                                    .icon(Icon::new(Hi("Add01Icon")))
-                                    .label(t("nav.new_playlist"))
-                                    .px_3()
-                                    .on_click(|_, window, cx| {
-                                        super::playlists::open_new(Vec::new(), false, window, cx)
-                                    }),
-                            ),
-                    ),
+                        icon_button(
+                            "lib-history",
+                            "HistoryIcon",
+                            20.,
+                            t("nav.history"),
+                            cx.theme().muted_foreground,
+                            cx,
+                            |_, _, cx| nav::go(nav::Page::History, cx),
+                        )
+                        .size(px(36.)),
+                    )
+                    .child(create),
             )
-            .child(tabs)
-            .into_any_element()
-    }
-
-    /// One of the overview's shelves; its heading opens the tab it summarizes.
-    fn shelf(&mut self, shelf: Shelf, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let items = self.shelf_items(shelf, cx);
-        let (key, title, tab) = match shelf {
-            Shelf::Lead => ("lib-lead", "library.quick_access", None),
-            Shelf::Recent => ("lib-recent", "library.recently_played", None),
-            Shelf::Playlists => ("lib-sh-playlists", "library.playlists_tab", Some(Tab::Playlists)),
-            Shelf::Albums => ("lib-sh-albums", "library.albums_tab", Some(Tab::Albums)),
-            Shelf::Artists => ("lib-sh-artists", "library.artists_tab", Some(Tab::Artists)),
-        };
-        let more = tab.map(|tab| {
-            let page = cx.entity().downgrade();
-            Rc::new(move |_: &mut Window, cx: &mut App| {
-                let _ = page.update(cx, |this, cx| this.open_tab(tab, cx));
-            }) as cards::More
-        });
-        let scroll = cards::shelf_scroll(&mut self.shelves, shelf as usize);
-        div()
-            .w_full()
-            .pb_10()
-            .child(cards::shelf(key, &t(title), &items, cards::Shape::Cards, more, &scroll, window, cx))
+            .child(div().pb_4().flex().flex_wrap().gap_2().children(tabs))
             .into_any_element()
     }
 
@@ -1371,9 +1251,7 @@ impl LibraryPage {
         }
         let muted = cx.theme().muted_foreground;
         let (loading, error, half) = self.half(cx);
-        let body = if loading && self.tab == Tab::All {
-            skeleton::shelves(3).into_any_element()
-        } else if loading {
+        let body = if loading {
             skeleton::grid(12, self.width).into_any_element()
         } else if let Some(e) = error {
             error_state("lib-retry", &e, cx, self.retry(half, cx)).into_any_element()
@@ -1382,8 +1260,10 @@ impl LibraryPage {
             let text = match self.slot() {
                 Some(slot) => {
                     typed = self.filter_text(&self.filters[slot as usize], cx);
-                    if typed.is_empty() && slot == Slot::Playlists && !self.state.it.is_logged_in()
-                    {
+                    let out = !self.state.it.is_logged_in();
+                    if typed.is_empty() && slot == Slot::All && out {
+                        t("library.empty_signed_out")
+                    } else if typed.is_empty() && slot == Slot::Playlists && out {
                         // Signed out, the playlists are the ones made or saved on this machine.
                         t("library.no_playlists_device")
                     } else if typed.is_empty() {
@@ -1392,8 +1272,7 @@ impl LibraryPage {
                         tf("library.nothing_matches", &[("query", &typed)])
                     }
                 }
-                None if self.state.it.is_logged_in() => t("library.empty"),
-                None => t("library.empty_signed_out"),
+                None => String::new(),
             };
             // An empty library is most likely a new one, and a new one is often someone coming
             // from Spotify (#375). Gone once there is anything here, so it never needs dismissing.
@@ -2082,10 +1961,15 @@ fn removable(song: &SongItem, cx: &App) -> bool {
 /// playlist's only by its place in what plays started from (`recents`, newest first), its plays
 /// uncounted.
 fn heard_of(item: &BrowseItem, heard: &Heard, recents: &[BrowseItem]) -> Option<(i64, i64)> {
-    match item.kind {
+    let started = recents.iter().position(|r| r.id == item.id).map(|at| i64::MAX - at as i64);
+    let heard = match item.kind {
         "album" => heard.of(&item.id, None),
         "artist" => heard.of(&item.id, Some(&item.title)),
-        _ => recents.iter().position(|r| r.id == item.id).map(|at| (0, i64::MAX - at as i64)),
+        _ => None,
+    };
+    match (heard, started) {
+        (Some((plays, last)), at) => Some((plays, at.unwrap_or(last))),
+        (None, at) => at.map(|at| (0, at)),
     }
 }
 

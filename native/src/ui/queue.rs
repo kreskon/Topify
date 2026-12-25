@@ -52,6 +52,8 @@ const PULL: f32 = 12.;
 enum Row {
     Song(usize),
     From(usize),
+    /// Over the playing row.
+    Now,
     Autoplay,
     Ends,
 }
@@ -74,8 +76,8 @@ fn block(song: &SongItem) -> Block<'_> {
 }
 
 /// The list's rows, and where each queue row sits in them: the queue in order, a heading where
-/// the upcoming rows change block (none in front of the playing block's own rows, and none while
-/// shuffled, when the blocks are mixed into one list), autoplay's
+/// the upcoming rows change block (none while shuffled past the first, when the blocks are mixed
+/// into one list), one over the playing row and one under it, autoplay's
 /// heading before its first track and nothing after it, the end line last when `ends`.
 fn layout(
     items: &[SongItem],
@@ -89,12 +91,14 @@ fn layout(
     for (i, song) in items.iter().enumerate() {
         if Some(i) == autoplay_from {
             rows.push(Row::Autoplay);
-        } else if !shuffled
-            && i > current
+        } else if i > current
             && autoplay_from.is_none_or(|a| i < a)
-            && block(song) != block(&items[i - 1])
+            && (i == current + 1 || !shuffled && block(song) != block(&items[i - 1]))
         {
             rows.push(Row::From(i));
+        }
+        if i == current {
+            rows.push(Row::Now);
         }
         at.push(rows.len());
         rows.push(Row::Song(i));
@@ -113,7 +117,7 @@ fn drop_slot(y: f32, rows: &[Row], current: usize, len: usize) -> usize {
     let slot = match rows.get(ix) {
         Some(Row::Song(i)) => Some(i + lower as usize),
         // A heading: in front of the first track under it.
-        Some(Row::From(_) | Row::Autoplay) => rows[ix..].iter().find_map(|r| match r {
+        Some(Row::From(_) | Row::Autoplay | Row::Now) => rows[ix..].iter().find_map(|r| match r {
             Row::Song(i) => Some(*i),
             _ => None,
         }),
@@ -234,69 +238,25 @@ pub(super) fn remember_art(name: &str, art: Option<String>, cx: &mut App) {
     nav::state(cx).db.set_setting(ART_KEY, &json);
 }
 
-/// The picture for the source named `name`: the one its page had, else the first song of its
-/// block (an added album's cover), else the queue's first song's (an album's cover, a radio's
-/// seed).
-fn source_art(name: &str, q: &Queue, cx: &App) -> SongItem {
-    let saved = cx.try_global::<SourceArt>().and_then(|a| a.0.iter().find(|(n, _)| n == name));
-    let first = q.items.iter().find(|s| s.queued_from.as_deref() == Some(name));
-    let thumbnail = saved
-        .map(|(_, art)| art.clone())
-        .or_else(|| first.or(q.items.first()).and_then(|s| s.thumbnail.clone()));
-    SongItem { thumbnail, ..Default::default() }
-}
-
-/// A block's heading ("Continue playing", "From Feel Good"): a hairline, the title over what
-/// it plays from, its picture at the end. A list row, as tall as the others.
-fn heading(title: String, sub: Option<String>, pic: AnyElement, cx: &App) -> AnyElement {
-    let theme = cx.theme();
+/// A block's heading ("Now playing", "Next from: Feel Good"). A list row, as tall as the others.
+fn heading(title: String, cx: &App) -> AnyElement {
     div()
         .w_full()
         .h(px(ROW))
         .px_2()
-        .pt_2()
+        .pb_2()
+        .flex()
+        .items_end()
         .child(
             div()
-                .size_full()
-                .border_t_1()
-                .border_color(theme.border)
-                .flex()
-                .items_center()
-                .gap_3()
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .child(
-                            div()
-                                .text_sm()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .truncate()
-                                .child(title),
-                        )
-                        .children(sub.map(|s| {
-                            div().text_xs().text_color(theme.muted_foreground).truncate().child(s)
-                        })),
-                )
-                .child(pic),
+                .min_w_0()
+                .truncate()
+                .font_family(theme::heading())
+                .text_size(px(15.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(cx.theme().foreground)
+                .child(title),
         )
-        .into_any_element()
-}
-
-/// An icon on a 32px tile, where a heading has no picture.
-fn badge(name: &'static str, cx: &App) -> AnyElement {
-    let theme = cx.theme();
-    div()
-        .size(px(32.))
-        .flex_none()
-        .rounded(crate::theme::radius_md())
-        .bg(theme.muted)
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(icon(name).size(px(16.)).text_color(theme.muted_foreground))
         .into_any_element()
 }
 
@@ -339,6 +299,7 @@ fn row_ids(rows: &[Row], items: &[SongItem]) -> Vec<u64> {
             Block::Own => motion::hash("own"),
             Block::Added(name) => motion::hash(("added", name)),
         },
+        Row::Now => motion::hash("now"),
         Row::Autoplay => motion::hash("autoplay"),
         Row::Ends => motion::hash("ends"),
     };
@@ -810,28 +771,21 @@ impl QueueList {
                     .child(t("player.queue_ends"))
                     .into_any_element();
             }
-            Row::Autoplay => {
-                let pic = badge("InfinityIcon", cx);
-                return heading(t("player.autoplay"), Some(t("player.autoplay_more")), pic, cx);
-            }
+            Row::Now => return heading(t("player.now_playing"), cx),
+            Row::Autoplay => return heading(t("player.next_autoplay"), cx),
             Row::From(i) => {
                 let q = self.queue.read(cx);
-                let from = |n: &str| tf("player.from_source", &[("name", n)]);
-                let (title, sub, name) = match block(&q.items[i]) {
-                    Block::Added(Some(n)) => (t("player.up_next"), Some(from(n)), Some(n)),
-                    Block::Added(None) => {
-                        (t("player.up_next"), Some(t("player.added_by_you")), None)
-                    }
-                    Block::Own => {
-                        let n = q.source_name.as_deref();
-                        (t("player.continue_playing"), q.source_label().as_deref().map(from), n)
-                    }
-                };
-                let pic = match name {
-                    Some(n) => cover(&source_art(n, q, cx), 32., crate::theme::radius_md(), 96, cx),
-                    None => badge("Queue01Icon", cx),
-                };
-                return heading(title, sub, pic, cx);
+                let from = |n: &str| tf("player.next_from", &[("name", n)]);
+                return heading(
+                    match block(&q.items[i]) {
+                        Block::Added(Some(n)) => from(n),
+                        Block::Added(None) => t("player.next_in_queue"),
+                        Block::Own => {
+                            q.source_label().as_deref().map_or_else(|| t("player.up_next"), from)
+                        }
+                    },
+                    cx,
+                );
             }
         };
         let q = self.queue.read(cx);
@@ -868,8 +822,6 @@ impl QueueList {
             ..Default::default()
         };
         let id = ElementId::from(("queue", ix));
-        // The playing row sits on a card of its own, under the hover wash like any row.
-        let card = current.then(|| cx.theme().muted.opacity(0.6));
         // A TrackRow like any other, faded in place: this list is a small view of its own, so a
         // hover frame redraws only it and the shell (D24).
         let face = motion::hovered(id.clone(), move |h, _, cx| {
@@ -882,7 +834,7 @@ impl QueueList {
             let (key, run) = (tracks::chosen_key(&id, &song), play.clone());
             let picking = opts.select.is_some();
             let row =
-                tracks::row_face_with(&id, &song, opts, look, true, card, None, Some(play), cx)
+                tracks::row_face_with(&id, &song, opts, look, true, None, None, Some(play), cx)
                     .on_click(move |ev, _, cx| {
                         if picking || tracks::plays(ev) {
                             run(ev, cx)
@@ -976,7 +928,7 @@ impl QueueList {
     /// motion jumps there.
     fn to_playing(&mut self, cx: &mut Context<Self>) {
         let q = self.queue.read(cx);
-        let top = px(self.row_of(q.current) as f32 * ROW);
+        let top = px(self.row_of(q.current).saturating_sub(1) as f32 * ROW);
         let handle = &self.scroll.0.borrow().base_handle;
         let to = (-top).clamp(-handle.max_offset().y, px(0.));
         let now = handle.offset().y;
@@ -1041,7 +993,7 @@ impl QueueList {
         })
     }
 
-    /// The header: the source's cover, where it plays from and what is left until when; the
+    /// The header: what is left until when; the
     /// queue's buttons, or select mode's in their place; Back to while there is a queue to go back
     /// to.
     fn header(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1073,11 +1025,6 @@ impl QueueList {
                 .collect::<Vec<_>>()
                 .join(" · ")
         });
-        // The playing row's block: an album added with Play next names itself while it plays.
-        let from = playing_from(q);
-        let art = from.as_ref().map(|(name, _)| {
-            cover(&source_art(name, q, cx), 48., crate::theme::radius_md(), 96, cx)
-        });
         let top = div()
             .flex_none()
             .px_4()
@@ -1086,27 +1033,7 @@ impl QueueList {
             .flex()
             .items_center()
             .gap_3()
-            .children(art)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .when_some(from, |d, (_, name)| {
-                        d.child(div().text_xs().text_color(muted).child(t("player.playing_from")))
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .truncate()
-                                    .child(name),
-                            )
-                    })
-                    .when_some(left, |d, left| {
-                        d.child(div().text_xs().text_color(muted).truncate().child(left))
-                    }),
-            )
+            .child(div().flex_1().min_w_0().truncate().text_xs().text_color(muted).children(left))
             .child(self.menu(cx));
 
         let tools = (self.boxes > 0.).then(|| self.select_tools(window, cx));
@@ -1341,7 +1268,7 @@ impl Render for QueueList {
                 .into_any_element();
         }
         let count = self.rows.len();
-        let playing = self.row_of(q.current);
+        let playing = self.row_of(q.current).saturating_sub(1);
         if self.panels.read(cx).queue_open() && !self.open {
             // Opened: the playing row at the top, with what plays next under it. Only on the way
             // in, so the panel never takes back a scroll the user made while it stayed open.
@@ -1354,7 +1281,7 @@ impl Render for QueueList {
         let away = {
             let handle = &self.scroll.0.borrow().base_handle;
             let (top, view) = (-handle.offset().y, handle.bounds().size.height);
-            let y = px(ROW0 + playing as f32 * ROW);
+            let y = px(ROW0 + (playing + 1) as f32 * ROW);
             let above = y < top;
             (on && view > px(0.) && (y + px(ROW) <= top || y >= top + view)).then_some(above)
         };
@@ -1451,26 +1378,44 @@ mod tests {
         // Plain list, autoplay after the fourth song: only autoplay's heading.
         let items = songs(&["", "", "", "", "a", "a"]);
         let (rows, at) = layout(&items, 1, Some(4), false, false);
-        assert_eq!(rows, [Song(0), Song(1), Song(2), Song(3), Autoplay, Song(4), Song(5)]);
-        assert_eq!((at[3], at[4]), (3, 5));
+        assert_eq!(
+            rows,
+            [Song(0), Now, Song(1), From(2), Song(2), Song(3), Autoplay, Song(4), Song(5)]
+        );
+        assert_eq!((at[3], at[4]), (5, 7));
         // Playing the list's first song, an album added next, one song added alone, the list again.
         let items = songs(&["", "n:X", "n:X", "n", "", ""]);
         let (rows, at) = layout(&items, 0, None, true, false);
         assert_eq!(
             rows,
-            [Song(0), From(1), Song(1), Song(2), From(3), Song(3), From(4), Song(4), Song(5), Ends]
+            [
+                Now,
+                Song(0),
+                From(1),
+                Song(1),
+                Song(2),
+                From(3),
+                Song(3),
+                From(4),
+                Song(4),
+                Song(5),
+                Ends
+            ]
         );
-        assert_eq!((at[0], at[1], at[5]), (0, 2, 8));
-        // Playing inside the album: its own rows need no heading; the list after it does.
+        assert_eq!((at[0], at[1], at[5]), (1, 3, 9));
+        // Playing inside the album: what is left of it, then the list after it.
         let (rows, _) = layout(&items, 1, None, false, false);
-        assert_eq!(rows[..4], [Song(0), Song(1), Song(2), From(3)]);
+        assert_eq!(rows[..6], [Song(0), Now, Song(1), From(2), Song(2), From(3)]);
         // History never gets headings.
         let (rows, _) = layout(&items, 4, None, false, false);
-        assert_eq!(rows[..5], [Song(0), Song(1), Song(2), Song(3), Song(4)]);
+        assert_eq!(rows[..6], [Song(0), Song(1), Song(2), Song(3), Now, Song(4)]);
         // Shuffled: one list, autoplay's heading kept.
         let mixed = songs(&["", "n:X", "", "n", "n:X", "a"]);
         let (rows, _) = layout(&mixed, 0, Some(5), false, true);
-        assert_eq!(rows, [Song(0), Song(1), Song(2), Song(3), Song(4), Autoplay, Song(5)]);
+        assert_eq!(
+            rows,
+            [Now, Song(0), From(1), Song(1), Song(2), Song(3), Song(4), Autoplay, Song(5)]
+        );
     }
 
     #[test]
@@ -1508,13 +1453,14 @@ mod tests {
     #[test]
     fn drops_land_among_the_upcoming_rows() {
         let half = ROW / 2.;
-        // Six rows, the third playing, autoplay from the fifth: list rows 0 1 2 3 [div] 4 5.
+        // Six rows, the third playing, autoplay from the fifth: list rows 0 1 [now] 2 [next] 3
+        // [autoplay] 4 5.
         let (rows, _) = layout(&songs(&["", "", "", "", "a", "a"]), 2, Some(4), false, false);
         let at = |y: f32| drop_slot(y, &rows, 2, 6);
         assert_eq!(at(0.), 3, "never in front of the playing row");
-        assert_eq!(at(3. * ROW + 1.), 3, "upper half of row 3: in front of it");
-        assert_eq!(at(3. * ROW + half + 1.), 4, "lower half: after it");
-        assert_eq!(at(4. * ROW + 1.), 4, "the divider: in front of autoplay's first");
+        assert_eq!(at(5. * ROW + 1.), 3, "upper half of row 3: in front of it");
+        assert_eq!(at(5. * ROW + half + 1.), 4, "lower half: after it");
+        assert_eq!(at(6. * ROW + 1.), 4, "the divider: in front of autoplay's first");
         assert_eq!(at(99. * ROW), 6, "past the end: the end");
     }
 

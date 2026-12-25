@@ -641,6 +641,7 @@ fn own_name<'a>(name: &'a str, id: Option<&str>) -> Option<(&'static str, &'a st
         YOUR_SONGS => Some(("library.your_songs", "")),
         YOUR_UPLOADS => Some(("library.your_uploads", "")),
         LOCAL_MUSIC => Some(("library.local_music", "")),
+        "On Repeat" => Some(("library.on_repeat", "")),
         _ => name.strip_suffix(" Radio").map(|seed| ("artist.radio_of", seed)),
     }
 }
@@ -656,6 +657,10 @@ pub fn relabel(mut item: innertube::BrowseItem) -> innertube::BrowseItem {
     }
     if !local {
         item.title = t("library.on_repeat");
+        // A card kept from its page: "20 songs you've played most this month".
+        if let Some((n, _)) = item.subtitle.as_deref().and_then(|s| s.split_once(" songs you've")) {
+            item.subtitle = Some(format!("{n} songs"));
+        }
     }
     let count =
         item.subtitle.as_deref().and_then(|s| s.strip_suffix(" songs")?.parse::<u64>().ok());

@@ -16,9 +16,9 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    div, img, prelude::*, px, uniform_list, AnyElement, App,
-    Context, Div, DragMoveEvent, ElementId, Entity, FontWeight, Global, Hsla, MouseButton, Pixels,
-    SharedString, Stateful, Subscription, Window,
+    div, img, prelude::*, px, uniform_list, AnyElement, App, Context, Div, DragMoveEvent,
+    ElementId, Entity, FontWeight, Global, Hsla, MouseButton, Pixels, SharedString, Stateful,
+    Subscription, Window,
 };
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
@@ -389,9 +389,8 @@ fn tile(
     cx: &App,
 ) -> AnyElement {
     let (copy, key) = (item.clone(), id.clone());
-    let draw: Draw = Rc::new(move |look, _, cx| {
-        face(&copy, w, &key, look, false, on, cx).into_any_element()
-    });
+    let draw: Draw =
+        Rc::new(move |look, _, cx| face(&copy, w, &key, look, false, on, cx).into_any_element());
     let menu = item.clone();
     let held = Pin {
         id: item.id.clone(),
@@ -401,15 +400,14 @@ fn tile(
             ..Default::default()
         },
     };
-    let el =
-        face(item, w, &id, Look::REST, true, on, cx).on_drag(held, move |p, grab, _, cx| {
-            let id = p.id.clone();
-            model.update(cx, |s, cx| {
-                s.drag = Some((id, at));
-                cx.notify();
-            });
-            cx.new(|_| super::queue::Ghost { song: p.song.clone(), grab })
+    let el = face(item, w, &id, Look::REST, true, on, cx).on_drag(held, move |p, grab, _, cx| {
+        let id = p.id.clone();
+        model.update(cx, |s, cx| {
+            s.drag = Some((id, at));
+            cx.notify();
         });
+        cx.new(|_| super::queue::Ghost { song: p.song.clone(), grab })
+    });
     hover::report(el, id, draw)
         .context_menu(move |m, window, cx| cards::item_menu(m, &menu, window, cx))
         .into_any_element()
@@ -418,9 +416,8 @@ fn tile(
 /// A tile the listener did not pin: the same, but it does not drag; its menu pins it.
 fn filler(item: &BrowseItem, w: f32, on: bool, id: ElementId, cx: &App) -> AnyElement {
     let (copy, key, menu) = (item.clone(), id.clone(), item.clone());
-    let draw: Draw = Rc::new(move |look, _, cx| {
-        face(&copy, w, &key, look, false, on, cx).into_any_element()
-    });
+    let draw: Draw =
+        Rc::new(move |look, _, cx| face(&copy, w, &key, look, false, on, cx).into_any_element());
     hover::report(face(item, w, &id, Look::REST, true, on, cx), id, draw)
         .context_menu(move |m, window, cx| cards::item_menu(m, &menu, window, cx))
         .into_any_element()
@@ -453,12 +450,8 @@ fn face(
     let round = item.kind == "artist";
     let side = if round { TILE_H - 12. } else { TILE_H };
     let art = art(item, side, if round { px(side / 2.) } else { radius }, round, cx);
-    let spot = div()
-        .absolute()
-        .right_2()
-        .top(px((TILE_H - PLAY) / 2.))
-        .size(px(PLAY))
-        .rounded_full();
+    let spot =
+        div().absolute().right_2().top(px((TILE_H - PLAY) / 2.)).size(px(PLAY)).rounded_full();
     // An artist opens, as its card does.
     let play = (!round).then(|| match live {
         true => {

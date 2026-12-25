@@ -814,11 +814,7 @@ impl HomePage {
     /// The header: the mood chips. The bell and the search are the title bar's; Edit Home is in the
     /// menu a right click on a section opens.
     fn header(&self, cx: &mut Context<Self>) -> Div {
-        div()
-            .w_full()
-            .px_6()
-            .pt_5()
-            .when(self.layout.chips, |d| d.pb_1().child(self.chips(cx)))
+        div().w_full().px_6().pt_5().when(self.layout.chips, |d| d.pb_1().child(self.chips(cx)))
     }
 
     /// The mood chips, tinted at rest and the primary when on (`chipClass`), or their skeletons
@@ -912,11 +908,9 @@ impl HomePage {
                     .into_any_element()
             }
             // Every load starts from an empty page (`load`): Top picks' shape, then shelves.
-            Status::Loading => div()
-                .px_6()
-                .pt_4()
-                .child(super::skeleton::shelves(3))
-                .into_any_element(),
+            Status::Loading => {
+                div().px_6().pt_4().child(super::skeleton::shelves(3)).into_any_element()
+            }
             Status::Failed(e) => {
                 div().px_6().child(error_state("home-error", e, cx, reload)).into_any_element()
             }
@@ -984,8 +978,7 @@ impl HomePage {
         match self.rows.get(ix) {
             // Shortcuts are this device's, there before the feed: they never arrive with it.
             // The strips cascade in on their own (`strips`).
-            Some(Row::Header | Row::Tail | Row::Strips | Row::Own(Own::Shortcuts))
-            | None => el,
+            Some(Row::Header | Row::Tail | Row::Strips | Row::Own(Own::Shortcuts)) | None => el,
             Some(_) => self.arriving(ix, el, window, cx),
         }
     }
@@ -1467,7 +1460,7 @@ pub(super) fn note_recent(st: &AppState, item: &BrowseItem) {
 pub(super) fn recents(st: &AppState) -> Vec<BrowseItem> {
     let mut list = topify_core::recents::list(&st.db);
     list.retain(|i| !hidden(&i.id));
-    list
+    list.into_iter().map(crate::model::relabel).collect()
 }
 
 /// A song from this device's history as a card.

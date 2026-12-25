@@ -1,14 +1,14 @@
 //! Search under an empty field: the recent searches as a few lines of pills, each with the picture
-//! of what it found, then Moods & Genres as posters: a collage of the covers inside a category,
-//! running down into their own colour with its name and what is in it.
+//! of what it found, then Moods & Genres as tiles: the name on the colour of a cover from inside the
+//! category, that cover in the tile's corner.
 
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    div, linear_color_stop, linear_gradient, prelude::*, px, AnyElement, App, Context, Corners,
-    Div, ElementId, FontWeight, Hsla, MouseButton, RenderImage, Rgba, SharedString, Window,
+    div, prelude::*, px, AnyElement, App, Context, Corners, Div, ElementId, FontWeight, Hsla,
+    MouseButton, RenderImage, Rgba, SharedString, Window,
 };
 use gpui_component::skeleton::Skeleton;
 use gpui_component::{ActiveTheme as _, StyledExt as _};
@@ -48,48 +48,10 @@ const GAP: f32 = 16.;
 pub(super) const PILL_H: f32 = 34.;
 const PILL_ART: f32 = 26.;
 
-/// The three Moods & Genres sections, told apart by position: YouTube ends on Moods & moments, then
-/// Genres; anything before is "For you", which only a signed-in account gets.
-#[derive(Clone, Copy, PartialEq)]
-enum Kind {
-    ForYou,
-    Moods,
-    Genres,
-}
-
-impl Kind {
-    fn of(i: usize, n: usize) -> Kind {
-        if i + 1 == n {
-            Kind::Genres
-        } else if i + 2 == n {
-            Kind::Moods
-        } else {
-            Kind::ForYou
-        }
-    }
-
-    /// The narrowest a poster gets, the height of the panel under its picture, its name's size and
-    /// how many lines of what is in it go under that.
-    fn min_w(self) -> f32 {
-        [240., 224., 184.][self as usize]
-    }
-
-    fn panel(self) -> f32 {
-        [80., 60., 42.][self as usize]
-    }
-
-    fn text(self) -> f32 {
-        [20., 17., 15.][self as usize]
-    }
-
-    fn lines(self) -> usize {
-        [2, 1, 0][self as usize]
-    }
-
-    fn mark(self) -> &'static str {
-        ["StarAward02Icon", "SmileIcon", "GuitarIcon"][self as usize]
-    }
-}
+/// The narrowest a tile gets, its height for its width, and its cover's side for its height.
+const TILE_W: f32 = 196.;
+const TILE_RATIO: f32 = 0.56;
+const TILE_ART: f32 = 0.68;
 
 /// How many of `n` posters, `min` wide or more, go across `width`, and how wide each is. One more or
 /// one fewer than fits best is taken when it leaves fewer holes in the last row: six posters with
@@ -198,7 +160,7 @@ impl SearchPage {
             .hover(move |s| s.text_color(fg))
             .on_click(cx.listener(|this, _, _, cx| this.clear_recent(cx)))
             .child(t("search.clear_recent"));
-        let head = cards::heading(t("search.recent"), Some("Clock01Icon"), None, cx)
+        let head = cards::heading(t("search.recent"), None, None, cx)
             .child(div().flex_1().min_w_6())
             .child(clear);
         let pills = self.recents.list.iter().enumerate().map(|(i, q)| {
@@ -328,7 +290,7 @@ impl SearchPage {
         let moods = self.moods.as_deref().unwrap_or_default();
         let rows = |s: usize| {
             let n = moods[s].items.len();
-            n.div_ceil(tile_grid(Kind::of(s, moods.len()).min_w(), self.width, n).0)
+            n.div_ceil(tile_grid(TILE_W, self.width, n).0)
         };
         (0..moods.len()).flat_map(|s| (0..rows(s)).map(move |r| (s, r))).collect()
     }
@@ -342,18 +304,15 @@ impl SearchPage {
         cx: &mut Context<Self>,
     ) -> Div {
         let Some(moods) = &self.moods else { return div() };
-        let kind = Kind::of(s, moods.len());
         let sec = &moods[s];
-        let (cols, w) = tile_grid(kind.min_w(), self.width, sec.items.len());
-        let head = (r == 0).then(|| cards::heading(sec.title.clone(), Some(kind.mark()), None, cx));
+        let (cols, w) = tile_grid(TILE_W, self.width, sec.items.len());
+        let head = (r == 0).then(|| cards::heading(sec.title.clone(), None, None, cx));
         let mut tiles: Vec<AnyElement> = Vec::new();
         for (i, m) in sec.items.iter().enumerate().skip(r * cols).take(cols) {
-            let (covers, names) = match self.art.get(&m.params) {
-                Some((covers, names, _)) => (covers.as_slice(), names.join(", ")),
-                None => (&[] as &[String], String::new()),
-            };
+            let covers = self.art.get(&m.params).map_or(&[] as &[String], |a| &a.0);
+            let covers = &covers[..covers.len().min(1)];
             let art = motion::resolve(&covers::collage(covers), window, cx).flatten();
-            // The panel takes the colour of the cover that runs down into it.
+            // The tile takes the colour of its cover.
             let tint = match covers.first().filter(|_| art.is_some()) {
                 Some(url) => {
                     let first = BrowseItem {
@@ -361,19 +320,19 @@ impl SearchPage {
                         ..super::super::detail::header_item()
                     };
                     let c = cards::tint_of(&first, window, cx);
-                    // A mean of a photograph greys: the panel wants the colour it leans to.
+                    // A mean of a photograph greys: the tile wants the colour it leans to.
                     Hsla { s: (c.s * 1.6).min(0.6), ..c }
                 }
                 None => mood_tint(m, cx),
             };
             let id: ElementId = SharedString::from(format!("mood-{s}-{i}")).into();
-            let words = (SharedString::from(m.title.clone()), SharedString::from(names));
-            let (copy, pictures) = (words.clone(), art.clone());
+            let title = SharedString::from(m.title.clone());
+            let (copy, picture) = (title.clone(), art.clone());
             let draw: Draw = Rc::new(move |look, _, _| {
-                poster(&copy, kind, tint, pictures.clone(), w, look).into_any_element()
+                tile(&copy, tint, picture.clone(), w, look).into_any_element()
             });
             let (params, name) = (m.params.clone(), m.title.clone());
-            let el = poster(&words, kind, tint, art, w, Look::REST)
+            let el = tile(&title, tint, art, w, Look::REST)
                 .id(id.clone())
                 .cursor_pointer()
                 .on_click(move |_, _, cx| {
@@ -397,7 +356,7 @@ impl SearchPage {
 
     /// Moods & Genres while it loads.
     pub(super) fn moods_loading(&self) -> Div {
-        let (cols, w) = tile_grid(Kind::Moods.min_w(), self.width, 0);
+        let (cols, w) = tile_grid(TILE_W, self.width, 0);
         let top = if self.recents.is_empty() { 8. } else { 40. };
         div()
             .pt(px(top))
@@ -407,7 +366,7 @@ impl SearchPage {
                     |_| {
                         Skeleton::new()
                             .w(px(w))
-                            .h(px(picture_h(w) + Kind::Moods.panel()))
+                            .h(px((w * TILE_RATIO).round()))
                             .rounded(theme::radius_xl())
                     },
                 ))
@@ -474,75 +433,48 @@ fn mood_tint(m: &Mood, cx: &App) -> Hsla {
     cards::shade(hex(&m.color).map_or(cx.theme().primary, Into::into))
 }
 
-/// How tall a poster's picture is: a square cover and, beside it, two of half its side.
-fn picture_h(w: f32) -> f32 {
-    (w / 1.5).round()
-}
-
-/// A category's poster `w` wide, Home's mix card (D63) with a collage in it: the covers of its first
-/// playlists edge to edge, uncropped, running down into `tint` and the panel with its name and a few
-/// of theirs. Under the pointer the collage leans in as one picture and dims.
-fn poster(
-    (title, names): &(SharedString, SharedString),
-    kind: Kind,
+/// A category's tile `w` wide: its name over its cover's colour, the cover flush in the bottom right
+/// corner. Under the pointer the cover leans in and the tile lightens.
+fn tile(
+    title: &SharedString,
     tint: Hsla,
     art: Option<Arc<RenderImage>>,
     w: f32,
     look: Look,
 ) -> Div {
-    let (h, white) = (picture_h(w), gpui::white());
-    let radius = theme::radius_xl();
-    let top = Corners { top_left: radius, top_right: radius, ..Default::default() };
-    let picture = art.map(|art| cards::layer(art, top, 1. + 0.05 * look.zoom));
-    let foot =
-        linear_gradient(180., linear_color_stop(tint.opacity(0.), 0.), linear_color_stop(tint, 1.));
-    let dim = gpui::black().opacity(0.18 * look.t);
+    let h = (w * TILE_RATIO).round();
+    let side = (h * TILE_ART).round();
+    let (radius, white) = (theme::radius_xl(), gpui::white());
+    let corners = Corners { top_left: radius, bottom_right: radius, ..Default::default() };
     div()
         .relative()
         .flex_none()
         .w(px(w))
-        .flex()
-        .flex_col()
+        .h(px(h))
         .rounded(radius)
-        .bg(tint)
+        .bg(tint.blend(white.opacity(0.08 * look.t)))
+        .children(art.map(|art| {
+            div().absolute().right_0().bottom_0().size(px(side)).child(cards::layer(
+                art,
+                corners,
+                1. + 0.05 * look.zoom,
+            ))
+        }))
         .child(
             div()
-                .relative()
-                .w(px(w))
-                .h(px(h))
-                .flex_none()
-                .children(picture)
-                .child(div().absolute().inset_0().rounded_tl(radius).rounded_tr(radius).bg(dim))
-                .child(div().absolute().left_0().right_0().bottom_0().h(px(h * 0.45)).bg(foot)),
-        )
-        .child(
-            div()
-                .h(px(kind.panel()))
-                .min_w_0()
-                .px(px(if kind == Kind::ForYou { 16. } else { 12. }))
+                .absolute()
+                .top_3()
+                .left_4()
+                .right_4()
+                .font_family(theme::heading())
+                .font_weight(FontWeight::BOLD)
+                .text_size(px(18.))
+                .line_height(px(22.))
+                .line_clamp(2)
+                .text_ellipsis()
                 .text_color(white)
-                .child(
-                    div()
-                        .font_family(theme::heading())
-                        .font_weight(FontWeight::BOLD)
-                        .text_size(px(kind.text()))
-                        .line_height(px((kind.text() * 1.35).round()))
-                        .truncate()
-                        .child(title.clone()),
-                )
-                .when(kind.lines() > 0, |d| {
-                    d.child(
-                        div()
-                            .mt_0p5()
-                            .text_xs()
-                            .line_clamp(kind.lines())
-                            .text_ellipsis()
-                            .text_color(white.opacity(0.7))
-                            .child(names.clone()),
-                    )
-                }),
+                .child(title.clone()),
         )
-        .child(cards::hairline(radius, white))
 }
 
 /// YouTube's `#rrggbb` for a tile.
@@ -577,9 +509,7 @@ mod tests {
     }
 
     #[test]
-    fn mood_sections_are_told_apart_from_the_end_and_fill_the_width() {
-        assert!(Kind::of(0, 3) == Kind::ForYou && Kind::of(1, 3) == Kind::Moods);
-        assert!(Kind::of(0, 2) == Kind::Moods && Kind::of(1, 2) == Kind::Genres);
+    fn mood_tiles_fill_the_width() {
         assert_eq!(tile_grid(224., 223., 9).0, 1);
         assert_eq!(tile_grid(224., 992., 0), (4, 236.));
         // Six across, not five and one alone; too few to fill a row keep their size.
