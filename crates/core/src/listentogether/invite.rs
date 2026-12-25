@@ -61,11 +61,16 @@ pub fn parse_link(raw: &str) -> Option<Invite> {
     let decode = |s: &str| urlencoding::decode(s).ok().map(|s| s.trim().to_owned());
     let invite = if path.is_empty() {
         let param = |name: &str| {
-            let found = query.split('&').filter_map(|p| p.split_once('=')).find(|(k, _)| *k == name);
+            let found =
+                query.split('&').filter_map(|p| p.split_once('=')).find(|(k, _)| *k == name);
             found.map_or(Some(String::new()), |(_, v)| decode(v))
         };
         let (room, server) = (param("room")?, param("server")?);
-        if server.is_empty() { room } else { format!("{room}@{server}") }
+        if server.is_empty() {
+            room
+        } else {
+            format!("{room}@{server}")
+        }
     } else {
         decode(path.strip_prefix('/').filter(|p| !p.contains('/'))?)?
     };

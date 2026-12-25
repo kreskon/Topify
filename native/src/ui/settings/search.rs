@@ -198,7 +198,10 @@ const TABLE: &[(Tab, Option<&str>, &[R])] = &[
     (
         Tab::Themes,
         Some("settings.sections.my_themes"),
-        &[("settings.sections.my_themes", Some("settings.themes.my_themes_empty"), None)],
+        &[
+            ("settings.sections.my_themes", Some("settings.themes.my_themes_empty"), None),
+            ("settings.themes.theme_name_label", None, Some("settings.sections.my_themes")),
+        ],
     ),
     (
         Tab::Themes,
@@ -338,6 +341,11 @@ const TABLE: &[(Tab, Option<&str>, &[R])] = &[
             ),
             ("settings.playback.hide_videos", Some("settings.playback.hide_videos_hint"), None),
         ],
+    ),
+    (
+        Tab::Playback,
+        Some("settings.sections.ai_music"),
+        &[("settings.playback.hide_ai", Some("settings.playback.hide_ai_hint"), None)],
     ),
     (
         Tab::Playback,
@@ -571,6 +579,8 @@ fn entries() -> impl Iterator<Item = Entry> {
         // Nor a close-to-tray or frame choice on macOS (✕ closes into the Dock, the traffic
         // lights are the frame).
         .filter(|e| !cfg!(target_os = "macos") || !NOT_ON_MAC.contains(&e.title))
+        // Nor the AI filter before a server has its lists.
+        .filter(|e| e.title != "settings.playback.hide_ai" || topify_core::aifilter::available())
         // Karaoke's processor row only where there is a graphics card path to pick.
         .filter(|e| {
             e.title != "karaoke.settings.device"
@@ -644,6 +654,8 @@ impl Settings {
             "settings.themes.theater_clock" => {
                 self.state.db.get_setting(CLOCK_KEY).as_deref() == Some("1")
             }
+            // The name's row is there while one of the user's own themes is on.
+            "settings.sections.my_themes" => crate::themes::load(&self.state.db).active().is_some(),
             "settings.themes.cover_lyric" => {
                 self.state.db.get_setting(super::super::now::COVER_KEY).as_deref() != Some("0")
             }
@@ -819,6 +831,7 @@ mod tests {
             if cfg!(target_os = "macos") && NOT_ON_MAC.contains(&key)
                 || key == "karaoke.settings.device"
                     && !topify_core::karaoke_ctl::DevicePref::gpu_supported()
+                || key == "settings.playback.hide_ai" && !topify_core::aifilter::available()
             {
                 continue;
             }

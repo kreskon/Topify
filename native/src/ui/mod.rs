@@ -1973,7 +1973,7 @@ mod tests {
 
     #[test]
     fn panels_follow_the_tabbed_rules() {
-        let mut p = Panels { queue: true, ..Default::default() };
+        let mut p = Panels { queue: true, side: false, ..Default::default() };
         assert!(p.show_queue() && p.queue_lit());
         // The view opens: the panel steps aside, the bar's buttons switch its tabs.
         p.set_player(true);

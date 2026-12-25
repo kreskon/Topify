@@ -87,8 +87,8 @@ fn slider_w(w: f32) -> Option<f32> {
 
 /// How the sleep timer's pill (`sleep.rs`) shows at the end of the transport's row, over the
 /// song's length: with its words (`true`), as its moon alone, or not at all where the transport
-/// (six buttons in an episode's 280 px, five in 192) leaves no room beside it. The ⋮ button wears
-/// a dot then, and its menu ticks the timer and opens it.
+/// (six buttons in an episode's 280 px, five in 192) leaves no room beside it. A song's ⋮ menu
+/// still ticks the timer and opens it then.
 fn pill_words(card_w: f32, episode: bool) -> Option<bool> {
     let center = side_w(card_w) * 1.25;
     let side = (center - if episode { 280. } else { 192. }) / 2. - 12.;
@@ -1217,8 +1217,10 @@ mod tests {
     #[test]
     fn the_volume_slider_shrinks_before_it_leaves() {
         use super::slider_w;
-        assert_eq!(slider_w(1120.), Some(100.));
-        assert_eq!(slider_w(753.), Some(62.));
+        assert_eq!(slider_w(1264.), Some(110.));
+        // The mini player and theater take their buttons' room out of it.
+        assert_eq!(slider_w(1120.), Some(70.));
+        assert_eq!(slider_w(860.), Some(58.));
         assert_eq!(slider_w(640.), None);
     }
 
@@ -1227,8 +1229,7 @@ mod tests {
         use super::pill_words;
         assert_eq!(pill_words(1120., false), Some(true));
         assert_eq!(pill_words(854., false), Some(false));
-        // A 1270 px window's, beside the sidebar.
-        assert_eq!(pill_words(757., false), Some(false));
+        assert_eq!(pill_words(780., false), Some(false));
         // An episode's transport is wider.
         assert_eq!(pill_words(1120., true), Some(false));
         // The 640 px window's card.

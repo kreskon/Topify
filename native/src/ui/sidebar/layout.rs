@@ -185,12 +185,10 @@ mod tests {
     }
 
     #[test]
-    fn settings_cannot_be_hidden_and_history_waits_to_be_asked_for() {
+    fn links_wait_to_be_asked_for_and_parts_come_on() {
         let mut l = Layout::default();
-        assert!(!l.shows("history") && l.shows("stats"));
-        l.set_shown("settings", false);
-        assert!(l.shows("settings"));
-        let mut l = Layout::default();
+        assert!(Link::ALL.iter().all(|i| !l.shows(i.key())));
+        assert!(Part::ALL.iter().all(|p| l.shows(p.key())));
         l.set_shown("history", true);
         l.set_shown("artists", false);
         assert!(l.shows("history") && !l.shows("artists"));

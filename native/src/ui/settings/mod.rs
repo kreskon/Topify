@@ -466,7 +466,7 @@ impl Settings {
         };
         self.land = None;
         let view = self.scroll.bounds();
-        let want = match key.starts_with("settings.tabs.") {
+        let want = match key.strip_prefix("settings.").is_some_and(|k| k.starts_with("tabs.")) {
             true => at.origin.y,
             false => at.origin.y - (view.size.height - at.size.height) / 2.,
         };

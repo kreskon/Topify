@@ -22,6 +22,7 @@ for my $file (@ARGV) {
     $s =~ s{(limusic\.app)}{$protect->($1)}ge if $file =~ $APP_CODE;
     # 2. third-party projects that keep their names
     $s =~ s{(weblate\.org/[\w/-]*limusic)}{$protect->($1)}ge;
+    $s =~ s{(limusic update tes[tT])}{$protect->($1)}ge;
     $s =~ s{(SimoHypers/limusic-android)}{$protect->($1)}ge;
     # 3. our repo and identifiers
     $s =~ s{SimoHypers/limusic}{kreskon/Topify}g;

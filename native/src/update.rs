@@ -765,12 +765,13 @@ mod tests {
     // A throwaway key made with `cargo tauri signer generate`, and its signature of `PAYLOAD`.
     const TEST_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk3RUI1QzBENjhCQTE0MjAKUldRZ0ZMcG9EVnpybHdpc3ByZlEyMlp1cGYyTGZqRmZIaGIwS3VrUDV4Y0pJQlJJV1k1eTlUM2oK";
     const TEST_SIG: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZ0ZMcG9EVnpybDNBaDcyZENXazBFaU04RVhkN05SQUpRWlNyOUZOVTNFb3d4cjJsOWVCQmdHbXBLbnZOc3krTkpsOVBOZHRZZkNqZHh4Z3o5ejBZYzNDenVMYkVid3cwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzI1MDI5CWZpbGU6cGF5bG9hZApPZTljeVlhWlc2SWJlanoxZlJLN1VEM241bEcwSVZDWE1qaEJSVG9tZ1ZHQSswdVkxaXM1dm9RaUFQcVROZzV5NnVqanEycWNhbjRRU3F1ZGRFU1BDQT09Cg==";
-    const PAYLOAD: &[u8] = b"topify update test";
+    // The words the key signed, from the project this app is based on: the rebrand leaves them.
+    const PAYLOAD: &[u8] = b"limusic update test";
 
     #[test]
     fn signatures_are_checked() {
         assert_eq!(verify(PAYLOAD, TEST_SIG, TEST_KEY), Ok(()));
-        assert!(verify(b"topify update tesT", TEST_SIG, TEST_KEY).is_err(), "changed bytes");
+        assert!(verify(b"limusic update tesT", TEST_SIG, TEST_KEY).is_err(), "changed bytes");
         assert!(verify(PAYLOAD, TEST_SIG, PUBKEY).is_err(), "another key");
         assert!(verify(PAYLOAD, "not base64", TEST_KEY).is_err());
         // The real key parses.

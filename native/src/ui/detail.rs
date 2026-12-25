@@ -3887,9 +3887,9 @@ mod tests {
 
     #[test]
     fn a_title_takes_the_largest_size_that_fits() {
-        // 400 px wide at 64: one line at 64 on a wide page, 44 at most on a compact one.
-        assert_eq!(title_size(400., 500., 1200.), 64.);
-        assert_eq!(title_size(400., 500., 800.), 44.);
+        // 400 px wide at 64: one line at 80 on a wide page, 56 at most on a compact one.
+        assert_eq!(title_size(400., 500., 1200.), 80.);
+        assert_eq!(title_size(400., 500., 800.), 56.);
         // Too long for one line at 40: two lines at the largest size they hold.
         assert_eq!(title_size(1000., 500., 1200.), 40.);
         assert_eq!(title_size(1500., 500., 1200.), 34.);
@@ -3904,7 +3904,7 @@ mod tests {
         assert_eq!(name_size(800., 1100., 1200.), 88.);
         // Past 72, an album title's sizes; a compact page never goes past them.
         assert_eq!(name_size(1200., 1100., 1200.), 56.);
-        assert_eq!(name_size(230., 700., 800.), 44.);
+        assert_eq!(name_size(230., 700., 800.), 56.);
     }
 
     #[test]
