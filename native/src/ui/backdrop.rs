@@ -18,7 +18,7 @@ use super::widgets::cover_src;
 use super::{motion, room, Panels};
 use crate::model::Playback;
 
-/// On unless Settings turned it off.
+/// Off unless Settings turned it on: the window is neutral, the covers' colours stay in the pages.
 pub(super) const KEY: &str = "native_backdrop";
 const FADE: Duration = Duration::from_millis(700);
 /// The baked picture's sides.

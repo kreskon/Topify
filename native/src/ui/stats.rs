@@ -278,7 +278,8 @@ impl StatsPage {
     }
 
     fn row(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let vw = f32::from(window.viewport_size().width);
+        // The web's breakpoints are the window's, its sidebar in it: the page and that sidebar here.
+        let vw = super::detail::page_width(window, cx) + 260.;
         let Some(s) = &self.stats else {
             return self.head(None, vw, cx);
         };
@@ -420,7 +421,7 @@ impl StatsPage {
             tile("UserMultipleIcon", t("common.artists"), s.artists.to_string(), None, cx),
             tile("FireIcon", t("stats.streak"), s.streak.to_string(), best, cx),
         ]);
-        col.children(recap::offer::banner())
+        col.children(recap::offer::banner(cx))
             .child(total)
             .child(line)
             .child(tiles)

@@ -12,14 +12,14 @@ use gpui::{
 use gpui_component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::switch::Switch;
-use gpui_component::tab::{Tab, TabBar};
+
 use gpui_component::tooltip::Tooltip;
 use gpui_component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, WindowExt as _};
 use serde_json::Value;
 use topify_core::listentogether::invite;
 
 use super::tracks::Hi;
-use super::widgets::{button, ghost, icon, icon_button, thumb};
+use super::widgets::{button, chip, ghost, icon, icon_button, thumb};
 use super::{covers, motion, nav, toast};
 use crate::i18n::{t, tf};
 use crate::theme;
@@ -86,7 +86,9 @@ pub fn on_event(name: &str, v: &Value, cx: &mut App) {
 /// for as long as the room lasts.
 pub fn title_button(cx: &App) -> impl IntoElement {
     let on = model(cx).read(cx).in_room();
-    motion::hovered("title-lt", move |h, _, cx| {
+    motion::hovered("title-lt", move |h, window, cx| {
+        // Under a dialog the button is still under the pointer: no label over the scrim.
+        let covered = window.has_active_dialog(cx);
         let theme = cx.theme();
         let fg = if on {
             theme.button_primary
@@ -102,7 +104,9 @@ pub fn title_button(cx: &App) -> impl IntoElement {
             .justify_center()
             .bg(theme.foreground.opacity(0.1 * h.t))
             .cursor_pointer()
-            .tooltip(|window, cx| Tooltip::new(t("nav.listen_together")).build(window, cx))
+            .when(!covered, |d| {
+                d.tooltip(|window, cx| Tooltip::new(t("nav.listen_together")).build(window, cx))
+            })
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(|_, window, cx| open(window, cx))
             .child(
@@ -473,22 +477,20 @@ impl Together {
         let (muted, primary, border) = (theme.muted_foreground, theme.button_primary, theme.border);
         let fill = theme.muted.opacity(0.4);
         let mono = theme.mono_font_family.clone();
-        let tabs = TabBar::new("lt-mode")
-            .segmented()
-            .w_full()
-            .selected_index(self.hosting as usize)
-            .on_click(cx.listener(|this, ix: &usize, window, cx| {
-                this.hosting = *ix == 1;
-                let field = if this.hosting { &this.name } else { &this.invite };
-                field.update(cx, |i, cx| i.focus(window, cx));
-                cx.notify();
-            }))
-            .child(
-                Tab::new().cursor_pointer().flex_1().label(t("dialogs.listen_together.join_tab")),
-            )
-            .child(
-                Tab::new().cursor_pointer().flex_1().label(t("dialogs.listen_together.host_tab")),
-            );
+        let modes = [
+            (false, "dialogs.listen_together.join_tab"),
+            (true, "dialogs.listen_together.host_tab"),
+        ];
+        let tabs = div().flex().gap_2().children(modes.map(|(host, key)| {
+            chip(key, t(key), host == self.hosting, cx).on_click(cx.listener(
+                move |this, _, window, cx| {
+                    this.hosting = host;
+                    let field = if host { &this.name } else { &this.invite };
+                    field.update(cx, |i, cx| i.focus(window, cx));
+                    cx.notify();
+                },
+            ))
+        }));
         let submit = |id: &'static str, key: &str, busy: bool| {
             button(id)
                 .primary()

@@ -13,6 +13,7 @@ use gpui::{
 };
 use gpui_base::ElementExt as _;
 use gpui_component::input::{Input, InputEvent, InputState};
+use gpui_component::WindowExt as _;
 use gpui_component::{ActiveTheme as _, TitleBar};
 use innertube::BrowseItem;
 use serde_json::Value;
@@ -97,7 +98,9 @@ fn plain(
     on: bool,
     go: impl Fn(&mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
-    motion::hovered(id, move |h, _, cx| {
+    motion::hovered(id, move |h, window, cx| {
+        // Under a dialog the button is still under the pointer: no label over the scrim.
+        let covered = window.has_active_dialog(cx);
         let theme = cx.theme();
         let t = if on { h.t } else { 0. };
         let rest = if strong { theme.foreground.opacity(0.8) } else { theme.muted_foreground };
@@ -114,8 +117,10 @@ fn plain(
             .rounded_full()
             .when(!on, |d| d.opacity(0.25))
             .when(on, |d| d.cursor_pointer())
-            .tooltip(move |window, cx| {
-                gpui_component::tooltip::Tooltip::new(label.clone()).build(window, cx)
+            .when(!covered, |d| {
+                d.tooltip(move |window, cx| {
+                    gpui_component::tooltip::Tooltip::new(label.clone()).build(window, cx)
+                })
             })
             // The kit's bar starts a window move on a press anywhere in it.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -130,25 +135,27 @@ fn plain(
 }
 
 /// Where the field sits in the free space between the bar's two sides, `(x0, x1)` in the window,
-/// as the last frame laid it out: its left offset in that space and its width. Centred on the
-/// window when it can be at a useful width, else centred in the space; up to 520 px. `None` when
+/// as the last frame laid it out: Home's left offset in that space (the field follows it) and the
+/// field's width. The two centre on the window when the field can be at a useful width there, else
+/// in the space; up to 520 px. `None` when
 /// even the space is too narrow: the bar shows a search button there instead.
 fn place(room: (f32, f32), window_w: f32) -> Option<(f32, f32)> {
     const PAD: f32 = 12.;
     const MAX: f32 = 520.;
     let (x0, x1) = room;
     let space = x1 - x0;
-    if space < 260. {
+    let home = HOME + HOME_GAP;
+    if space < 260. + home {
         return None;
     }
     let mid = window_w / 2.;
-    let centred = 2. * (mid - x0).min(x1 - mid) - 2. * PAD;
+    let centred = 2. * (mid - x0).min(x1 - mid) - 2. * PAD - home;
     Some(if centred >= 320. {
         let w = centred.min(MAX);
-        (mid - w / 2. - x0, w)
+        (mid - (w + home) / 2. - x0, w)
     } else {
-        let w = (space - 2. * PAD).min(MAX);
-        ((space - w) / 2., w)
+        let w = (space - 2. * PAD - home).min(MAX);
+        ((space - w - home) / 2., w)
     })
 }
 
@@ -310,7 +317,7 @@ impl Render for TopSearch {
         let (border, solid) = (theme.border, theme.background);
         let focused = self.focused(window, cx);
         let typed = !self.input.read(cx).value().is_empty();
-        let panel_w = (width - HOME - HOME_GAP).max(PANEL_MIN);
+        let panel_w = width.max(PANEL_MIN);
         let panel = focused.then(|| suggest::panel(&self.typeahead, panel_w, false, cx)).flatten();
 
         // At the right: a clear button once the field holds something.
@@ -434,11 +441,12 @@ mod tests {
 
     #[test]
     fn the_field_centres_on_the_window_while_it_can() {
-        // A 1200 px window, the free space from 150 to 900: centred on 600, 520 wide.
-        assert_eq!(place((150., 900.), 1200.), Some((190., 520.)));
+        // A 1200 px window, the free space from 150 to 900: Home and a 520 wide field
+        // centred on 600.
+        assert_eq!(place((150., 900.), 1200.), Some((164., 520.)));
         // Off-centre sides squeeze a centred field under 320: centred in the space instead.
         let (left, w) = place((150., 560.), 800.).unwrap();
-        assert_eq!((left, w), (12., 386.));
+        assert_eq!((left, w), (12., 334.));
         // No room at all: the button.
         assert_eq!(place((150., 360.), 640.), None);
     }

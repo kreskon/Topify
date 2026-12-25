@@ -10,7 +10,7 @@ use gpui::{
     div, prelude::*, px, relative, AnyElement, AnyView, App, ClickEvent, Context, Div, ElementId,
     FontWeight, Global, Hsla, MouseButton, SharedString, Window,
 };
-use gpui_component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem, StripButton};
+use gpui_component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
 use gpui_component::{ActiveTheme as _, Icon, IconNamed, Side};
 use innertube::{BrowseItem, Rating, SongItem};
 
@@ -80,9 +80,9 @@ pub enum Act {
     Bottom,
 }
 
-/// What the menu offers for `song`: a strip of quick actions on top (like, dislike,
-/// save to playlist, share), then saving to a playlist (the one last used in a click, the rest in a
-/// submenu), the queue and radio, where to go, and from the queue or your playlist, taking it out.
+/// What the menu offers for `song`: saving to a playlist (the one last used in a click, the rest in a
+/// submenu), like and dislike, the queue and radio, where to go, sharing, and from the queue or your
+/// playlist, taking it out.
 // shortcut: no edit scrobble; left out of M3's gaps.
 pub fn track_menu(
     menu: PopupMenu,
@@ -103,10 +103,12 @@ pub fn track_menu(
         _ => vec![song.clone()],
     };
     let mut menu = menu.min_w(px(240.));
+    menu = playlist_rows(menu, songs, window, cx);
+    let bar = matches!(from, From::Bar);
     if !local {
-        menu = menu.item(strip(song, songs.clone(), cx)).separator();
+        menu = rate(menu, song, !bar, cx);
     }
-    menu = playlist_rows(menu, songs, window, cx).separator();
+    menu = menu.separator();
     if !matches!(from, From::Bar) {
         let (s, s2) = (song.clone(), song.clone());
         menu = menu
@@ -131,44 +133,25 @@ pub fn track_menu(
             }),
         ));
     }
-    let card = super::home::song_card(song.clone());
-    menu = super::shortcuts::menu_entry(menu, &card, cx);
-    // A selection's menu files only this row: left out there rather than half-done.
-    if !matches!(from, From::Picked(..) | From::Queue(_, Some(_))) {
-        menu = super::folders::menu_entry(menu, &card, window, cx);
-    }
-    // The player's own menus (`linksOnly`) reach the effects, the equalizer and the sleep timer too,
-    // ticked while on: the bar has no button of its own for them (D72).
-    if matches!(from, From::Bar) {
-        let on = super::effects::effects_on(cx.global::<nav::Ui>().playback.read(cx));
-        // On the right: a row with an icon has no room for a tick on the left, and drew none.
-        menu = menu.check_side(Side::Right).item(
-            PopupMenuItem::new(t("dialogs.tempo_pitch.title"))
-                .icon(Icon::new(Hi("PreferenceVerticalIcon")))
-                .checked(on)
-                .on_click(|_: &ClickEvent, window: &mut Window, cx: &mut App| {
-                    super::effects::open(window, cx)
-                }),
-        );
-        // They shape and pause this computer's sound, so not while the bar is another device's.
+    if bar {
+        menu = sound_rows(menu, window, cx);
+        // It pauses this computer's sound, so not while the bar is another device's.
         if !super::devices::model(cx).read(cx).remote() {
-            menu = menu
-                .item(
-                    PopupMenuItem::new(t("dialogs.equalizer.title"))
-                        .icon(Icon::new(Hi("AudioLinesIcon")))
-                        .checked(super::equalizer::on(cx))
-                        .on_click(|_: &ClickEvent, window: &mut Window, cx: &mut App| {
-                            super::equalizer::open(window, cx)
-                        }),
-                )
-                .item(
-                    PopupMenuItem::new(t("player.sleep_timer"))
-                        .icon(Icon::new(Hi("Moon02Icon")))
-                        .checked(super::sleep::running(cx))
-                        .on_click(|_: &ClickEvent, window: &mut Window, cx: &mut App| {
-                            super::sleep::open(window, cx)
-                        }),
-                );
+            menu = menu.check_side(Side::Right).item(
+                PopupMenuItem::new(t("player.sleep_timer"))
+                    .icon(Icon::new(Hi("Moon02Icon")))
+                    .checked(super::sleep::running(cx))
+                    .on_click(|_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                        super::sleep::open(window, cx)
+                    }),
+            );
+        }
+    } else {
+        let card = super::home::song_card(song.clone());
+        menu = super::shortcuts::menu_entry(menu, &card, cx);
+        // A selection's menu files only this row: left out there rather than half-done.
+        if !matches!(from, From::Picked(..) | From::Queue(_, Some(_))) {
+            menu = super::folders::menu_entry(menu, &card, window, cx);
         }
     }
     menu = artist_rows(menu.separator(), song, window, cx);
@@ -179,16 +162,17 @@ pub fn track_menu(
             Rc::new(move |cx| nav::go(Page::Album(id.clone()), cx)),
         ));
     }
-    if !local {
-        menu = super::share::copy_entry(menu, super::share::ShareItem::from(song));
-    }
     // The line of artists whole, then each one of several.
     let linked = song.artist_runs.iter().filter(|r| r.id.is_some()).map(|r| r.text.clone());
     let names = [song.title.clone(), song.artists.clone()]
         .into_iter()
         .chain(linked)
         .chain(song.album.clone());
-    menu = super::share::copy_names(menu, names, window, cx);
+    menu = if local {
+        super::share::copy_names(menu, names, window, cx)
+    } else {
+        share_rows(menu, song, names.collect(), window, cx)
+    };
     // Where it sits in your playlist, for a list too long to drag across.
     if let From::Playlist(yours) | From::Picked(_, Some(yours)) = &from {
         let moves = [
@@ -355,33 +339,91 @@ pub(super) fn square(url: &str) -> String {
     }
 }
 
-/// The menu's quick actions: like and dislike (lit when given), save to playlist (the picker, for
-/// every playlist at once) and share. Like and dislike rate the song the menu is for.
-fn strip(song: &SongItem, songs: Vec<SongItem>, cx: &App) -> PopupMenuItem {
+/// Like (not beside the player's own heart) and dislike, each taking its mark back when it is on.
+fn rate(menu: PopupMenu, song: &SongItem, like: bool, cx: &App) -> PopupMenu {
     let rating = super::rating::rating_of(song, cx);
     let (liked, disliked) = (rating == Rating::Like, rating == Rating::Dislike);
     let (s, s2) = (song.clone(), song.clone());
+    menu.when(like, |menu| {
+        menu.item(
+            PopupMenuItem::new(t(if liked { "player.remove_from_liked" } else { "common.like" }))
+                .icon(Icon::new(Hi(if liked { "FavouriteIconFill" } else { "FavouriteIcon" })))
+                .on_click(move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                    super::rating::toggle_like(&s, cx)
+                }),
+        )
+    })
+    .item(
+        PopupMenuItem::new(t(if disliked { "player.remove_dislike" } else { "common.dislike" }))
+            .icon(Icon::new(Hi(if disliked { "ThumbsDownIconFill" } else { "ThumbsDownIcon" })))
+            .on_click(move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                super::rating::toggle_dislike(&s2, cx)
+            }),
+    )
+}
+
+/// Tempo and the equalizer under one row: the bar has no button of its own for them (D72).
+fn sound_rows(menu: PopupMenu, window: &mut Window, cx: &mut Context<PopupMenu>) -> PopupMenu {
+    menu.submenu_with_icon(
+        Some(Icon::new(Hi("PreferenceVerticalIcon"))),
+        t("player.sound"),
+        window,
+        cx,
+        |sub, _, cx| {
+            let on = super::effects::effects_on(cx.global::<nav::Ui>().playback.read(cx));
+            // On the right: a row with an icon has no room for a tick on the left, and drew none.
+            let sub = sub.check_side(Side::Right).item(
+                PopupMenuItem::new(t("dialogs.tempo_pitch.title"))
+                    .icon(Icon::new(Hi("PreferenceVerticalIcon")))
+                    .checked(on)
+                    .on_click(|_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                        super::effects::open(window, cx)
+                    }),
+            );
+            // It shapes this computer's sound, so not while the bar is another device's.
+            if super::devices::model(cx).read(cx).remote() {
+                return sub;
+            }
+            sub.item(
+                PopupMenuItem::new(t("dialogs.equalizer.title"))
+                    .icon(Icon::new(Hi("AudioLinesIcon")))
+                    .checked(super::equalizer::on(cx))
+                    .on_click(|_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                        super::equalizer::open(window, cx)
+                    }),
+            )
+        },
+    )
+}
+
+/// Share: the link straight onto the clipboard, the names to copy, and the dialog with its start
+/// time.
+fn share_rows(
+    menu: PopupMenu,
+    song: &SongItem,
+    names: Vec<String>,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
     let share = super::share::ShareItem::from(song);
-    PopupMenuItem::Strip(vec![
-        StripButton::new(
-            Hi(if liked { "ThumbsUpIconFill" } else { "ThumbsUpIcon" }),
-            t(if liked { "player.remove_from_liked" } else { "common.like" }),
-            liked,
-            move |_, _, cx| super::rating::toggle_like(&s, cx),
-        ),
-        StripButton::new(
-            Hi(if disliked { "ThumbsDownIconFill" } else { "ThumbsDownIcon" }),
-            t(if disliked { "player.remove_dislike" } else { "common.dislike" }),
-            disliked,
-            move |_, _, cx| super::rating::toggle_dislike(&s2, cx),
-        ),
-        StripButton::new(Hi("PlayListAddIcon"), t("player.save_to_playlist"), false, {
-            move |_, window, cx| super::picker::open_many(songs.clone(), false, window, cx)
-        }),
-        StripButton::new(Hi("Share08Icon"), t("player.share"), false, move |_, window, cx| {
-            super::share::open(&share, window, cx)
-        }),
-    ])
+    menu.submenu_with_icon(
+        Some(Icon::new(Hi("Share08Icon"))),
+        t("player.share"),
+        window,
+        cx,
+        move |sub, window, cx| {
+            let sub = super::share::copy_entry(sub, share.clone());
+            let sub = super::share::copy_names(sub, names.clone(), window, cx);
+            let share = share.clone();
+            sub.item(
+                PopupMenuItem::new(t("player.share_at"))
+                    .icon(Icon::new(Hi("Clock01Icon")))
+                    .on_click(move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                        super::share::open(&share, window, cx)
+                    }),
+            )
+        },
+    )
 }
 
 /// "Add to <the playlist last used>" in one click, then every playlist `songs` can go in as a

@@ -21,7 +21,6 @@ use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_component::popover::Popover;
-use gpui_component::spinner::Spinner;
 use gpui_component::switch::Switch;
 use gpui_component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, WindowExt as _};
 use innertube::SongItem;
@@ -1095,7 +1094,7 @@ impl DevicesPage {
                                     .px_3()
                                     .disabled(true)
                                     .cursor_default()
-                                    .child(Spinner::new().with_size(px(14.)))
+                                    .child(motion::waiting(14., cx.theme().primary_foreground, cx))
                                     .label(t("settings.devices.connecting")),
                             )
                             .child(
@@ -1179,7 +1178,9 @@ impl DevicesPage {
                             .flex_none()
                             .disabled(!typed || claiming)
                             .when(!typed || claiming, |b| b.cursor_default())
-                            .when(claiming, |b| b.child(Spinner::new().with_size(px(14.))))
+                            .when(claiming, |b| {
+                                b.child(motion::waiting(14., cx.theme().primary_foreground, cx))
+                            })
                             .label(t(if claiming {
                                 "settings.devices.joining"
                             } else {

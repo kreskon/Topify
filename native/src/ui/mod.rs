@@ -765,7 +765,7 @@ impl Panels {
             blur_header: db.get_setting(detail::BLUR_HEADER_KEY).as_deref() == Some("1"),
             now_pill: db.get_setting(detail::NOW_PILL_KEY).as_deref() != Some("0"),
             side: db.get_setting(side::KEY).as_deref() != Some("0"),
-            backdrop: db.get_setting(backdrop::KEY).as_deref() != Some("0"),
+            backdrop: db.get_setting(backdrop::KEY).as_deref() == Some("1"),
             ..Default::default()
         }
     }

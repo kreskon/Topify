@@ -303,6 +303,8 @@
 		"hidden_toast": "{name} is hidden. Customize sidebar brings it back."
 	},
 	"player": {
+		"sound": "Sound",
+		"share_at": "Share from a moment…",
 		"link_playing_on": "Playing on {name}",
 		"link_paused_on": "Paused on {name}",
 		"link_continue_here": "Continue here",

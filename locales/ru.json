@@ -108,6 +108,8 @@
 		"cookie_placeholder": "Заголовок Cookie"
 	},
 	"player": {
+		"sound": "Звук",
+		"share_at": "Поделиться с момента…",
 		"play": "Воспроизвести",
 		"pause": "Пауза",
 		"next": "Следующий трек",

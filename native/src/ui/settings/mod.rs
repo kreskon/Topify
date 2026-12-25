@@ -97,7 +97,7 @@ impl Tab {
 const MAX_W: f32 = 1040.;
 const ASIDE: f32 = 860.;
 
-/// A part's heading, by the key search finds it by.
+/// A part's name, by the key search finds it by.
 fn heading_key(tab: Tab) -> SharedString {
     format!("settings.tabs.{}", tab.id()).into()
 }
@@ -105,6 +105,8 @@ fn heading_key(tab: Tab) -> SharedString {
 pub(super) struct Settings {
     state: Arc<AppState>,
     redraw: Redraw,
+    /// The part shown.
+    tab: Tab,
     query: Entity<InputState>,
     pub(super) focus: FocusHandle,
     scroll: ScrollHandle,
@@ -208,6 +210,7 @@ impl Settings {
         let mut this = Settings {
             state,
             redraw,
+            tab: Tab::General,
             query,
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
@@ -311,7 +314,10 @@ impl Settings {
         // The results drew last: the list measures its rows again.
         self.places.borrow_mut().clear();
         self.clear_query(window, cx);
-        self.land = Some(land.unwrap_or_else(|| heading_key(tab)));
+        self.tab = tab;
+        // A part's own name is not a row: the part opens at its top.
+        self.land = land.filter(|key| *key != heading_key(tab));
+        self.scroll.set_offset(gpui::point(px(0.), px(0.)));
         cx.notify();
     }
 
@@ -402,42 +408,35 @@ impl Settings {
         }
     }
 
-    /// Every part under its heading. Discord's and scrobbling's cards stand beside their rows, or
-    /// under them where the page is too narrow for both.
+    /// The parts as chips, the one shown lit; none while the search answers from all of them.
+    fn parts(&self, searching: bool, cx: &mut Context<Self>) -> Div {
+        div().flex_none().w_full().px_6().pb_4().flex().flex_wrap().gap_2().children(Tab::ALL.map(
+            |tab| {
+                widgets::chip(tab.id(), tab.label(), !searching && tab == self.tab, cx).on_click(
+                    cx.listener(move |this, _, window, cx| this.show(tab, None, window, cx)),
+                )
+            },
+        ))
+    }
+
+    /// The part shown. Discord's and scrobbling's cards stand beside their rows, or under them
+    /// where the page is too narrow for both.
     fn list(&mut self, lit: Lit, width: f32, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let mut parts = Vec::new();
-        for tab in Tab::ALL {
-            let sections = self.content(tab, window, cx);
-            let rows = rows::sections(sections, lit, &self.places, &self.scroll, cx);
-            let aside = match tab {
-                Tab::Discord => Some(self.discord_preview(cx)),
-                Tab::Scrobbling => Some(self.scrobble_preview(cx)),
-                _ => None,
-            };
-            let title = div()
-                .pb_4()
-                .font_family(theme::heading())
-                .text_size(px(22.))
-                .line_height(px(28.))
-                .font_weight(FontWeight::BOLD)
-                .child(tab.label());
-            let title = rows::place(heading_key(tab), title, &self.places, &self.scroll);
-            parts.push(
-                div().child(title).child(
-                    div()
-                        .flex()
-                        .gap_8()
-                        .when(width < ASIDE, |d| d.flex_col())
-                        .child(
-                            rows.min_w_0()
-                                .when(aside.is_some() && width >= ASIDE, |d| d.flex_1())
-                                .when(aside.is_none() || width < ASIDE, |d| d.w_full()),
-                        )
-                        .children(aside),
-                ),
-            );
-        }
-        div().flex().flex_col().gap(px(48.)).children(parts)
+        let tab = self.tab;
+        let sections = self.content(tab, window, cx);
+        let rows = rows::sections(sections, lit, &self.places, &self.scroll, cx);
+        let aside = match tab {
+            Tab::Discord => Some(self.discord_preview(cx)),
+            Tab::Scrobbling => Some(self.scrobble_preview(cx)),
+            _ => None,
+        };
+        let beside = aside.is_some() && width >= ASIDE;
+        div()
+            .flex()
+            .gap_8()
+            .when(width < ASIDE, |d| d.flex_col())
+            .child(rows.min_w_0().map(|d| if beside { d.flex_1() } else { d.w_full() }))
+            .children(aside)
     }
 
     /// The lit search hit, with how far its fade has run; asks for frames while it runs.
@@ -466,10 +465,7 @@ impl Settings {
         };
         self.land = None;
         let view = self.scroll.bounds();
-        let want = match key.strip_prefix("settings.").is_some_and(|k| k.starts_with("tabs.")) {
-            true => at.origin.y,
-            false => at.origin.y - (view.size.height - at.size.height) / 2.,
-        };
+        let want = at.origin.y - (view.size.height - at.size.height) / 2.;
         let max = self.scroll.max_offset().y;
         self.scroll.set_offset(gpui::point(px(0.), -want.clamp(px(0.), max)));
         self.lit = Some((key, Instant::now()));
@@ -486,6 +482,7 @@ impl Render for Settings {
         let searching = self.searching(cx);
         let width = (super::frame::page_width(window, cx) - 48.).min(MAX_W);
         let header = self.header(searching, cx);
+        let parts = self.parts(searching, cx);
         self.land(window);
         let lit = self.lit(window);
         let body = if searching {
@@ -547,6 +544,7 @@ impl Render for Settings {
                 }
             }))
             .child(header)
+            .child(parts)
             .child(scroller)
     }
 }

@@ -13,7 +13,6 @@ use gpui::{
 use gpui_component::button::ButtonVariants as _;
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::popover::Popover;
-use gpui_component::spinner::Spinner;
 use gpui_component::{ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _};
 use serde_json::Value;
 use topify_core::state::SignInOutcome;
@@ -300,9 +299,7 @@ pub fn control(cx: &App) -> impl IntoElement {
                             .child(label),
                     )
                 })
-                .when(a.busy != Busy::No, |d| {
-                    d.child(Spinner::new().with_size(px(14.)).color(muted))
-                }),
+                .when(a.busy != Busy::No, |d| d.child(motion::waiting(14., muted, cx))),
         );
     Popover::new("account-menu")
         .anchor(Anchor::TopRight)
@@ -346,7 +343,7 @@ fn menu(_window: &mut Window, cx: &App) -> AnyElement {
                     .flex()
                     .items_start()
                     .gap_3()
-                    .child(div().pt(px(2.)).child(Spinner::new().with_size(px(16.)).color(muted)))
+                    .child(div().pt(px(2.)).child(motion::waiting(16., muted, cx)))
                     .child(div().flex_1().min_w_0().text_sm().child(if waiting {
                         t("nav.finish_in_window")
                     } else {
@@ -831,7 +828,7 @@ impl Channels {
                 )
                 .map(|d| {
                     if switching {
-                        d.child(Spinner::new().with_size(px(16.)).color(muted))
+                        d.child(motion::waiting(16., muted, cx))
                     } else if selected {
                         d.child(
                             icon("CheckmarkCircle02Icon").size_5().flex_none().text_color(primary),

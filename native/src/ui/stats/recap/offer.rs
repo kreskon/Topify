@@ -3,12 +3,14 @@
 
 use std::sync::Arc;
 
-use gpui::{div, prelude::*, px, rgb, App, Context, Div, FontWeight, Hsla, Render, Window};
+use gpui::{div, prelude::*, px, App, Context, Div, FontWeight, Render, Window};
+use gpui_component::button::ButtonVariants as _;
+use gpui_component::ActiveTheme as _;
 use topify_core::state::AppState;
 
 use super::super::super::nav::Page;
-use super::super::super::widgets::{icon, icon_button};
-use super::{count, fetch, motion, nav, open, season, year, INK, PINK, SEEN_KEY};
+use super::super::super::widgets::{button, icon_button};
+use super::{count, fetch, motion, nav, open, season, year, SEEN_KEY};
 use crate::i18n::{t, tf};
 use crate::theme;
 
@@ -42,42 +44,25 @@ fn title(year: i32) -> String {
     tf("recap.banner_title", &[("year", &year.to_string())])
 }
 
-/// "Open Recap", in the card's ink.
+/// "Open Recap".
 fn enter(id: &'static str, then: impl Fn(&mut App) + 'static) -> impl IntoElement {
-    let (ink, pink) = (Hsla::from(rgb(INK)), Hsla::from(rgb(PINK)));
-    div()
-        .id(id)
-        .flex_none()
-        .h(px(36.))
-        .px_4()
-        .flex()
-        .items_center()
-        .gap_1()
-        .rounded_full()
-        .cursor_pointer()
-        .bg(ink)
-        .text_color(pink)
-        .text_sm()
-        .font_weight(FontWeight::BOLD)
-        .hover(|s| s.opacity(0.9))
-        .on_click(move |_, _, cx| {
+    button(id).primary().h(px(36.)).px_4().flex_none().label(t("recap.open")).on_click(
+        move |_, _, cx| {
             then(cx);
             open(cx);
-        })
-        .child(t("recap.open"))
-        .child(icon("ArrowRight01Icon").size(px(16.)).text_color(pink))
+        },
+    )
 }
 
 /// The stats page's way in, all season.
-pub(in crate::ui) fn banner() -> Option<Div> {
+pub(in crate::ui) fn banner(cx: &App) -> Option<Div> {
     let year = season()?;
     Some(
         div()
             .mt_6()
             .p_5()
             .rounded(theme::radius_2xl())
-            .bg(rgb(PINK))
-            .text_color(rgb(INK))
+            .bg(cx.theme().foreground.opacity(0.06))
             .flex()
             .flex_wrap()
             .items_center()
@@ -87,7 +72,12 @@ pub(in crate::ui) fn banner() -> Option<Div> {
                 div()
                     .min_w_0()
                     .child(div().text_xl().font_weight(FontWeight::BOLD).child(title(year)))
-                    .child(div().text_sm().child(t("recap.banner_body"))),
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(t("recap.banner_body")),
+                    ),
             )
             .child(enter("stats-recap", |_| {})),
     )
@@ -109,7 +99,7 @@ impl Render for Offer {
                 cx.notify();
             });
         };
-        let ink = Hsla::from(rgb(INK));
+        let ink = cx.theme().muted_foreground;
         let dismiss = shut.clone();
         div()
             .absolute()
@@ -121,8 +111,9 @@ impl Render for Offer {
             .p_4()
             .rounded(theme::radius_2xl())
             .occlude()
-            .bg(rgb(PINK))
-            .text_color(ink)
+            .bg(cx.theme().popover)
+            .border_1()
+            .border_color(cx.theme().border)
             .shadow_lg()
             .child(
                 div()
@@ -147,7 +138,13 @@ impl Render for Offer {
                         move |_, _, cx| dismiss(cx),
                     )),
             )
-            .child(div().mt_1().text_sm().child(t("recap.banner_body")))
+            .child(
+                div()
+                    .mt_1()
+                    .text_sm()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(t("recap.banner_body")),
+            )
             .child(div().mt_4().flex().child(enter("recap-offer-open", shut)))
     }
 }
