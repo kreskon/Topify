@@ -160,6 +160,7 @@ const ICONS = {
 	Share08Icon: 'Share2',
 	ShuffleIcon: 'Shuffle',
 	SidebarLeftIcon: 'PanelLeft',
+	SidebarRightIcon: 'PanelRight',
 	SmileIcon: 'FaceSlightlySmiling',
 	Sorting01Icon: 'ArrowDownWideNarrow',
 	SparklesIcon: 'Sparkles',

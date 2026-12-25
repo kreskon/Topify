@@ -67,7 +67,7 @@ impl DetailPage {
                         return Some(true);
                     }
                     let Some(r) = list.bounds_for_item(ix) else { return Some(false) };
-                    let foot = b.bottom() - px(crate::ui::foot(cx));
+                    let foot = b.bottom();
                     match r.bottom() <= b.top() + px(reorder::PINNED) {
                         true => Some(true),
                         false => (r.top() >= foot).then_some(false),
@@ -156,7 +156,7 @@ impl DetailPage {
     /// The pill: the playing row mid-page.
     fn to_playing(&mut self, cx: &mut Context<Self>) {
         let Some(ix) = self.playing_row(cx) else { return };
-        let room = self.list.viewport_bounds().size.height - px(crate::ui::foot(cx) + ROW);
+        let room = self.list.viewport_bounds().size.height - px(ROW);
         self.glide_to(ix, (room / 2.).max(px(0.)), false, cx);
     }
 
@@ -169,7 +169,7 @@ impl DetailPage {
         // The suggestions' header shows under the last song; without them it ends the list.
         let shelf = matches!(self.rows.get(last + 1), Some(Row::PicksHead));
         let under = ROW + if shelf { 2. * ROW } else { 0. };
-        let room = self.list.viewport_bounds().size.height - px(crate::ui::foot(cx) + under);
+        let room = self.list.viewport_bounds().size.height - px(under);
         self.glide_to(last, room.max(px(0.)), !shelf, cx);
     }
 }
@@ -221,7 +221,7 @@ impl Render for Pill {
             .absolute()
             .left_0()
             .right_0()
-            .bottom(px(24. + crate::ui::foot(cx) + up))
+            .bottom(px(24. + up))
             .flex()
             .justify_center()
             .opacity(shown)

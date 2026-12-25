@@ -7,8 +7,8 @@
 //! knows it, not from an event that can race the dialog it came from.
 
 use gpui::{
-    div, img, percentage, prelude::*, px, Anchor, AnyElement, App, Context, Entity, FontWeight,
-    Global, SharedString, Transformation, WeakEntity, Window,
+    div, img, prelude::*, px, Anchor, AnyElement, App, Context, Entity, FontWeight, Global,
+    SharedString, WeakEntity, Window,
 };
 use gpui_component::button::ButtonVariants as _;
 use gpui_component::input::{Input, InputEvent, InputState};
@@ -255,7 +255,7 @@ fn ask_remove(id: String, name: String, window: &mut Window, cx: &mut App) {
 }
 
 /// The button in the titlebar and the menu under it.
-pub fn control(window: &Window, cx: &App) -> impl IntoElement {
+pub fn control(cx: &App) -> impl IntoElement {
     let acc = account(cx);
     let a = acc.read(cx);
     let theme = cx.theme();
@@ -266,29 +266,17 @@ pub fn control(window: &Window, cx: &App) -> impl IntoElement {
         (false, _) => t("nav.signing_in"),
         (true, _) => a.info["name"].as_str().map(str::to_owned).unwrap_or_else(|| t("nav.account")),
     };
-    // The name and the arrow from 1024px, as the web's `lg:`.
-    let wide = window.viewport_size().width >= px(1024.);
     let thumb_url = a.info["thumbnail"].as_str().filter(|_| signed).map(str::to_owned);
-    let trailing = if a.busy != Busy::No {
-        Spinner::new().with_size(px(14.)).color(muted).into_any_element()
-    } else {
-        icon("ArrowDown01Icon")
-            .size(px(14.))
-            .text_color(muted)
-            .with_transformation(Transformation::rotate(percentage(if a.open { 0.5 } else { 0. })))
-            .into_any_element()
-    };
     // Signed out and idle, the one filled button in the bar: signing in is what the app needs
-    // first. Signed in, a round chip around the picture, the name beside it when there is room.
+    // first. Signed in, the picture alone; the menu has the name.
     let invite = !signed && a.busy == Busy::No;
-    let named = wide || invite;
     let trigger = button("account")
         .when(invite, |b| b.primary())
         .when(!invite, |b| b.custom(ghost(fg, cx)))
-        .h(px(28.))
-        .pl(px(if invite { 10. } else { 4. }))
-        .pr(px(if named { 10. } else { 4. }))
-        .when(!named, |b| b.tooltip(label.clone()))
+        .h(px(36.))
+        .pl(px(if invite { 14. } else { 4. }))
+        .pr(px(if invite { 14. } else { 4. }))
+        .when(!invite, |b| b.tooltip(label.clone()))
         .child(
             div()
                 .flex()
@@ -301,9 +289,9 @@ pub fn control(window: &Window, cx: &App) -> impl IntoElement {
                         .text_color(theme.button_primary_foreground)
                         .into_any_element()
                 } else {
-                    avatar(thumb_url.as_deref(), 20., cx)
+                    avatar(thumb_url.as_deref(), 28., cx)
                 })
-                .when(named, |d| {
+                .when(invite, |d| {
                     d.child(
                         div()
                             .max_w(px(112.))
@@ -312,8 +300,9 @@ pub fn control(window: &Window, cx: &App) -> impl IntoElement {
                             .child(label),
                     )
                 })
-                // Narrow, the arrow goes, but not the sign that a sign-in is under way.
-                .when(!invite && (wide || a.busy != Busy::No), |d| d.child(trailing)),
+                .when(a.busy != Busy::No, |d| {
+                    d.child(Spinner::new().with_size(px(14.)).color(muted))
+                }),
         );
     Popover::new("account-menu")
         .anchor(Anchor::TopRight)
@@ -331,7 +320,7 @@ pub fn control(window: &Window, cx: &App) -> impl IntoElement {
         })
         .trigger(trigger)
         .w(px(288.))
-        .p_4()
+        .p_2()
         .rounded(theme::radius_xl())
         .content(|_, window, cx| menu(window, cx))
 }
@@ -351,6 +340,7 @@ fn menu(_window: &mut Window, cx: &App) -> AnyElement {
             .flex()
             .flex_col()
             .gap_3()
+            .p_2()
             .child(
                 div()
                     .flex()
@@ -393,17 +383,25 @@ fn menu(_window: &mut Window, cx: &App) -> AnyElement {
         let sub = line(&a.info).or_else(|| active.and_then(line));
         body = body.child(
             div()
-                .mb_3()
+                .px_2()
+                .py_2()
                 .child(div().text_sm().font_weight(FontWeight::MEDIUM).truncate().child(name))
                 .children(sub.map(|s| div().text_xs().text_color(muted).truncate().child(s))),
         );
     } else if others.is_empty() {
         body = body
-            .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(t("nav.sign_in")))
-            .child(div().mt_1().text_xs().text_color(muted).child(t("nav.sign_in_hint")));
+            .child(
+                div()
+                    .px_2()
+                    .pt_2()
+                    .text_sm()
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(t("nav.sign_in")),
+            )
+            .child(div().px_2().mt_1().text_xs().text_color(muted).child(t("nav.sign_in_hint")));
     } else {
-        body = body
-            .child(div().mb_2().text_xs().text_color(muted).child(t("nav.saved_accounts_hint")));
+        body =
+            body.child(div().p_2().text_xs().text_color(muted).child(t("nav.saved_accounts_hint")));
     }
     if !others.is_empty() {
         body = body.child(
@@ -416,48 +414,63 @@ fn menu(_window: &mut Window, cx: &App) -> AnyElement {
         );
     }
     if signed {
-        body = body.child(
-            div()
-                .flex()
-                .flex_col()
-                .gap_2()
-                .child(action("account-add", "Add01Icon", t("nav.add_account"), |window, cx| {
-                    sign_in(true, window, cx)
-                }))
-                // Always offered: the picker asks YouTube itself and shows its own error.
-                .child(action(
-                    "account-channel",
-                    "UserCircleIcon",
-                    t("nav.switch_channel"),
-                    |window, cx| {
-                        account(cx).update(cx, |a, cx| a.close_menu(cx));
-                        open_channels(false, window, cx);
-                    },
-                ))
-                .child(action("account-out", "Logout01Icon", t("nav.sign_out"), |_, cx| {
-                    account(cx).update(cx, |a, cx| a.close_menu(cx));
-                    nav::run(cx, |st| Box::pin(async move { st.sign_out().await }));
-                })),
-        );
+        body = body
+            .child(line_item("account-add", "Add01Icon", t("nav.add_account"), |window, cx| {
+                sign_in(true, window, cx)
+            }))
+            // Always offered: the picker asks YouTube itself and shows its own error.
+            .child(line_item(
+                "account-channel",
+                "UserCircleIcon",
+                t("nav.switch_channel"),
+                |window, cx| open_channels(false, window, cx),
+            ));
     } else {
         // The plain sign-in reuses the window's own Google session, the fast way back into the
         // account it last held; Add account clears it first, the way to a different one.
         body = body.child(
-            button("account-google")
-                .primary()
-                .w_full()
-                .mt_3()
-                .label(t("common.sign_in_google"))
-                .on_click(|_, window, cx| sign_in(false, window, cx)),
+            div().p_2().child(
+                button("account-google")
+                    .primary()
+                    .w_full()
+                    .label(t("common.sign_in_google"))
+                    .on_click(|_, window, cx| sign_in(false, window, cx)),
+            ),
         );
         if !a.saved.is_empty() {
-            body = body.child(div().mt_2().child(action(
+            body = body.child(line_item(
                 "account-add",
                 "Add01Icon",
                 t("nav.add_account"),
                 |window, cx| sign_in(true, window, cx),
-            )));
+            ));
         }
+    }
+    let rule = || div().my_1().mx_2().h_px().bg(theme.border);
+    body = body
+        .child(rule())
+        .child(line_item("account-stats", "Chart02Icon", t("nav.stats"), |_, cx| {
+            nav::go(nav::Page::Stats, cx)
+        }))
+        .child(line_item("account-settings", "Settings01Icon", t("nav.settings"), |window, cx| {
+            super::open_settings(window, cx)
+        }));
+    for (mark, name, how, light, tab) in super::topbar::services(cx) {
+        body = body.child(line_row(
+            name,
+            mark,
+            name.to_owned(),
+            Some((how, light)),
+            move |window, cx| super::open_settings_at(tab, window, cx),
+        ));
+    }
+    if signed {
+        body = body.child(rule()).child(line_item(
+            "account-out",
+            "Logout01Icon",
+            t("nav.sign_out"),
+            |_, cx| nav::run(cx, |st| Box::pin(async move { st.sign_out().await })),
+        ));
     }
     body.into_any_element()
 }
@@ -520,6 +533,61 @@ fn saved_row(i: usize, s: Value, cx: &App) -> impl IntoElement {
                     .child(icon("Cancel01Icon").size(px(14.))),
             );
         h.track(row).into_any_element()
+    })
+}
+
+/// A row of the menu, which it closes.
+fn line_item(
+    id: &'static str,
+    name: &'static str,
+    label: String,
+    on: impl Fn(&mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    line_row(id, name, label, None, on)
+}
+
+/// [`line_item`], with a service's light and how it is at the end.
+fn line_row(
+    id: &'static str,
+    name: &'static str,
+    label: String,
+    live: Option<(String, gpui::Hsla)>,
+    on: impl Fn(&mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    motion::hovered(id, move |h, _, cx| {
+        let theme = cx.theme();
+        let el = div()
+            .id(id)
+            .w_full()
+            .h_9()
+            .px_2()
+            .flex()
+            .items_center()
+            .gap_3()
+            .rounded(theme::radius_md())
+            .bg(theme.foreground.opacity(0.08 * h.t))
+            .text_sm()
+            .cursor_pointer()
+            .on_click(move |_, window, cx| {
+                account(cx).update(cx, |a, cx| a.close_menu(cx));
+                on(window, cx)
+            })
+            .child(icon(name).size(px(18.)).flex_none().text_color(theme.muted_foreground))
+            .child(div().flex_none().child(label.clone()))
+            .when_some(live.clone(), |d, (how, light)| {
+                d.child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_right()
+                        .truncate()
+                        .text_xs()
+                        .text_color(theme.muted_foreground)
+                        .child(how),
+                )
+                .child(div().size(px(6.)).flex_none().rounded_full().bg(light))
+            });
+        h.track(el).into_any_element()
     })
 }
 

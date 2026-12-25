@@ -437,6 +437,13 @@ impl Settings {
             zoom_row(window, cx),
             self.app_icon(window, cx),
             self.layout_switch(
+                crate::ui::backdrop::KEY,
+                "window_backdrop",
+                |p| p.backdrop,
+                |p, on| p.backdrop = on,
+                cx,
+            ),
+            self.layout_switch(
                 BLUR_HEADER_KEY,
                 "blur_playlist_header",
                 |p| p.blur_header,

@@ -377,7 +377,7 @@ impl DetailPage {
         let (list, page) = (self.list.clone(), cx.entity().downgrade());
         let watch = canvas(
             move |b, _, cx| {
-                let bottom = b.bottom() - px(crate::ui::foot(cx));
+                let bottom = b.bottom();
                 let seen = head
                     .and_then(|h| list.bounds_for_item(h))
                     .is_some_and(|r| r.top() < bottom && r.bottom() > b.top());
@@ -666,7 +666,7 @@ impl Render for Dock {
         // Solid, whatever the theme: rows scroll under it (D47).
         let fill = Hsla { a: 1., ..theme::extra(cx).card };
         let room = f32::from(window.viewport_size().width) - crate::ui::sidebar::width(window);
-        let at = div().absolute().right(px(24.)).bottom(px(24. + crate::ui::foot(cx)));
+        let at = div().absolute().right(px(24.)).bottom(px(24.));
         if tray > 0. {
             let w = (room - 48.).clamp(240., 480.);
             let max_h = (f32::from(window.viewport_size().height) - 192.).clamp(200., 576.);
@@ -800,7 +800,7 @@ fn tray_row(k: usize, song: SongItem, opts: RowOpts, page: &WeakEntity<DetailPag
     motion::hovered(id.clone(), move |h, _, cx| {
         let look = Look { t: h.t, ..Look::REST };
         let menu_song = song.clone();
-        let row = tracks::row_face_with(&id, &song, opts, look, true, None, Some(add), cx)
+        let row = tracks::row_face_with(&id, &song, opts, look, true, None, Some(add), None, cx)
             .on_click(move |_, _, cx| {
                 let _ = page.update(cx, |p, cx| p.play_pick(k, cx));
             });

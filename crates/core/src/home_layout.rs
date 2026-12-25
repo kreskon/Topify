@@ -27,7 +27,7 @@ pub struct Layout {
 
 impl Default for Layout {
     fn default() -> Self {
-        Layout { order: Vec::new(), hidden: Vec::new(), chips: true, light: true }
+        Layout { order: Vec::new(), hidden: Vec::new(), chips: true, light: false }
     }
 }
 
@@ -100,7 +100,7 @@ mod tests {
     #[test]
     fn a_stored_layout_missing_fields_reads_with_their_defaults() {
         let read: Layout = serde_json::from_str(r#"{"hidden":["@hour"]}"#).unwrap();
-        assert!(read.chips && read.light && read.order.is_empty());
+        assert!(read.chips && !read.light && read.order.is_empty());
         assert_eq!(read.hidden, ["@hour"]);
     }
 }

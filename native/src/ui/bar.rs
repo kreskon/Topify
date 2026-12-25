@@ -1,19 +1,17 @@
-//! The player bar (`PlayerBar.svelte`, refined past it, D72): a card floating over the page at
-//! the window's foot with what is playing, the transport over the seek row, the sound and the
-//! views (lyrics, queue, the player). Clicking anywhere on it that is not a control opens or
-//! closes the player view.
+//! The player bar, the window's whole foot: the song at the left, the transport over the seek row
+//! in the middle, then what the other plates show (what plays, the lyrics, the queue), the
+//! devices, the sound, the mini player and theater.
 
 use std::sync::Arc;
 
 use gpui::{
-    div, prelude::*, px, relative, size, Anchor, AnyView, ClickEvent, Context, ElementId, Entity,
-    FontWeight, Hsla, Keystroke, MouseButton, Pixels, ScrollEvent, ScrollSource, Task,
-    Transformation, Window,
+    div, prelude::*, px, size, AnyView, ClickEvent, Context, ElementId, Entity, FontWeight, Hsla,
+    Keystroke, MouseButton, Pixels, ScrollEvent, ScrollSource, Task, Transformation, Window,
 };
 use gpui_base::Easing;
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::kbd::Kbd;
-use gpui_component::menu::{ContextMenuExt as _, DropdownMenu as _};
+use gpui_component::menu::ContextMenuExt as _;
 use gpui_component::slider::{SliderEvent, SliderState};
 use gpui_component::tooltip::Tooltip;
 use gpui_component::{ActiveTheme as _, Icon, Sizable as _};
@@ -31,6 +29,7 @@ use crate::theme;
 
 pub struct PlayerBar {
     state: Arc<AppState>,
+    models: Models,
     playback: Entity<Playback>,
     queue: Entity<Queue>,
     panels: Entity<Panels>,
@@ -51,70 +50,38 @@ pub struct PlayerBar {
     karaoke_dot: super::karaoke::Dot,
 }
 
-/// The card: its height, the air left above it in [`super::BAR_H`], and its margin from the
-/// window's foot (and from its sides when it spans the window).
-pub(super) const CARD_H: f32 = 68.;
-pub(super) const CARD_TOP: f32 = 8.;
-pub(super) const CARD_SIDE: f32 = 12.;
-/// Its width at most, the least it takes before spanning the window instead, and the page it
-/// leaves showing between it and the sidebar at the least.
-const CARD_MAX: f32 = 1120.;
-const CARD_MIN: f32 = 640.;
-const CARD_AIR: f32 = 16.;
 /// What the card holds by its width: the heart, then save to playlist (each to the ⋮ menu below
 /// it), so the title keeps room to read. The volume's slider takes what its side has ([`slider_w`]).
 const HEART_W: f32 = 860.;
-const SAVE_W: f32 = 1000.;
-/// The cover's side: the card's height less 12 px above and below.
-const COVER: f32 = CARD_H - 24.;
+/// The cover's side.
+const COVER: f32 = 56.;
 /// The play button, the views' chips and the buttons by the title.
-const PLAY: f32 = 32.;
-const CHIP: f32 = 28.;
-const NEAR: f32 = 28.;
+const PLAY: f32 = 36.;
+const NEAR: f32 = 30.;
+/// Its side padding, and the gap between its three parts.
+const PAD: f32 = 16.;
+const PART_GAP: f32 = 16.;
+/// From this width the mini player and theater have buttons of their own at its end.
+const ALL_W: f32 = 1080.;
 /// How long the fill runs on past mpv's last position before it waits for the next: a stall
 /// (buffering) holds it rather than running it ahead of the sound.
 const HOLD: std::time::Duration = std::time::Duration::from_millis(750);
-/// The card's edge: the accent at this strength over the card. The cover's own colour was tried
-/// and dropped: a bright red or pink cover made a neon line however far it was toned down.
-const EDGE: f32 = 0.3;
 /// Mute's keys as the shortcut list gives them: macOS keeps ⌘M for "minimize".
 const MUTE_KEYS: &str = if cfg!(target_os = "macos") { "cmd-shift-m" } else { "ctrl-m" };
 
-/// Where the card floats in a window `w` wide (D72, D80): its left edge and width. With a column
-/// `beside` it at the window's right (the player's tabs, the side panels) and room for its least,
-/// it stays clear of that column, centred in the room between it and the sidebar, so the column
-/// runs to the window's foot uncovered. Else it is centred in the window, so the play button sits
-/// at its middle, as wide as it can be within its cap while clear of the sidebar on both sides,
-/// over the columns. When it cannot take its least that way either, it spans the window, over the
-/// sidebar's foot (`true`). Whole pixels: a card at a half pixel blurs its text (#75).
-pub(super) fn card_box(w: f32, beside: f32) -> (f32, f32, bool) {
-    let side = super::sidebar::width_in(w) + CARD_AIR;
-    let room = w - side - beside - CARD_AIR;
-    if beside > 0. && room >= CARD_MIN {
-        let width = room.min(CARD_MAX).round();
-        return ((side + (room - width) / 2.).round(), width, false);
-    }
-    let room = w - 2. * side;
-    if room < CARD_MIN {
-        return (CARD_SIDE, (w - 2. * CARD_SIDE).round(), true);
-    }
-    let width = room.min(CARD_MAX).round();
-    (((w - width) / 2.).round(), width, false)
+/// The room beside the transport in a bar `w` wide: the transport takes a quarter again what each
+/// side does.
+fn side_w(w: f32) -> f32 {
+    (w - 2. * PAD - 2. * PART_GAP) / 3.25
 }
 
-/// [`card_box`] for the window and the columns now open.
-pub(super) fn card_now(window: &Window, cx: &gpui::App) -> (f32, f32, bool) {
-    let beside = super::now::beside(cx.global::<nav::Ui>().panels.read(cx), window);
-    card_box(f32::from(window.viewport_size().width), beside)
-}
-
-/// The volume slider's width in a card `card_w` wide: what its third of the card (less the
-/// padding, the gaps, and the transport's extra quarter) leaves beside the speaker (32), the views'
-/// well (92) and their gaps, keeping 12 px off the seek row's time; up to 100 px, and none under
-/// 48, where the speaker alone takes the wheel and shows the level.
-fn slider_w(card_w: f32) -> Option<f32> {
-    let side = (card_w - 24. - 32.) / 3.25;
-    let w = (side - 32. - 12. - 92. - 4. - 12.).min(100.).floor();
+/// The volume slider's width in a bar `w` wide: what its side leaves beside its buttons (the
+/// speaker, what plays, the lyrics, the queue, the devices, and the two at the end when they
+/// show), up to 110 px, and none under 48, where the speaker alone takes the wheel and shows the
+/// level.
+fn slider_w(w: f32) -> Option<f32> {
+    let buttons = if w >= ALL_W { 7. } else { 5. };
+    let w = (side_w(w) - buttons * 34. - 16.).min(110.).floor();
     (w >= 48.).then_some(w)
 }
 
@@ -123,7 +90,7 @@ fn slider_w(card_w: f32) -> Option<f32> {
 /// (six buttons in an episode's 280 px, five in 192) leaves no room beside it. The ⋮ button wears
 /// a dot then, and its menu ticks the timer and opens it.
 fn pill_words(card_w: f32, episode: bool) -> Option<bool> {
-    let center = (card_w - 24. - 32.) * 1.25 / 3.25;
+    let center = side_w(card_w) * 1.25;
     let side = (center - if episode { 280. } else { 192. }) / 2. - 12.;
     (side >= 26.).then_some(side >= 84.)
 }
@@ -133,20 +100,8 @@ fn pill_words(card_w: f32, episode: bool) -> Option<bool> {
 /// row (the speed chip, play and six buttons) takes 280 px of it, without repeat 240. The speed
 /// and the skips either side of play stay, a podcast app's row.
 fn episode_keeps(card_w: f32) -> (bool, bool) {
-    let room = (card_w - 24. - 32.) * 1.25 / 3.25;
+    let room = side_w(card_w) * 1.25;
     (room >= 280., room >= 240.)
-}
-
-/// The room a panel or column from `x0` to `x1` leaves at its foot so nothing in it ends under
-/// the card: [`super::BAR_H`] where the card is over it, else none. Its background still runs to
-/// the window's foot, under the card.
-pub(super) fn under_card(x0: f32, x1: f32, window: &Window, cx: &gpui::App) -> f32 {
-    let (x, w, _) = card_now(window, cx);
-    if x < x1 && x + w > x0 {
-        super::BAR_H
-    } else {
-        0.
-    }
 }
 
 /// Volume moved by one notch of the wheel over it (`wheelVolume`), or by [`WHEEL_STEP_FINE`] while
@@ -313,6 +268,7 @@ impl PlayerBar {
             cx.new(|cx| SeekRow::new(state.clone(), playback.clone(), seek.clone(), window, cx));
         PlayerBar {
             state,
+            models: models.clone(),
             playback,
             queue,
             panels,
@@ -417,7 +373,7 @@ fn mode(
         cx,
     );
     let primary = cx.theme().primary;
-    // Material You's pressed mode (`aria-pressed`): a secondary 10px pill in place of the dot.
+    // Material You's pressed mode (`aria-pressed`): a secondary 10px pill.
     if theme::extra(cx).material {
         let theme = cx.theme();
         let (fill, ink) = (theme.secondary, theme.secondary_foreground);
@@ -432,27 +388,12 @@ fn mode(
             .when(t > 0., |b| b.bg(fill.opacity(t)));
         return hint(id, label, keys, b);
     }
-    let face = div()
-        .relative()
-        .child(bare(id, name, icon_px, motion::mix(rest, primary, t), cx, on_click))
-        .when(t > 0., |d| {
-            d.child(
-                div()
-                    .absolute()
-                    .bottom(px(1.))
-                    .left(px(14.))
-                    .size(px(4.))
-                    .rounded_full()
-                    .bg(primary)
-                    .opacity(t),
-            )
-        });
+    let face = bare(id, name, icon_px, motion::mix(rest, primary, t), cx, on_click);
     // The wrapper's id sits over the control's, so the two never meet.
     hint(id, label, keys, face)
 }
 
-/// One chip of the views' group (lyrics, the queue, the player): open, it fills with a wash of
-/// the primary colour and its icon takes the colour, fading in; shut, a quiet icon in the group.
+/// What a view's button opens is a place: open, its icon takes the accent, as the modes' do.
 #[allow(clippy::too_many_arguments)]
 fn view_chip(
     id: &'static str,
@@ -464,20 +405,8 @@ fn view_chip(
     cx: &mut gpui::App,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut gpui::App) + 'static,
 ) -> gpui::Stateful<gpui::Div> {
-    let t = motion::follow(
-        motion::key(id, "open"),
-        open,
-        motion::fast(cx),
-        motion::hover_curve(),
-        false,
-        window,
-        cx,
-    );
-    let (fg, primary) = (cx.theme().foreground, cx.theme().primary);
-    let chip = bare(id, name, 18., motion::mix(fg.opacity(0.75), primary, t), cx, on_click)
-        .size(px(CHIP))
-        .when(t > 0., |b| b.bg(primary.opacity(0.16 * t)));
-    hint(id, label, keys, chip)
+    let rest = cx.theme().foreground.opacity(0.75);
+    mode(id, name, 18., label, keys, open, rest, window, cx, on_click)
 }
 
 /// The seek row's height, fixed: a cached view takes its size from the style it is given.
@@ -636,13 +565,11 @@ impl Render for PlayerBar {
         }
         let theme = cx.theme();
         let (fg, muted, danger) = (theme.foreground, theme.muted_foreground, theme.danger);
-        let (primary, on_primary, wash) =
-            (theme.primary, theme.primary_foreground, theme.muted.opacity(0.6));
-        let card = Hsla { a: 1., ..theme::extra(cx).card };
+        let (primary, on_primary) = (theme.primary, theme.primary_foreground);
         let pb = self.playback.read(cx);
         let q = self.queue.read(cx);
         let p = self.panels.read(cx);
-        let (player_open, queue_lit, lyrics_lit) = (p.player, p.queue_lit(), p.lyrics_lit());
+        let (queue_lit, lyrics_lit) = (p.queue_lit(), p.lyrics_lit());
         // `appearance.emptyClickTogglesPlayer`: a click on the bar's empty space opens or closes
         // the player view.
         let empty_click = p.empty_click;
@@ -676,18 +603,14 @@ impl Render for PlayerBar {
                 .cloned()
                 .unwrap_or_else(|| s.clone())
         });
-        // The card's width as the shell lays it out.
-        let (_, card_w, _) = card_now(window, cx);
-        let (heart_room, slider, save_room) =
-            (card_w >= HEART_W, slider_w(card_w), card_w >= SAVE_W);
+        let card_w = f32::from(window.viewport_size().width);
+        let side_lit =
+            super::frame::side(p, now.is_some(), card_w) == Some(super::frame::Side::Now);
+        let (heart_room, slider) = (card_w >= HEART_W, slider_w(card_w));
 
         // The sleep timer pauses this computer, so nothing of it while the bar is another device's.
         let remote = super::devices::model(cx).read(cx).remote();
         let sleep_words = pill_words(card_w, episode).filter(|_| !remote);
-        let sleep_dot = match sleep_words.is_none() && !remote && super::sleep::running(cx) {
-            true => super::karaoke::Dot::On,
-            false => super::karaoke::Dot::Off,
-        };
 
         // The old cover stays until the new one has loaded, then fades over it.
         // Material You's `[data-player-art]` is 14px round (D130).
@@ -710,14 +633,15 @@ impl Render for PlayerBar {
             .into_any_element(),
             None => placeholder(px(COVER), r, cx).into_any_element(),
         };
-        // A hairline holds the cover's edge on a card of the same colour. Like the title, the
-        // cover opens the song's album, dimming a little under the pointer.
+        // What plays opens at the page's right by its cover, or the whole view where there is no
+        // room beside the page.
         let album = song
             .as_ref()
             .filter(|s| !topify_core::local::is_local_song(&s.video_id))
             .and_then(|s| s.album_id.clone());
         let cover_hover = motion::Hover::new(&ElementId::from("bar-cover-link"), window, cx);
-        let dim = if album.is_some() { cover_hover.t } else { 0. };
+        let dim = if now.is_some() { cover_hover.t } else { 0. };
+        let docks = super::frame::docks(card_w);
         let art = div()
             .id("bar-cover-link")
             .relative()
@@ -731,16 +655,34 @@ impl Render for PlayerBar {
                     .rounded(r)
                     .border_1()
                     .border_color(fg.opacity(0.1))
-                    .when(dim > 0., |d| d.bg(gpui::black().opacity(0.2 * dim))),
+                    .when(dim > 0., |d| {
+                        let name = if docks && side_lit {
+                            "ArrowDown01Icon"
+                        } else if docks {
+                            "SidebarRightIcon"
+                        } else {
+                            "ArrowUp01Icon"
+                        };
+                        d.bg(gpui::black().opacity(0.45 * dim))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(icon(name).size(px(20.)).text_color(gpui::white().opacity(dim)))
+                    }),
             )
-            .when_some(album.clone(), |d, id| {
+            .when(now.is_some(), |d| {
+                let open = self.panels(if docks {
+                    Panels::toggle_side
+                } else {
+                    |p: &mut Panels| p.set_player(!p.player)
+                });
                 cover_hover
                     .track(d)
                     .cursor_pointer()
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(move |_, _, cx| {
+                    .on_click(move |ev, window, cx| {
                         cx.stop_propagation();
-                        nav::go(Page::Album(id.clone()), cx)
+                        open(ev, window, cx)
                     })
             });
         // A like pops the heart: up to 140% and back over 300 ms, scaled on the GPU, so it grows by
@@ -894,71 +836,36 @@ impl Render for PlayerBar {
                         },
                     }),
             )
-            // The heart (`toggleLike`, not for a file on this machine), save to playlist and the
-            // ⋮ menu, one tight cluster. On a narrower card the first two drop in turn and the menu
-            // carries them.
+            // The heart (`toggleLike`, not for a file on this machine); the rest is the menu a right
+            // click on the song opens.
             .when_some(song, |d, song| {
                 let local = topify_core::local::is_local_song(&song.video_id);
                 let liked = super::rating::rating_of(&song, cx) == innertube::Rating::Like;
-                let (save, menu) = (song.clone(), song.clone());
                 let heart = if liked { "FavouriteIconFill" } else { "FavouriteIcon" };
-                let more = button("more")
-                    .custom(ghost(muted, cx))
-                    .icon(Icon::new(Hi("MoreVerticalIcon")))
-                    .with_size(px(16. / 0.75))
-                    .size(px(NEAR))
-                    .tooltip(t("a11y.track_options"))
-                    .on_click(|_, _, cx| cx.stop_propagation())
-                    .dropdown_menu_with_anchor(Anchor::BottomLeft, move |m, window, cx| {
-                        tracks::track_menu(m, &menu, tracks::From::Bar, window, cx)
-                    });
-                d.child(
-                    div()
-                        .flex()
-                        .flex_none()
-                        .items_center()
-                        .when(heart_room && !local, |d| {
-                            d.child(hint(
-                                "like",
-                                t("common.like"),
-                                Some("secondary-l"),
-                                bare(
-                                    "like",
-                                    heart,
-                                    16.,
-                                    if liked { primary } else { muted },
-                                    cx,
-                                    move |_, _, cx| super::rating::toggle_like(&song, cx),
-                                )
-                                .size(px(NEAR))
-                                .icon(if pop == 1. {
-                                    Icon::new(Hi(heart))
-                                } else {
-                                    // Edges soft enough to move by fractions of a pixel (front.rs `soften`).
-                                    Icon::default()
-                                        .path(format!("soft/icons/{heart}.svg"))
-                                        .transform(Transformation::scale(size(pop, pop)))
-                                }),
-                            ))
-                        })
-                        .when(save_room, |d| {
-                            d.child(hint(
-                                "save",
-                                t("player.save_to_playlist"),
-                                None,
-                                bare("save", "Add01Icon", 16., muted, cx, move |_, window, cx| {
-                                    super::picker::open(&save, window, cx)
-                                })
-                                .size(px(NEAR)),
-                            ))
-                        })
-                        .child(
-                            div()
-                                .relative()
-                                .child(more)
-                                .children(super::karaoke::dot_el(sleep_dot, cx)),
-                        ),
-                )
+                d.child(div().flex().flex_none().items_center().when(heart_room && !local, |d| {
+                    d.child(hint(
+                        "like",
+                        t("common.like"),
+                        Some("secondary-l"),
+                        bare(
+                            "like",
+                            heart,
+                            16.,
+                            if liked { primary } else { muted },
+                            cx,
+                            move |_, _, cx| super::rating::toggle_like(&song, cx),
+                        )
+                        .size(px(NEAR))
+                        .icon(if pop == 1. {
+                            Icon::new(Hi(heart))
+                        } else {
+                            // Edges soft enough to move by fractions of a pixel (front.rs `soften`).
+                            Icon::default()
+                                .path(format!("soft/icons/{heart}.svg"))
+                                .transform(Transformation::scale(size(pop, pop)))
+                        }),
+                    ))
+                }))
             });
 
         // Right-clicking the cover or the title opens the ⋮ menu (the web's `data-ctx`).
@@ -1137,26 +1044,6 @@ impl Render for PlayerBar {
             .items_center()
             .gap_1()
             .on_scroll(cx.listener(Self::on_wheel))
-            // The level while the slider is in use (#609), out of the flow left of the speaker.
-            // shortcut: Latin digits, while the web formats them in the locale's; upgrade when a
-            // number formatter lands in i18n.rs.
-            .child(
-                div()
-                    // An id, or GPUI keeps no hover state for it and never redraws on the group's.
-                    .id("volume-level")
-                    .absolute()
-                    .right(relative(1.))
-                    .mr_1()
-                    .h_full()
-                    .flex()
-                    .items_center()
-                    .whitespace_nowrap()
-                    .text_xs()
-                    // Held as well as hovered: GPUI drops group hover while a drag is on.
-                    .text_color(if self.volume_held { muted } else { cx.theme().transparent })
-                    .group_hover("vol", move |s| s.text_color(muted))
-                    .child(format!("{volume}\u{a0}%")),
-            )
             .child(hint(
                 "mute",
                 t(if volume == 0 { "player.unmute" } else { "player.mute" }),
@@ -1172,17 +1059,24 @@ impl Render for PlayerBar {
                     cx,
                 )))
             });
-        // The views, one group: what each opens is a place, not a switch, so they sit together in
-        // a well and the open ones fill (in the tabbed player, lyrics and queue are its tabs).
+        // The views, in the order a hand learns once: what plays, the words, the queue.
         let now_id = self.playback.read(cx).now.as_ref().map(|s| s.video_id.clone());
         let views = div()
             .flex()
             .flex_none()
             .items_center()
-            .gap_0p5()
-            .p(px(2.))
-            .rounded(theme::radius_4xl())
-            .bg(wash)
+            .when(docks, |d| {
+                d.child(view_chip(
+                    "now-side",
+                    "SidebarRightIcon",
+                    t("player.now_playing"),
+                    None,
+                    side_lit,
+                    window,
+                    cx,
+                    self.panels(Panels::toggle_side),
+                ))
+            })
             .child({
                 // Karaoke's switch is in the lyrics footer; the dot says it is on, and where.
                 let dot = super::karaoke::dot(now_id.as_deref(), cx);
@@ -1214,27 +1108,38 @@ impl Render for PlayerBar {
                 cx,
                 self.panels(Panels::toggle_queue),
             ))
-            .child(view_chip(
-                "player",
-                if player_open { "ArrowDown01Icon" } else { "ArrowUp01Icon" },
-                t(if player_open { "player.minimize_player" } else { "player.open_player" }),
-                Some("secondary-e"),
-                player_open,
-                window,
-                cx,
-                self.panels(|p| p.set_player(!p.player)),
-            ));
+            .child(super::devices::bar_button(cx));
         // While the bar shows another device, this computer's level is not the one heard there.
         let right = div()
             .flex_1()
             .flex()
             .items_center()
             .justify_end()
-            .gap_3()
+            .gap_1()
+            .child(views)
             .when(!remote, |d| d.child(volume_group))
-            // Right of the level, which hangs out to the left of the speaker.
-            .child(super::devices::bar_button(cx))
-            .child(views);
+            .when(card_w >= ALL_W, |d| {
+                let models = self.models.clone();
+                let rest = fg.opacity(0.75);
+                d.child(hint(
+                    "bar-mini",
+                    t("a11y.toggle_mini"),
+                    None,
+                    bare("bar-mini", "MinimizeScreenIcon", 18., rest, cx, move |_, window, cx| {
+                        super::mini::open(models.clone(), window, cx)
+                    }),
+                ))
+                .when(now.is_some(), |d| {
+                    d.child(hint(
+                        "bar-theater",
+                        t("player.theater_mode"),
+                        None,
+                        bare("bar-theater", "FullScreenIcon", 18., rest, cx, |_, window, cx| {
+                            super::theater::set_open(true, window, cx)
+                        }),
+                    ))
+                })
+            });
 
         let sleep =
             sleep_words.and_then(|words| super::sleep::pill("bar-sleep", words, fg, window, cx));
@@ -1245,9 +1150,7 @@ impl Render for PlayerBar {
             .flex_col()
             .items_center()
             .gap_0p5()
-            // The seek row's 6 px of air under its track, matched over the play button: the
-            // transport and the track then span the cover's height, rather than the play button
-            // riding up against the card's top edge.
+            // The seek row's 6 px of air under its track, matched over the play button.
             .pt(px(6.))
             .child(transport)
             .child(seek_row)
@@ -1270,40 +1173,13 @@ impl Render for PlayerBar {
         center.style().flex_shrink = Some(1.);
         center.style().flex_basis = Some(px(0.).into());
 
-        // The card, floating over the page: rounded, bordered and shadowed, solid so the page
-        // under it never shows through (D47), and holding the pointer, so nothing under it lights.
         div()
             .id("player-bar")
-            .occlude()
             .size_full()
             .flex()
             .items_center()
-            .gap_4()
-            .px_3()
-            // Material You's bar (`[data-player-bar]`, D130): 24px round, no edge.
-            .map(|d| match theme::extra(cx).material {
-                true => d.rounded(px(24.)).border_1().border_color(gpui::transparent_black()),
-                false => {
-                    d.rounded(theme::radius_2xl()).border_1().border_color(primary.opacity(EDGE))
-                }
-            })
-            .bg(card)
-            .shadow(vec![
-                gpui::BoxShadow {
-                    color: gpui::black().opacity(0.16),
-                    offset: gpui::point(px(0.), px(2.)),
-                    blur_radius: px(4.),
-                    spread_radius: px(0.),
-                    inset: false,
-                },
-                gpui::BoxShadow {
-                    color: gpui::black().opacity(0.4),
-                    offset: gpui::point(px(0.), px(12.)),
-                    blur_radius: px(32.),
-                    spread_radius: px(0.),
-                    inset: false,
-                },
-            ])
+            .gap(px(PART_GAP))
+            .px(px(PAD))
             .when(empty_click, |d| d.on_click(self.panels(|p| p.set_player(!p.player))))
             .child(track)
             .child(center)
@@ -1325,29 +1201,6 @@ mod tests {
             touch_phase: TouchPhase::Moved,
             source: ScrollSource::Pointer,
         }
-    }
-
-    #[test]
-    fn the_card_centres_on_the_window_clear_of_the_sidebar_or_spans_it() {
-        use super::card_box;
-        // A wide window: capped, its middle the window's.
-        let (x, w, wide) = card_box(1920., 0.);
-        assert_eq!((x, w, wide), (400., 1120., false));
-        // A middling window: as wide as it can be, 16 px clear of the sidebar.
-        assert_eq!(card_box(1366., 0.), (256., 854., false));
-        // No room for the least that way: the whole window, 12 px in.
-        assert_eq!(card_box(1100., 0.), (12., 1076., true));
-    }
-
-    #[test]
-    fn the_card_keeps_clear_of_a_column_while_it_has_room() {
-        use super::card_box;
-        // The player's 416 px tabs: centred in the room left of them, capped.
-        assert_eq!(card_box(1920., 416.), (312., 1120., false));
-        assert_eq!(card_box(1366., 416.), (256., 678., false));
-        // No room for its least: over the column, as with none.
-        assert_eq!(card_box(1280., 416.), card_box(1280., 0.));
-        assert_eq!(card_box(913., 352.), card_box(913., 0.));
     }
 
     #[test]

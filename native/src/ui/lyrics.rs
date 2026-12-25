@@ -255,6 +255,11 @@ pub(super) fn synced<'a>(l: &'a NowLyrics, pb: &Playback) -> Option<&'a Lyrics> 
     l.lyrics.as_deref().filter(|ly| l.id == now.video_id && ly.synced && !ly.instrumental)
 }
 
+/// The line being sung, or -1 before the first and in lyrics with no times.
+pub(super) fn sung(l: &NowLyrics, pb: &Playback) -> isize {
+    synced(l, pb).map_or(-1, |ly| line_at(&ly.lines, pb.song_secs() * 1000. - ly.offset_ms as f64))
+}
+
 /// The last line whose cue has passed by `ms`, or -1 (lines arrive sorted by time).
 fn line_at(lines: &[LyricLine], ms: f64) -> isize {
     let mut at = -1;

@@ -28,19 +28,17 @@ use gpui_component::{ActiveTheme as _, Icon, Sizable as _};
 use innertube::{Rating, SongItem};
 use topify_core::state::AppState;
 
+use super::frame::{self, FOOT_H, GAP, PANEL_W, TOP_H};
 use super::nav::{self, Page};
 use super::tracks::{self, Hi};
 use super::widgets::*;
 use super::{
     bar, engine, motion, room, video, CoverLyric, LyricsView, Models, Panels, QueueList, Tab,
 };
-use super::{BAR_H, PANEL_W};
 use crate::i18n::t;
 use crate::model::{Playback, Queue};
 use crate::theme;
 
-/// The kit's titlebar, above the view.
-const TITLE_H: f32 = 36.;
 /// The two layout switches, in this app's own settings (D5).
 pub(super) const CLASSIC_KEY: &str = "native_classic_player";
 pub(super) const TABBED_KEY: &str = "native_tabbed_player";
@@ -95,27 +93,14 @@ fn classic_spacing(window: &Window) -> (f32, f32, f32) {
     (x, y, if w >= 1280. { 40. } else { 24. })
 }
 
-/// Untabbed, the open side panels take their width off the view from `lg` up (`lg:right-80`);
-/// narrower they float over it behind a scrim.
+/// Untabbed, the plate at the right takes its width off the view where it stands beside it;
+/// narrower it lies over it behind a scrim.
 pub(super) fn inset(p: &Panels, window: &Window) -> f32 {
-    if !p.untabbed || window.viewport_size().width < px(1024.) {
-        return 0.;
+    let w = f32::from(window.viewport_size().width);
+    match p.untabbed && frame::docks(w) && (p.show_queue() || p.show_lyrics()) {
+        true => PANEL_W + GAP,
+        false => 0.,
     }
-    PANEL_W * (p.show_queue() as u8 + p.show_lyrics() as u8) as f32
-}
-
-/// The column at the window's right that the bar's card keeps clear of while it has room
-/// (`bar::card_box`, D80): the view's tabs beside the new layout's stage, and the side panels that
-/// take their width off the page or the view from `lg` up. The classic layout's tabs sit in its
-/// padded row, enlarged lyrics cover the page, and narrower panels float behind a scrim: the card
-/// floats over those.
-pub(super) fn beside(p: &Panels, window: &Window) -> f32 {
-    let tabs = p.player && !p.classic && parts(p, window) == (true, true);
-    let column = if tabs { column_w(window) } else { 0. };
-    if window.viewport_size().width < px(1024.) {
-        return column;
-    }
-    column + PANEL_W * (p.show_queue() as u8 + (p.show_lyrics() && !p.big) as u8) as f32
 }
 
 /// What the view shows: the picture (the stage or the classic one), and the tabs. Enlarged
@@ -132,17 +117,17 @@ pub(super) fn parts(p: &Panels, window: &Window) -> (bool, bool) {
 pub(super) fn art_side(window: &Window, p: &Panels) -> f32 {
     let vp = window.viewport_size();
     let (w, h) = (f32::from(vp.width), f32::from(vp.height));
-    let view = w - super::sidebar::width_in(w) - inset(p, window);
+    let view = w - super::sidebar::width_in(w) - GAP - inset(p, window);
     let column = if parts(p, window) == (true, true) { column_w(window) } else { 0. };
     if p.classic {
         let (x, _, gap) = classic_spacing(window);
         let row = (view - 2. * x).min(1280.);
         let room = row - column - if column > 0. { gap } else { 0. };
-        return (room.min(h - 176.) * 0.75).max(120.);
+        return (room.min(h - TOP_H - FOOT_H - 48.) * 0.75).max(120.);
     }
     let width = view - column - 2. * stage_pad(window);
     // The titlebar, the bar, the stage's `pt-4 pb-6`, and the 40px row with the way out.
-    let height = h - TITLE_H - BAR_H - 16. - 24. - 40.;
+    let height = h - TOP_H - FOOT_H - 16. - 24. - 40.;
     width.min(height - 176.).min(704.).max(120.)
 }
 
@@ -152,16 +137,16 @@ pub(super) fn art_side(window: &Window, p: &Panels) -> f32 {
 pub(super) fn video_w(window: &Window, p: &Panels) -> f32 {
     let vp = window.viewport_size();
     let (w, h) = (f32::from(vp.width), f32::from(vp.height));
-    let view = w - super::sidebar::width_in(w) - inset(p, window);
+    let view = w - super::sidebar::width_in(w) - GAP - inset(p, window);
     let column = if parts(p, window) == (true, true) { column_w(window) } else { 0. };
     if p.classic {
         let (x, _, gap) = classic_spacing(window);
         let row = (view - 2. * x).min(1600.);
         let room = row - column - if column > 0. { gap } else { 0. };
-        return room.min((h - 176.) * 0.85 * 16. / 9.).max(160.);
+        return room.min((h - TOP_H - FOOT_H - 48.) * 0.85 * 16. / 9.).max(160.);
     }
     let width = view - column - 2. * stage_pad(window);
-    let height = h - TITLE_H - BAR_H - 16. - 24. - 40.;
+    let height = h - TOP_H - FOOT_H - 16. - 24. - 40.;
     width.min((height - 176.) * 16. / 9.).clamp(160., 1280.)
 }
 
@@ -190,17 +175,7 @@ pub(super) fn view(
         kids.push(if classic {
             stage.cached(tall().flex_1()).into_any_element()
         } else {
-            // The stage stops above the bar's card; the column beside it runs to the window's
-            // foot, under the card (D72).
-            div()
-                .h_full()
-                .min_w_0()
-                .flex_1()
-                .flex()
-                .flex_col()
-                .pb(px(BAR_H))
-                .child(stage.cached(StyleRefinement::default().flex_1().min_h_0().w_full()))
-                .into_any_element()
+            stage.cached(tall().flex_1()).into_any_element()
         });
     }
     if tabbed {
@@ -214,6 +189,7 @@ pub(super) fn view(
         .size_full()
         .flex()
         .overflow_hidden()
+        .rounded(frame::radius(cx))
         .bg(cx.theme().background)
         .when(empty_click, |d| {
             d.capture_any_mouse_down({
@@ -245,9 +221,7 @@ pub(super) fn view(
         let (x, y, gap) = classic_spacing(window);
         let pb = cx.global::<super::nav::Ui>().playback.read(cx);
         let wide = video::videos(cx).read(cx).on_stage(pb.now.as_ref());
-        // The player bar's card floats over the view's foot: the room runs under it, the picture
-        // and the words stop above it (D72).
-        root.justify_center().px(px(x)).pt(px(y)).pb(px(y + BAR_H)).child(
+        root.justify_center().px(px(x)).pt(px(y)).pb(px(y)).child(
             div()
                 .relative()
                 .flex()
@@ -836,7 +810,7 @@ impl NpColumn {
 }
 
 impl Render for NpColumn {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let (bg, fg, muted) = (theme.background, theme.foreground, theme.muted_foreground);
         let (mut tab, big, classic, before) = {
@@ -861,16 +835,6 @@ impl Render for NpColumn {
                 })
             });
         }
-        let p = self.panels.read(cx);
-        // Beside the stage it runs to the window's foot; where the bar's card is over it, what it
-        // holds stops above the card (D72). Classic keeps it in its padded row.
-        let right = f32::from(window.viewport_size().width) - inset(p, window);
-        let left = if parts(p, window).0 {
-            right - column_w(window)
-        } else {
-            super::sidebar::width(window)
-        };
-        let foot = if classic { 0. } else { super::bar::under_card(left, right, window, cx) };
         let fill = || StyleRefinement::default().flex_1().min_h_0().flex().flex_col();
         let panels = self.panels.clone();
         let enlarge = (tab == Tab::Lyrics).then(|| {
@@ -946,7 +910,6 @@ impl Render for NpColumn {
             .when(!classic && !big, |d| {
                 d.border_l_1().border_color(fg.opacity(0.1)).bg(bg.opacity(0.55))
             })
-            .pb(px(foot))
             .child(head)
             // The lyrics go uncached: their sung line is a view of its own that redraws every frame,
             // and gpui-fast draws a cached view around a dirty one from last frame only when that

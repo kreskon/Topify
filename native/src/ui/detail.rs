@@ -108,9 +108,6 @@ pub struct DetailPage {
     /// The mode the queue plays this page in, for the header's shuffle control: none while it plays
     /// another page, or autoplay has moved past this page's end (`shuffle_now`).
     shuffle: Option<Shuffle>,
-    /// The header's shuffle menu is open, so its chevron points back up and the click that closes
-    /// it reads as the same control.
-    shuffle_open: bool,
     /// The engine's queue as the window sees it, which the shuffle control reads the mode from.
     queue: Entity<Queue>,
     /// The description shown whole (More) rather than in two lines.
@@ -128,6 +125,8 @@ pub struct DetailPage {
     /// The filter box over an album's or playlist's songs (`TrackFilter`), made on the header's
     /// first draw: `new` has no window to make an input with.
     filter: Option<(Entity<InputState>, Subscription)>,
+    /// The filter is a field; else a magnifier that opens it.
+    finding: bool,
     /// What the songs are narrowed by, trimmed and lowercased.
     query: String,
     /// The filter was used: a long playlist walks its remaining pages, so a query covers it all.
@@ -275,7 +274,6 @@ impl DetailPage {
             shelf_scroll: Vec::new(),
             now: playback.read(cx).now.as_ref().map(|s| s.video_id.clone()),
             shuffle: None,
-            shuffle_open: false,
             queue: queue.clone(),
             expanded: false,
             wash: None,
@@ -284,6 +282,7 @@ impl DetailPage {
             subscribed: None,
             artist_plays: None,
             filter: None,
+            finding: false,
             query: String::new(),
             walk: false,
             selecting: false,
@@ -1665,17 +1664,28 @@ impl DetailPage {
                 input
             }
         };
+        if !self.finding && self.query.is_empty() {
+            let muted = cx.theme().muted_foreground;
+            let open = cx.listener(move |this, _: &ClickEvent, window, cx| {
+                this.finding = true;
+                input.update(cx, |i, cx| i.focus(window, cx));
+                cx.notify();
+            });
+            let find = icon_button("find", "Search01Icon", 18., t(placeholder), muted, cx, open);
+            return Some(div().child(find));
+        }
         let (this, field) = (cx.entity().downgrade(), input.clone());
         Some(
             div()
-                // Escape empties the box, as the web's does; `set_value` sends no `Change`. An empty
-                // box lets Escape through.
+                // Escape empties the box and folds it away; `set_value` sends no `Change`.
                 .capture_action(move |_: &Escape, window, cx| {
-                    if field.read(cx).value().is_empty() {
-                        return;
-                    }
                     field.update(cx, |i, cx| i.set_value("", window, cx));
-                    let _ = this.update(cx, |this, cx| this.set_query(String::new(), cx));
+                    window.blur(cx);
+                    let _ = this.update(cx, |this, cx| {
+                        this.finding = false;
+                        this.set_query(String::new(), cx);
+                        cx.notify();
+                    });
                     cx.stop_propagation();
                 })
                 .child(super::library::filter_input(&input, cx)),
@@ -1704,8 +1714,7 @@ impl DetailPage {
         let plays = self.your_plays();
         let Some(Data::Album(a)) = &self.data else { return div().into_any_element() };
         let theme = cx.theme();
-        let (muted, primary) = (theme.muted_foreground, theme.primary);
-        let on_primary = theme.primary_foreground;
+        let muted = theme.muted_foreground;
         let song = SongItem { thumbnail: a.thumbnail.clone(), ..Default::default() };
         let (side, r) = (art_side(width), theme::radius_xl());
         let art = art_frame(r, cover(&song, side, r, 544, cx), cx);
@@ -1755,39 +1764,29 @@ impl DetailPage {
             .items_center()
             .gap_3()
             .child(
-                // The web writes foreground on primary, dark on red in light themes: the theme's pair reads.
-                solid("play", "PlayIcon", t("player.play"), primary, on_primary, 24., cx)
+                play_round(t("player.play"))
                     .disabled(none)
                     .on_click(cx.listener(|this, _, _, cx| this.play(None, false, None, cx))),
             )
             .child(shuffle_control(
                 self.queue_source(),
                 self.shuffle,
-                self.shuffle_open,
                 none,
-                muted,
                 cx.entity().downgrade(),
+                cx,
             ))
-            .child(
-                select::toggle_button(
-                    "album-select",
-                    self.selecting,
-                    none,
-                    cx.entity().downgrade(),
-                    cx,
-                )
-                .border_1()
-                .border_color(cx.theme().border)
-                .size(px(40.)),
-            )
+            .children(Some(save_button(item.clone(), cx)))
             .child(more_button("album-more", muted, cx, {
-                let page_item = item.clone();
+                let (page_item, page) = (item.clone(), cx.entity().downgrade());
                 move |m, window, cx| {
-                    let songs = songs.clone();
+                    let (songs, page) = (songs.clone(), page.clone());
                     cards::item_menu_and(
                         m,
                         &page_item,
-                        move |m| save_to_playlist(m, songs, partial),
+                        move |m| {
+                            let m = save_to_playlist(m, songs, partial);
+                            m.item(select::menu_item(page))
+                        },
                         window,
                         cx,
                     )
@@ -1897,15 +1896,15 @@ impl DetailPage {
         let Some(Data::Playlist(p)) = &self.data else { return div().into_any_element() };
         let Page::Playlist(id) = &self.page else { return div().into_any_element() };
         let theme = cx.theme();
-        let (muted, primary, bg) = (theme.muted_foreground, theme.primary, theme.background);
-        let on_primary = theme.primary_foreground;
+        let (muted, bg) = (theme.muted_foreground, theme.background);
         let local = is_local_playlist(id);
         let (side, r) = (art_side(width), theme::radius_xl());
         let art = if id == ON_REPEAT_ID {
             let mark = div()
                 .size(px(side))
                 .rounded(r)
-                .bg(cx.theme().button_primary.opacity(0.1))
+                // Opaque, or the frame's shadow shows through.
+                .bg(cx.theme().background.blend(cx.theme().foreground.opacity(0.1)))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -1997,7 +1996,6 @@ impl DetailPage {
         let page = cx.entity().downgrade();
         let description = p.description.clone().filter(|d| !d.is_empty());
         let long = description.as_ref().is_some_and(|d| d.chars().count() > 120);
-        let this = cx.entity().downgrade();
         let card = BrowseItem { subtitle: subtitle.clone(), ..item.clone() };
         let songs = p.items.clone();
         let partial = p.continuation.is_some();
@@ -2011,7 +2009,7 @@ impl DetailPage {
             .items_center()
             .gap_3()
             .child(
-                solid("play", "PlayIcon", label, primary, on_primary, 24., cx)
+                play_round(label)
                     .disabled(play_off)
                     .when(play_off, |b| b.cursor_default())
                     .on_click(cx.listener(|this, _, _, cx| this.play(None, false, None, cx))),
@@ -2019,17 +2017,13 @@ impl DetailPage {
             .child(shuffle_control(
                 self.queue_source(),
                 self.shuffle,
-                self.shuffle_open,
                 none,
-                muted,
                 cx.entity().downgrade(),
+                cx,
             ))
-            .child(
-                select::toggle_button("playlist-select", self.selecting, none, this.clone(), cx)
-                    .border_1()
-                    .border_color(cx.theme().border)
-                    .size(px(40.)),
-            )
+            .children((!local && id != ON_REPEAT_ID).then(|| {
+                save_button(BrowseItem { subtitle: subtitle.clone(), ..item.clone() }, cx)
+            }))
             .child(more_button("playlist-more", muted, cx, {
                 let page_item = item.clone();
                 let savable = !local && id != ON_REPEAT_ID;
@@ -2046,12 +2040,15 @@ impl DetailPage {
                 move |m, window, cx| {
                     let songs = songs.clone();
                     let library = savable.then(|| library_entry(card.clone(), cx));
+                    let (picking, ending) = (page.clone(), page.clone());
                     let m = cards::item_menu_then(
                         m,
                         &page_item,
                         on_page.clone(),
                         move |m| {
-                            let m = save_to_playlist(m, songs, partial);
+                            let m = save_to_playlist(m, songs, partial)
+                                .item(select::menu_item(picking))
+                                .item(end_item(ending));
                             match library {
                                 Some(entry) => m.separator().item(entry),
                                 None => m,
@@ -2101,7 +2098,7 @@ impl DetailPage {
             .items_center()
             .gap_2()
             .children(filter)
-            .child(div().ml_auto().child(self.sort_controls(none, cx)));
+            .child(self.sort_controls(none, cx));
         let name = p.title.clone().unwrap_or_default();
         let size = title_size(title_width(&name, window), title_room(width, side), width);
         let head = div().min_w_0().child(title(name, size)).children(owner.map(|d| d.mt_3()));
@@ -2233,7 +2230,11 @@ impl DetailPage {
         let picker = button("playlist-sort")
             .custom(ghost(lit(key != sort::DEFAULT), cx))
             .px_3()
-            .icon(Icon::new(Hi("Sorting01Icon")))
+            .icon(Icon::new(Hi(match key {
+                sort::DEFAULT => "Sorting01Icon",
+                _ if desc => "ArrowDownWideNarrowIcon",
+                _ => "ArrowUpNarrowWideIcon",
+            })))
             .label(label)
             .disabled(none)
             .when(none, |b| b.cursor_default())
@@ -2243,41 +2244,16 @@ impl DetailPage {
                     let page = page.clone();
                     m = m.item(PopupMenuItem::new(k.label()).checked(k == key).on_click(
                         move |_: &ClickEvent, _, cx: &mut App| {
-                            let _ = page.update(cx, |this, cx| this.set_sort(k, this.desc, cx));
+                            // The order it is in already, picked again, turns round.
+                            let _ = page.update(cx, |this, cx| {
+                                this.set_sort(k, if k == key { !desc } else { this.desc }, cx)
+                            });
                         },
                     ));
                 }
                 m
             });
-        let dir = t(if desc { "sort.descending" } else { "sort.ascending" });
-        let flip = icon_button(
-            "playlist-sort-dir",
-            "ArrowUpDownIcon",
-            16.,
-            tf("sort.direction", &[("dir", &dir)]),
-            lit(desc),
-            cx,
-            {
-                let page = cx.entity().downgrade();
-                move |_, _, cx| {
-                    let _ = page.update(cx, |this, cx| this.set_sort(this.sort, !this.desc, cx));
-                }
-            },
-        )
-        .disabled(none);
-        // Still fetching the pages in between: it goes once they are in.
-        let going = self.then.iter().any(|t| matches!(t, Then::End));
-        let end = icon_button(
-            "playlist-to-end",
-            "ArrowDownBigIcon",
-            16.,
-            t(if going { "common.loading" } else { "player.scroll_to_end" }),
-            muted,
-            cx,
-            cx.listener(|this, _, _, cx| this.to_end(cx)),
-        )
-        .disabled(none || going);
-        div().flex().items_center().child(picker).child(flip).child(end)
+        picker
     }
 
     /// `routes/artist`, redrawn (D71): the artist's photograph across a tall hero, clear at the
@@ -3072,14 +3048,9 @@ pub(super) const BLUR_HEADER_KEY: &str = "native_blur_playlist_header";
 pub(super) const NOW_PILL_KEY: &str = "native_now_playing_pill";
 
 /// The page's width, from the window as every page sizes itself (D32): its own last layout lags a
-/// resize until something redraws. Less the sidebar, and the side panels the shell lays beside
-/// the page from 1024 px up (under that they float over it).
+/// resize until something redraws.
 pub(super) fn page_width(window: &Window, cx: &App) -> f32 {
-    let w = f32::from(window.viewport_size().width);
-    let p = cx.global::<nav::Ui>().panels.read(cx);
-    let open = p.show_queue() as u8 + p.show_lyrics() as u8;
-    let panels = if w < 1024. { 0. } else { super::PANEL_W * open as f32 };
-    w - super::sidebar::width_in(w) - panels
+    super::frame::page_width(window, cx)
 }
 
 /// An album's or playlist's cover: wide, a quarter of the page (250 to 320 px); compact, 184
@@ -3275,10 +3246,10 @@ fn radio_face(
         .child(edge)
 }
 
-/// The header for the page's width (D66). Wide: the cover beside the title, maker, badges and
-/// buttons, whose column ends level with the cover and never rises above its top. Compact: a
-/// smaller cover beside the title and maker, the badges and buttons under both. The description
-/// and the tools (filter, sort) close it at the page's width.
+/// The header for the page's width (D66). Wide: the cover beside the title, maker and badges,
+/// whose column ends level with the cover and never rises above its top. Compact: a smaller cover
+/// beside the title and maker, the badges under both. Then the description, and one line of
+/// actions over the songs: Play and its kin at the left, the filter and the sort at the right.
 pub(super) fn hero(
     width: f32,
     art: impl IntoElement,
@@ -3297,8 +3268,7 @@ pub(super) fn hero(
             .flex_col()
             .justify_end()
             .child(head)
-            .child(badges.mt_4())
-            .child(controls.mt_5());
+            .child(badges.mt_4());
         div().flex().items_start().gap_6().child(art).child(column)
     } else {
         div()
@@ -3306,14 +3276,17 @@ pub(super) fn hero(
             .flex_col()
             .child(div().flex().items_center().gap_5().child(art).child(head.flex_1()))
             .child(badges.mt_5())
-            .child(controls.mt_5())
     };
-    div()
-        .flex()
-        .flex_col()
-        .child(top)
-        .children(description.map(|d| d.mt_6()))
-        .children(tools.map(|d| d.mt_6()))
+    div().flex().flex_col().child(top).children(description.map(|d| d.mt_6())).child(
+        div()
+            .mt_6()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_3()
+            .child(controls)
+            .children(tools.map(|d| d.ml_auto())),
+    )
 }
 
 /// A header's wash of `thumbnail` (`thumb(.., 96)` at 50%, `blur-2xl`, under `from-background
@@ -3476,6 +3449,16 @@ fn played(n: i64) -> String {
     }
 }
 
+/// A page's Play: the one round button in the accent, as the player bar's is.
+fn play_round(label: String) -> Button {
+    super::widgets::play(button("play"))
+        .icon(Icon::new(Hi("PlayIcon")))
+        .with_size(px(24. / 0.75))
+        .size(px(56.))
+        .rounded(px(28.))
+        .tooltip(label)
+}
+
 /// A header's filled pill (`rounded-full px-* py-2.5 text-sm font-semibold hover:opacity-90`):
 /// `text` on `fill`, `pad` either side.
 pub(super) fn solid(
@@ -3513,13 +3496,34 @@ pub(super) fn more_button(
 ) -> impl IntoElement {
     button(id)
         .custom(ghost(muted, cx))
-        .border_1()
-        .border_color(cx.theme().border)
-        .icon(Icon::new(Hi("MoreVerticalIcon")))
+        .icon(Icon::new(Hi("MoreHorizontalIcon")))
         .with_size(px(20. / 0.75))
         .size(px(40.))
         .tooltip(t("a11y.more_options"))
         .dropdown_menu_with_anchor(Anchor::TopLeft, menu)
+}
+
+/// The page in the library or not, one click from its Play.
+fn save_button(card: BrowseItem, cx: &App) -> Button {
+    let library = cx.global::<nav::Ui>().library.clone();
+    let saved = library.read(cx).has(&card);
+    let (name, label, colour) = match saved {
+        true => ("BookmarkCheck02Icon", "library.remove_from_library", cx.theme().primary),
+        false => ("BookmarkAdd02Icon", "library.save_to_library", cx.theme().muted_foreground),
+    };
+    icon_button("page-save", name, 22., t(label), colour, cx, move |_, _, cx| {
+        cards::set_in_library(card.clone(), !saved, library.clone(), cx)
+    })
+    .size(px(40.))
+}
+
+/// Down to the list's last song.
+fn end_item(page: WeakEntity<DetailPage>) -> PopupMenuItem {
+    PopupMenuItem::new(t("player.scroll_to_end")).icon(Icon::new(Hi("ArrowDownBigIcon"))).on_click(
+        move |_, _, cx| {
+            let _ = page.update(cx, |this, cx| this.to_end(cx));
+        },
+    )
 }
 
 /// A page menu's "Save to playlist": every song the page holds, not just the rows scrolled past.
@@ -3709,30 +3713,23 @@ fn shuffle_plan(now: Option<Shuffle>, mode: Shuffle) -> ShufflePlan {
 fn shuffle_control(
     source: Option<String>,
     now: Option<Shuffle>,
-    open: bool,
     disabled: bool,
-    muted: Hsla,
     page: WeakEntity<DetailPage>,
+    cx: &App,
 ) -> AnyElement {
+    let (muted, accent) = (cx.theme().muted_foreground, cx.theme().primary);
     let offered = shuffle_offer(source.as_deref());
     let dynamic = now == Some(Shuffle::Dynamic);
     let lit = now.is_some_and(|mode| mode != Shuffle::Off);
-    let variant =
-        if lit { button("shuffle").primary().outline() } else { button("shuffle").outline() };
-    let pill = variant
-        .icon(Icon::new(Hi(if dynamic { "DynamicShuffleIcon" } else { "ShuffleIcon" })))
-        .label(t("common.shuffle"))
-        .h(px(40.))
-        .px(px(20.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .tooltip(t(if dynamic { "player.dynamic_shuffle" } else { "common.shuffle" }))
-        .disabled(disabled)
-        // The chevron says the click opens a menu before it is clicked, and points back up while
-        // the menu is out, as the player view's does in the bar.
-        .when(offered, |pill| {
-            let chevron = if open { "ArrowUp01Icon" } else { "ArrowDown01Icon" };
-            pill.child(Icon::new(Hi(chevron)).size(px(14.)).text_color(muted))
-        });
+    let label = t(if dynamic { "player.dynamic_shuffle" } else { "common.shuffle" });
+    let name = if dynamic { "DynamicShuffleIcon" } else { "ShuffleIcon" };
+    let pill = button("shuffle")
+        .custom(ghost(if lit { accent } else { muted }, cx))
+        .icon(Icon::new(Hi(name)))
+        .with_size(px(22. / 0.75))
+        .size(px(40.))
+        .tooltip(label)
+        .disabled(disabled);
     if !offered {
         return pill
             .on_click(move |_, _, cx| {
@@ -3741,7 +3738,7 @@ fn shuffle_control(
             .into_any_element();
     }
     // Below the pill, left edges aligned, as the header's ⋯ opens its own.
-    let (in_menu, in_open) = (page.clone(), page);
+    let in_menu = page;
     pill.dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, _, cx| {
         let (primary, muted) = (cx.theme().primary, cx.theme().muted_foreground);
         let row = |mode: Shuffle, icon: &'static str, label: &'static str, hint: &'static str| {
@@ -3776,14 +3773,6 @@ fn shuffle_control(
                 "player.dynamic_shuffle",
                 "player.dynamic_shuffle_hint",
             ))
-    })
-    .on_open_change(move |open, _, cx| {
-        let _ = in_open.update(cx, |this, cx| {
-            if this.shuffle_open != *open {
-                this.shuffle_open = *open;
-                cx.notify();
-            }
-        });
     })
     .into_any_element()
 }
@@ -3875,7 +3864,7 @@ impl Render for DetailPage {
                     }),
                 )
                 .size_full()
-                .pb(px(super::BAR_H)),
+                .pb(px(crate::ui::frame::PAGE_END)),
             )
             .children(pinned)
             .children(self.watch_picks(cx))

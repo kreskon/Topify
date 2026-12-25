@@ -412,7 +412,7 @@ impl HomePage {
         let Some((y, top, at)) = self.edit.as_ref().and_then(|e| e.held) else { return };
         let view = self.list.viewport_bounds();
         let (upper, lower) =
-            (f32::from(view.top()), f32::from(view.bottom()) - super::super::BAR_H);
+            (f32::from(view.top()), f32::from(view.bottom()) - crate::ui::frame::PAGE_END);
         let step = if y < upper + EDGE {
             -MOST_STEP * ((upper + EDGE - y) / EDGE).min(1.)
         } else if y > lower - EDGE {
@@ -1161,7 +1161,7 @@ pub(super) fn bar(page: &Entity<HomePage>, shown: f32, cx: &mut App) -> Div {
         .absolute()
         .left_0()
         .right_0()
-        .bottom(px(16. + super::super::foot(cx) - 16. * (1. - shown)))
+        .bottom(px(16. - 16. * (1. - shown)))
         .px_4()
         .flex()
         .justify_center()

@@ -95,18 +95,18 @@ pub fn title_button(cx: &App) -> impl IntoElement {
         };
         let el = div()
             .id("title-lt")
-            .w_8()
-            .h_full()
+            .size(px(40.))
+            .rounded_full()
             .flex()
             .items_center()
             .justify_center()
-            .bg(theme.accent.opacity(h.t))
+            .bg(theme.foreground.opacity(0.1 * h.t))
             .cursor_pointer()
             .tooltip(|window, cx| Tooltip::new(t("nav.listen_together")).build(window, cx))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(|_, window, cx| open(window, cx))
             .child(
-                div().relative().child(icon("UserGroup02Icon").size(px(16.)).text_color(fg)).when(
+                div().relative().child(icon("UserGroup02Icon").size(px(20.)).text_color(fg)).when(
                     on,
                     |d| {
                         d.child(

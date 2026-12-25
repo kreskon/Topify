@@ -36,7 +36,7 @@ pub(in crate::ui) const SEEN_KEY: &str = "native_recap_seen";
 /// Songs asked for: a few for the slides and the card, all of them for the playlist.
 const SONGS: usize = 50;
 /// The titlebar stays over the story: it has the window's buttons.
-pub(in crate::ui) const TOP: f32 = 36.;
+pub(in crate::ui) const TOP: f32 = crate::ui::frame::TOP_H;
 /// A beat after a slide lands, so flicking through doesn't start a song per slide.
 const SETTLE: Duration = Duration::from_millis(400);
 /// A slide's colour turns over this long; its pieces are all in by `ENTRANCE`.

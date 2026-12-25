@@ -1281,7 +1281,7 @@ impl Render for HomePage {
         // Room under the last row for the player bar's card, which floats over the page (D72).
         list(self.list.clone(), cx.processor(|this, ix, window, cx| this.row(ix, window, cx)))
             .size_full()
-            .pb(px(super::BAR_H))
+            .pb(px(crate::ui::frame::PAGE_END))
     }
 }
 
@@ -1324,24 +1324,23 @@ impl Render for BackToTop {
             _ => None,
         };
         // Above the player bar's card when it is up (D72).
-        let up =
-            div().absolute().right_6().bottom(px(24. + super::foot(cx))).when(shown > 0., |d| {
-                d.occlude().opacity(shown).child(
-                    button("home-up")
-                        .primary()
-                        .icon(Icon::new(Hi("ArrowUpBigIcon")))
-                        .with_size(px(20. / 0.75))
-                        .size(px(44.))
-                        .shadow_lg()
-                        .tooltip(t("a11y.back_to_top"))
-                        .on_click(move |_, _, cx| {
-                            // shortcut: jumps; the web scrolls there smoothly. Animate the list's
-                            // offset if it reads as abrupt.
-                            list.scroll_to(ListOffset::default());
-                            let _ = page.update(cx, |_, cx| cx.notify());
-                        }),
-                )
-            });
+        let up = div().absolute().right_6().bottom(px(24.)).when(shown > 0., |d| {
+            d.occlude().opacity(shown).child(
+                button("home-up")
+                    .primary()
+                    .icon(Icon::new(Hi("ArrowUpBigIcon")))
+                    .with_size(px(20. / 0.75))
+                    .size(px(44.))
+                    .shadow_lg()
+                    .tooltip(t("a11y.back_to_top"))
+                    .on_click(move |_, _, cx| {
+                        // shortcut: jumps; the web scrolls there smoothly. Animate the list's
+                        // offset if it reads as abrupt.
+                        list.scroll_to(ListOffset::default());
+                        let _ = page.update(cx, |_, cx| cx.notify());
+                    }),
+            )
+        });
         // Its own box over the page, holding no hitbox of its own: the page under it keeps its
         // pointer.
         div().absolute().inset_0().child(up).children(edit_bar)

@@ -178,27 +178,27 @@ impl ControlIcon {
     #[inline]
     fn hover_fg(&self, cx: &App) -> Hsla {
         if self.is_close() {
-            cx.theme().danger_foreground
+            gpui::white()
         } else {
-            cx.theme().secondary_foreground
+            cx.theme().foreground
         }
     }
 
     #[inline]
     fn hover_bg(&self, cx: &App) -> Hsla {
         if self.is_close() {
-            cx.theme().danger
+            gpui::rgb(0xc42b1c).into()
         } else {
-            cx.theme().secondary_hover
+            cx.theme().foreground.opacity(0.1)
         }
     }
 
     #[inline]
     fn active_bg(&self, cx: &mut App) -> Hsla {
         if self.is_close() {
-            cx.theme().danger_active
+            Hsla::from(gpui::rgb(0xc42b1c)).opacity(0.9)
         } else {
-            cx.theme().secondary_active
+            cx.theme().foreground.opacity(0.14)
         }
     }
 }
@@ -220,13 +220,14 @@ impl RenderOnce for ControlIcon {
             .id(self.id())
             .test_support()
             .flex()
-            .w(TITLE_BAR_HEIGHT)
-            .h_full()
+            // LIMUSIC: round, 40 px, off the window's edge, as the rest of Topify's bar.
+            .size(px(40.))
+            .rounded_full()
             .flex_shrink_0()
             .justify_center()
             .content_center()
             .items_center()
-            .text_color(cx.theme().foreground)
+            .text_color(cx.theme().muted_foreground)
             .hover(|style| style.bg(hover_bg).text_color(hover_fg))
             .active(|style| style.bg(active_bg).text_color(hover_fg))
             .when(is_windows, |this| {
@@ -252,7 +253,10 @@ impl RenderOnce for ControlIcon {
                     }
                 })
             })
-            .child(Icon::new(self.icon()).small())
+            .child(Icon::new(self.icon()).with_size(px(match self {
+                Self::Restore | Self::Maximize => 14.,
+                _ => 16.,
+            })))
     }
 }
 
@@ -292,6 +296,9 @@ impl RenderOnce for WindowControls {
             .items_center()
             .flex_shrink_0()
             .h_full()
+            .gap_0p5()
+            .pl_3()
+            .pr_2()
             .when(supported.minimize, |this| {
                 this.child(ControlIcon::minimize())
             })

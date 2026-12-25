@@ -343,6 +343,7 @@ icons!(
     Share08Icon,
     ShuffleIcon,
     SidebarLeftIcon,
+    SidebarRightIcon,
     SmileIcon,
     Sorting01Icon,
     SparklesIcon,

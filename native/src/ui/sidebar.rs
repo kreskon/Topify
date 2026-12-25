@@ -39,13 +39,13 @@ pub(super) mod customize;
 mod layout;
 mod tree;
 
-use layout::{Layout, Link};
+use layout::{Layout, Link, SECTIONS};
 pub(super) use tree::{ghost_of, Moved};
 
-/// The sidebar's width, open.
-pub(super) const WIDE: f32 = 240.;
+/// The library's plate, open.
+pub(super) const WIDE: f32 = 288.;
 /// Its width folded to icons.
-const RAIL: f32 = 64.;
+const RAIL: f32 = 72.;
 /// Under this window width it is always the rail, as under the web's `lg`.
 const NARROW: f32 = 1024.;
 
@@ -60,13 +60,22 @@ fn railed(w: f32) -> bool {
     FOLDED.get() || w < NARROW
 }
 
-/// The sidebar's width in a window `w` wide.
-pub(super) fn width_in(w: f32) -> f32 {
+/// The plate's width in a window `w` wide.
+fn plate_in(w: f32) -> f32 {
     if railed(w) {
         RAIL
     } else {
         WIDE
     }
+}
+
+pub(super) fn plate_w(window: &Window) -> f32 {
+    plate_in(f32::from(window.viewport_size().width))
+}
+
+/// What the library leaves out of a window `w` wide: its plate, the edge before it, the gap after.
+pub(super) fn width_in(w: f32) -> f32 {
+    plate_in(w) + 2. * super::frame::GAP
 }
 
 /// What the sidebar takes of `window`'s width: what a page leaves out.
@@ -170,7 +179,7 @@ enum Sort {
 }
 
 impl Sort {
-    const ALL: [Sort; 3] = [Sort::Library, Sort::Recent, Sort::Az];
+    const ALL: [Sort; 3] = [Sort::Recent, Sort::Az, Sort::Library];
 
     fn key(self) -> &'static str {
         match self {
@@ -217,6 +226,20 @@ fn byline(item: &BrowseItem) -> Option<String> {
     Some(count.next_back().unwrap_or(s).to_owned())
 }
 
+/// [`byline`] in the one list, where nothing else says what a row is.
+fn kind_line(item: &BrowseItem, line: Option<String>) -> String {
+    let kind = t(match &*item.kind {
+        "album" => "common.album_singular",
+        "artist" => "common.artist_singular",
+        _ => "common.playlist_singular",
+    });
+    match line.filter(|_| item.kind != "artist") {
+        Some(line) if line.starts_with(&kind) => line,
+        Some(line) => format!("{kind} • {line}"),
+        None => kind,
+    }
+}
+
 /// Songs dragged from a track row, to drop on a playlist here, or in another place of their own.
 #[derive(Clone)]
 pub(super) struct Dragged {
@@ -250,6 +273,8 @@ impl Dragged {
 #[allow(clippy::large_enum_variant)] // a few hundred rows; a Box each would buy nothing
 enum Row {
     Head(Part, Option<usize>),
+    /// Over the one list: how it is ordered.
+    Order,
     /// A card, and where it sits in the folders' tree (nowhere outside it).
     Item(Part, BrowseItem, tree::Nest),
     Folder(tree::FolderRow),
@@ -265,6 +290,7 @@ impl Row {
     fn key(&self) -> u64 {
         match self {
             Row::Head(p, n) => motion::hash(("head", p.key(), n)),
+            Row::Order => motion::hash("order"),
             Row::Item(p, i, n) => motion::hash((
                 p.key(),
                 &i.id,
@@ -394,7 +420,7 @@ impl Sidebar {
         let sort = db
             .get_setting(SORT_KEY)
             .and_then(|s| Sort::ALL.into_iter().find(|k| k.key() == s))
-            .unwrap_or(Sort::Library);
+            .unwrap_or(Sort::Recent);
         // Albums and artists start shut: opening one asks YouTube for them.
         let shut = match db.get_setting(SHUT_KEY) {
             Some(s) => {
@@ -473,7 +499,10 @@ impl Sidebar {
         let wanted = finding
             || self.kinds.iter().any(|k| *k != "playlist")
             || open(Part::Albums)
-            || open(Part::Artists);
+            || open(Part::Artists)
+            // The one list folds nothing away.
+            || (!self.arranged.shows(SECTIONS)
+                && [Part::Albums, Part::Artists].iter().any(|p| self.arranged.shows(p.key())));
         if self.extras_asked
             || !wanted
             || !lib.loaded
@@ -544,6 +573,9 @@ impl Sidebar {
         let tops = folders::kids(&all, None).len();
         let signed_in = nav::state(cx).it.is_logged_in();
 
+        if !self.arranged.shows(SECTIONS) {
+            return self.build_one(lib, &all, tree, &pins, &fresh, &keep, filtering);
+        }
         let mut parts: Vec<(Part, Vec<BrowseItem>)> = Vec::new();
         for part in self.arranged.parts().into_iter().filter(|p| shows(*p)) {
             let items = match part {
@@ -638,6 +670,69 @@ impl Sidebar {
             && self.hidden.is_empty()
         {
             rows.push(Row::Note(t("library.no_playlists_hint")));
+        }
+        rows
+    }
+
+    /// The library as one list: the pins, the folders, then the playlists, albums and artists
+    /// together in the chosen order. What a folder holds is found in it, not beside it too.
+    #[allow(clippy::too_many_arguments)] // `build`'s own state, split off for its length
+    fn build_one(
+        &self,
+        lib: &Library,
+        folders: &[topify_core::folders::Folder],
+        tree: Vec<Row>,
+        pins: &[BrowseItem],
+        fresh: &dyn Fn(&BrowseItem) -> bool,
+        keep: &dyn Fn(&BrowseItem) -> bool,
+        filtering: bool,
+    ) -> Vec<Row> {
+        let shows = |p: Part| filtering || self.arranged.shows(p.key());
+        let held: HashSet<&str> = folders
+            .iter()
+            .filter(|_| !filtering && shows(Part::Folders))
+            .flat_map(|f| f.items.iter().map(|i| i.id.as_str()))
+            .collect();
+        let all: Vec<BrowseItem> = [
+            (Part::Playlists, &lib.playlists),
+            (Part::Albums, &lib.albums),
+            (Part::Artists, &lib.artists),
+        ]
+        .into_iter()
+        .filter(|(p, _)| shows(*p))
+        .flat_map(|(_, items)| items.iter())
+        .filter(|i| fresh(i) && !held.contains(i.id.as_str()))
+        .cloned()
+        .collect();
+        let card = |i: BrowseItem| {
+            let part = match &*i.kind {
+                "album" => Part::Albums,
+                "artist" => Part::Artists,
+                _ => Part::Playlists,
+            };
+            Row::Item(part, i, tree::Nest::default())
+        };
+        let mut rows = Vec::new();
+        if shows(Part::Pinned) {
+            rows.extend(
+                pins.iter()
+                    .filter(|i| keep(i))
+                    .map(|i| Row::Item(Part::Pinned, i.clone(), tree::Nest::default())),
+            );
+        }
+        if shows(Part::Folders) {
+            rows.extend(tree);
+        }
+        rows.extend(order(&all, self.sort, &self.recents).into_iter().map(card));
+        let finding = !self.query.trim().is_empty() && !self.rail;
+        if lib.loading && lib.playlists.is_empty() {
+            rows.extend((0..6).map(|_| Row::Ghost));
+        } else if rows.is_empty() && !self.rail && (finding || lib.loaded) {
+            let note = if finding { "common.no_matches" } else { "library.no_playlists_hint" };
+            return vec![Row::Note(t(note))];
+        }
+        if !self.rail {
+            rows.insert(0, Row::Order);
         }
         rows
     }
@@ -1088,8 +1183,7 @@ impl Sidebar {
             Some(p) => p.track(item),
             None => item,
         };
-        // Settings stays: its menu offers no way to hide it.
-        let on = (link != Link::Settings).then(|| (link.key(), name));
+        let on = Some((link.key(), name));
         let item = hover.track(item).context_menu(Self::own_menu(cx.entity().downgrade(), on));
         Some(
             div()
@@ -1144,51 +1238,84 @@ impl Sidebar {
         bar::hint(id, label, keys, b)
     }
 
-    /// The name and the window's buttons: Discord, light or dark, fold. Folded, only the way back
-    /// out; under `lg`, where it cannot open, the app's mark.
+    /// The library's own head: its name, which opens its page, then find, new and fold. Folded,
+    /// the way back out over New.
     fn header(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let muted = cx.theme().muted_foreground;
         let fold_keys = Some("secondary-b");
+        let on = |key: &str| self.arranged.shows(key);
+        let create = (on("new_playlist") || on("new_folder")).then(|| self.create_button(cx));
         if self.rail {
+            // Under `NARROW` it cannot open: the button is the library's page.
             let narrow = f32::from(window.viewport_size().width) < NARROW;
-            let top = if narrow {
-                icon("LogoMark").size(px(24.)).text_color(cx.theme().primary).into_any_element()
-            } else {
-                Self::tool(
-                    "sb-unfold",
-                    "SidebarLeftIcon",
-                    t("a11y.expand_sidebar"),
-                    fold_keys,
-                    muted,
-                    cx,
-                    |this, window, cx| this.toggle_rail(window, cx),
-                )
-                .into_any_element()
-            };
+            let top = Self::tool(
+                "sb-unfold",
+                "LibraryIcon",
+                t(if narrow { "nav.library" } else { "a11y.expand_sidebar" }),
+                fold_keys.filter(|_| !narrow),
+                muted,
+                cx,
+                move |this, window, cx| match narrow {
+                    true => nav::go(nav::Page::Library, cx),
+                    false => this.toggle_rail(window, cx),
+                },
+            );
             return div()
-                .h(px(36.))
+                .pt_1()
                 .flex()
+                .flex_col()
                 .items_center()
-                .justify_center()
+                .gap_2()
                 .child(top)
+                .children(create)
                 .into_any_element();
         }
         let dark = cx.theme().is_dark();
-        let on = |key: &str| self.arranged.shows(key);
+        let here = self.nav.read(cx).page == nav::Page::Library;
+        let me = cx.entity().downgrade();
+        let name = motion::hovered("sb-library", move |h, _, cx| {
+            let me = me.clone();
+            let theme = cx.theme();
+            let t_in = if here { 1. } else { h.t };
+            let el = div()
+                .id("sb-library")
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .items_center()
+                .gap_2()
+                .cursor_pointer()
+                .text_color(motion::mix(theme.muted_foreground, theme.foreground, t_in))
+                .child(icon("LibraryIcon").size(px(22.)).flex_none().text_color(motion::mix(
+                    theme.muted_foreground,
+                    theme.foreground,
+                    t_in,
+                )))
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(15.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(theme.foreground)
+                        .child(t("sidebar.your_library")),
+                )
+                .tooltip(|window, cx| {
+                    gpui_component::tooltip::Tooltip::new(t("a11y.collapse_sidebar"))
+                        .build(window, cx)
+                })
+                .on_click(move |_, window, cx| {
+                    let _ = me.update(cx, |this, cx| this.toggle_rail(window, cx));
+                });
+            h.track(el).into_any_element()
+        });
         div()
-            .h(px(36.))
+            .h(px(40.))
             .pl_2()
             .flex()
             .items_center()
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .font_family(crate::theme::WORDMARK)
-                    .text_lg()
-                    .font_weight(FontWeight::EXTRA_BOLD)
-                    .child("Topify"),
-            )
+            .gap_0p5()
+            .child(name)
             .children(on("customize").then(|| {
                 Self::tool(
                     "sb-customize",
@@ -1216,55 +1343,66 @@ impl Sidebar {
                     },
                 )
             }))
+            .children((on("find") && on(SECTIONS)).then(|| self.find_tool(cx)))
+            .children(create)
             .child(Self::tool(
-                "sb-fold",
-                "SidebarLeftIcon",
-                t("a11y.collapse_sidebar"),
-                fold_keys,
-                muted,
+                "sb-expand",
+                "ArrowExpand01Icon",
+                t("nav.library"),
+                None,
+                if here { cx.theme().foreground } else { muted },
                 cx,
-                |this, window, cx| this.toggle_rail(window, cx),
+                |_, _, cx| nav::go(nav::Page::Library, cx),
             ))
             .into_any_element()
     }
 
-    /// Over the library's rows: its name, find and New Playlist, the field, the kind chips. On the
-    /// rail, New Playlist alone. Nothing once every part is switched off, but while finding.
+    /// The one way to make something: a playlist or a folder.
+    fn create_button(&self, cx: &App) -> AnyElement {
+        let theme = cx.theme();
+        let (playlist, folder) =
+            (self.arranged.shows("new_playlist"), self.arranged.shows("new_folder"));
+        button("sb-new")
+            .custom(ghost(theme.foreground, cx))
+            .bg(theme.foreground.opacity(0.08))
+            .icon(Icon::new(Hi("Add01Icon")))
+            .with_size(px(16. / 0.75))
+            .size(px(30.))
+            .tooltip(t("common.create"))
+            .dropdown_menu_with_anchor(Anchor::TopRight, move |m, _, _| {
+                m.when(playlist, |m| {
+                    m.item(
+                        PopupMenuItem::new(t("nav.new_playlist"))
+                            .icon(Icon::new(Hi("Add01Icon")))
+                            .on_click(|_: &ClickEvent, window, cx: &mut App| {
+                                playlists::open_new(Vec::new(), false, window, cx)
+                            }),
+                    )
+                })
+                .when(folder, |m| {
+                    m.item(
+                        PopupMenuItem::new(t("folders.new"))
+                            .icon(Icon::new(Hi("FolderAddIcon")))
+                            .on_click(|_: &ClickEvent, window, cx: &mut App| {
+                                folders::open_new(None, None, window, cx)
+                            }),
+                    )
+                })
+            })
+            .into_any_element()
+    }
+
+    /// Over the library's rows: the field while finding, and the kind chips.
     fn library_head(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let finding = self.finding && !self.rail;
         if !finding && !Part::ALL.iter().any(|p| self.arranged.shows(p.key())) {
             return None;
         }
-        let on = |key: &str| self.arranged.shows(key);
-        let theme = cx.theme();
-        let (muted, border, fg, primary, field) = (
-            theme.muted_foreground,
-            theme.sidebar_border,
-            theme.sidebar_foreground,
-            theme.primary,
-            theme.input,
-        );
-        let new = |_: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
-            playlists::open_new(Vec::new(), false, window, cx)
-        };
-        let new_folder = |_: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
-            folders::open_new(None, None, window, cx)
-        };
-        // Material You's rule over the playlists is fainter (`[data-nav-playlists]`, D130).
-        let rule = if crate::theme::extra(cx).material { border.opacity(0.5) } else { border };
-        let head = div().mt_3().pt_3().border_t_1().border_color(rule).flex().flex_col();
         if self.rail {
-            let new = on("new_playlist").then(|| {
-                Self::tool("sb-new", "Add01Icon", t("nav.new_playlist"), None, muted, cx, new)
-            });
-            let new_folder = on("new_folder").then(|| {
-                let label = t("folders.new");
-                Self::tool("sb-new-folder", "FolderAddIcon", label, None, muted, cx, new_folder)
-            });
-            let head = head.items_center().pb_1().children(new).children(new_folder);
-            return Some(head.into_any_element());
+            return None;
         }
-        let find_keys = Some("secondary-shift-f");
+        let theme = cx.theme();
+        let (muted, field) = (theme.muted_foreground, theme.input);
         // The field grows open under the title and folds away again, fading as it goes.
         let shown = motion::follow(
             "sb-find-field",
@@ -1275,44 +1413,6 @@ impl Sidebar {
             window,
             cx,
         );
-        let title = div()
-            .flex()
-            .items_center()
-            .pl_2()
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_sm()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(fg)
-                    .child(t("sidebar.your_library")),
-            )
-            .children(on("find").then(|| {
-                Self::tool(
-                    "sb-find",
-                    "Search01Icon",
-                    t("sidebar.find"),
-                    find_keys,
-                    motion::mix(muted, primary, shown),
-                    cx,
-                    |this, window, cx| {
-                        if this.finding {
-                            this.close_find(window, cx)
-                        } else {
-                            this.open_find(window, cx)
-                        }
-                    },
-                )
-            }))
-            .children(on("new_folder").then(|| {
-                let label = t("folders.new");
-                Self::tool("sb-new-folder", "FolderAddIcon", label, None, muted, cx, new_folder)
-            }))
-            .children(on("new_playlist").then(|| {
-                Self::tool("sb-new", "Add01Icon", t("nav.new_playlist"), None, muted, cx, new)
-            }));
         let field = self.find.clone().filter(|_| shown > 0.).map(|input| {
             div().h(px(40. * shown)).overflow_hidden().opacity(shown).child(
                 div()
@@ -1346,21 +1446,21 @@ impl Sidebar {
                     // The three share the row, each grown from its own label, so none is cut;
                     // labels too long for one row (Portuguese, Ukrainian) wrap to a second.
                     chip(("sb-chip", part as usize), part.label(), on, cx)
-                        .flex_auto()
-                        .h(px(28.))
-                        .px(px(8.))
+                        .h(px(30.))
+                        .px(px(12.))
                         .text_xs()
                         .on_click(cx.listener(move |this, _, _, cx| this.set_kind(kind, cx)))
                 },
             ))
         });
-        Some(head.child(title).children(field).children(chips).into_any_element())
+        Some(div().flex().flex_col().children(field).children(chips).into_any_element())
     }
 
     fn row(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(row) = self.rows.get(ix).cloned() else { return div().into_any_element() };
         let el = match row {
             Row::Head(part, n) if !self.rail => self.head(part, n, window, cx),
+            Row::Order => self.order_line(cx),
             Row::Item(part, ref item, ref nest) => self.item(part, item, nest, window, cx),
             Row::Folder(ref f) => self.folder(f, window, cx),
             Row::Ghost if self.rail => div()
@@ -1471,6 +1571,42 @@ impl Sidebar {
         hover.track(row).context_menu(menu).into_any_element()
     }
 
+    /// The magnifier that opens the field and shuts it.
+    fn find_tool(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let lit = if self.finding { theme.foreground } else { theme.muted_foreground };
+        Self::tool(
+            "sb-find",
+            "Search01Icon",
+            t("sidebar.find"),
+            Some("secondary-shift-f"),
+            lit,
+            cx,
+            |this, window, cx| {
+                if this.finding {
+                    this.close_find(window, cx)
+                } else {
+                    this.open_find(window, cx)
+                }
+            },
+        )
+    }
+
+    /// The one list's order, at its right, where the listener changes it.
+    fn order_line(&self, cx: &mut Context<Self>) -> AnyElement {
+        let muted = cx.theme().muted_foreground;
+        div()
+            .h(px(36.))
+            .flex()
+            .items_center()
+            .gap_1()
+            .children(self.arranged.shows("find").then(|| self.find_tool(cx)))
+            .child(div().flex_1())
+            .child(div().min_w_0().truncate().text_xs().text_color(muted).child(self.sort.label()))
+            .child(self.sort_button(cx))
+            .into_any_element()
+    }
+
     /// The Folders heading's New folder.
     fn new_folder_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
         button("sb-new-folder-head")
@@ -1489,7 +1625,7 @@ impl Sidebar {
     fn sort_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let colour =
-            if self.sort == Sort::Library { theme.muted_foreground } else { theme.primary };
+            if self.sort == Sort::Recent { theme.muted_foreground } else { theme.foreground };
         let (now, me) = (self.sort, cx.entity().downgrade());
         button("sb-sort")
             .custom(ghost(colour, cx))
@@ -1560,11 +1696,11 @@ impl Sidebar {
                 .size_10()
                 .flex_none()
                 .rounded(radius)
-                .bg(primary.opacity(0.1))
+                .bg(cx.theme().foreground.opacity(0.08))
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(icon("ListRestartIcon").size(px(20.)).text_color(primary))
+                .child(icon("ListRestartIcon").size(px(20.)).text_color(cx.theme().foreground))
                 .into_any_element()
         } else {
             let song = SongItem { thumbnail: item.thumbnail.clone(), ..Default::default() };
@@ -1641,7 +1777,13 @@ impl Sidebar {
                         this.play(&it, cx);
                     }))
             });
-            let sub = byline(item).map(|sub| {
+            let sections = self.arranged.shows(SECTIONS);
+            let sub = Some(match (sections, byline(item)) {
+                (true, line) => line,
+                (false, line) => Some(kind_line(item, line)),
+            })
+            .flatten()
+            .map(|sub| {
                 div()
                     .flex()
                     .items_center()
@@ -1903,10 +2045,6 @@ impl Render for Sidebar {
             self.layout(cx);
         }
         self.tick_tree(window, cx);
-        let theme = cx.theme();
-        let (bg, border) = (theme.sidebar, theme.sidebar_border);
-        // Material You's frame runs on into the titlebar: no rule between them and the page.
-        let edge = !crate::theme::extra(cx).material;
         let player = self.panels.read(cx).player && self.now.0;
         let page = self.nav.read(cx).page.clone();
         // Folding swaps the whole layout: it fades in rather than cutting.
@@ -1922,32 +2060,33 @@ impl Render for Sidebar {
             })
             .collect();
         // Each link carries the 4 px over it, so it takes them along as it folds away.
-        let nav_items = div().mt_1().flex().flex_col().children(links);
+        let any = !links.is_empty();
+        let nav_items = div().flex().flex_col().children(links);
         let rows =
             list(self.list.clone(), cx.processor(|this, ix, window, cx| this.row(ix, window, cx)))
                 .size_full()
-                // On a narrow window the player bar's card spans the sidebar's foot (D72).
-                .pb(px(super::BAR_H));
-        let foot =
-            if self.now.0 { super::bar::under_card(0., width(window), window, cx) } else { 0. };
-        let root = div().id("sidebar").size_full().bg(bg).border_color(border);
-        root.when(edge, |d| d.border_r_1())
+                .pb(px(crate::ui::frame::PAGE_END));
+        div()
+            .id("sidebar")
+            .size_full()
+            .rounded(super::frame::radius(cx))
+            .border_1()
+            .border_color(super::frame::hairline(cx))
+            .bg(super::frame::plate(cx))
             .child(
                 div()
                     .size_full()
-                    .p_3()
-                    // The rail's 46 px cover ring needs more than its 39 px between 12 px sides.
-                    .when(rail, |d| d.px_2())
+                    .p_2()
                     .flex()
                     .flex_col()
                     .opacity(motion::lerp(0.25, 1., shown))
                     .child(self.header(window, cx))
-                    .child(nav_items)
                     .child(self.import.clone())
                     .children(self.library_head(window, cx))
+                    .when(any, |d| d.child(nav_items))
                     .child(div().mt_1().flex_1().min_h_0().child(rows))
                     // In the padding beside the rows, not over their ends.
-                    .child(super::scrollbar::over(&self.list, if rail { -8. } else { -12. }, foot)),
+                    .child(super::scrollbar::over(&self.list, -6., 0.)),
             )
             .context_menu(Self::own_menu(cx.entity().downgrade(), None))
     }
@@ -2020,9 +2159,9 @@ mod tests {
     #[test]
     fn the_rail_shows_folded_or_under_lg() {
         assert!(!railed(1280.) && railed(1000.));
-        assert_eq!(width_in(1280.), WIDE);
+        assert_eq!(plate_in(1280.), WIDE);
         FOLDED.set(true);
-        assert_eq!(width_in(1920.), RAIL);
+        assert_eq!(plate_in(1920.), RAIL);
         FOLDED.set(false);
     }
 }

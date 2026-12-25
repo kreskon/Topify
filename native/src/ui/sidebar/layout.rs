@@ -75,15 +75,19 @@ impl Link {
     }
 }
 
+/// The library in parts, each under its heading, in place of one list.
+pub(super) const SECTIONS: &str = "sections";
+
 /// The sidebar's buttons: key, icon, and the translation key of the name. Folding is not one of
 /// them: folded, its button is the way back.
-pub(super) const TOOLS: [(&str, &str, &str); 6] = [
+pub(super) const TOOLS: [(&str, &str, &str); 7] = [
     ("customize", "DashboardSquareEditIcon", "sidebar.customize"),
     ("theme", "Moon02Icon", "sidebar.light_dark"),
     ("find", "Search01Icon", "sidebar.find"),
     ("new_folder", "FolderAddIcon", "folders.new"),
     ("new_playlist", "Add01Icon", "nav.new_playlist"),
     ("filters", "FilterHorizontalIcon", "sidebar.filters"),
+    (SECTIONS, "FolderLibraryIcon", "sidebar.sections"),
 ];
 
 #[derive(Clone, Default, PartialEq, Debug)]
@@ -94,9 +98,11 @@ pub(super) struct Layout {
     shown: BTreeMap<String, bool>,
 }
 
-/// How `key` comes: History has a button of its own in Library, so its link waits to be asked for.
+/// How `key` comes. The links have places of their own in the window (Home and search in the title
+/// bar with the stats and the settings, the library behind its own heading), and so do the theme
+/// and this panel's own dialog: here they wait to be asked for.
 fn comes_on(key: &str) -> bool {
-    key != Link::History.key()
+    !Link::ALL.iter().any(|l| l.key() == key) && !matches!(key, "customize" | "theme" | SECTIONS)
 }
 
 impl Layout {
@@ -115,9 +121,8 @@ impl Layout {
         db.set_setting(SHOWN_KEY, &serde_json::json!(self.shown).to_string());
     }
 
-    /// Settings always shows: hidden, a listener who forgot this panel would have no way to it.
     pub fn shows(&self, key: &str) -> bool {
-        key == Link::Settings.key() || self.shown.get(key).copied().unwrap_or_else(|| comes_on(key))
+        self.shown.get(key).copied().unwrap_or_else(|| comes_on(key))
     }
 
     pub fn set_shown(&mut self, key: &str, on: bool) {

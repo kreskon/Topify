@@ -1,21 +1,18 @@
 //! The window's titlebar (`Titlebar.svelte`), past the web's (D77). The browser's group at the
 //! left; in the middle a search field with the typeahead under it, which also opens a pasted link
-//! and offers a copied one, and names Ctrl+K for the palette; at the right what is live (Discord
-//! and Last.fm, each only once it is switched on), the views (Listen Together, theater, mini
-//! player), then the account beside the window's buttons.
+//! and offers a copied one; at the right Listen Together and the account, whose menu holds the
+//! rest, beside the window's buttons.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::Focusable as _;
 use gpui::{
-    div, img, prelude::*, px, Anchor, AnyElement, AnyView, App, Context, Entity, EventEmitter,
-    FontWeight, Global, Hsla, MouseButton, StyleRefinement, Window,
+    div, img, prelude::*, px, AnyView, App, Context, Entity, EventEmitter, Global, Hsla,
+    MouseButton, StyleRefinement, Window,
 };
 use gpui_base::ElementExt as _;
-use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::input::{Input, InputEvent, InputState};
-use gpui_component::popover::Popover;
 use gpui_component::{ActiveTheme as _, TitleBar};
 use innertube::BrowseItem;
 use serde_json::Value;
@@ -24,10 +21,8 @@ use topify_core::state::AppState;
 use super::nav::Page;
 use super::settings::Tab;
 use super::suggest::{self, Host, Typeahead};
-use super::widgets::{button, ghost, icon};
-use super::{
-    account, cards, close_main, mini, motion, nav, palette, theater, toast, together, Shell,
-};
+use super::widgets::icon;
+use super::{account, cards, close_main, motion, nav, palette, together, Shell};
 use crate::i18n::{t, tf};
 use crate::theme;
 
@@ -40,14 +35,9 @@ pub(super) struct Status {
     discord_live: bool,
     /// The Last.fm account scrobbled to, when one is connected.
     lastfm: Option<String>,
-    /// The status menu open, by its id.
-    open: Option<&'static str>,
 }
 
 impl Global for Status {}
-
-const DISCORD: &str = "title-discord";
-const LASTFM: &str = "title-lastfm";
 
 /// Read the switches once, then follow Discord: the presence thread opens its socket when the
 /// Discord app starts and drops it when it quits, and tells nobody, so this looks every few
@@ -57,7 +47,6 @@ pub(super) fn init(state: &Arc<AppState>, cx: &mut App) {
         discord_on: state.db.get_setting("discord_rpc").as_deref() == Some("true"),
         discord_live: state.discord_connected(),
         lastfm: lastfm_user(&topify_core::lastfm::status(state)),
-        open: None,
     });
     let st = state.clone();
     cx.spawn(async move |cx| loop {
@@ -97,12 +86,6 @@ pub(in crate::ui) fn discord_switched(on: bool, cx: &mut App) {
     });
 }
 
-fn set_open(id: Option<&'static str>, cx: &mut App) {
-    if cx.global::<Status>().open != id {
-        cx.update_global::<Status, _>(|s, _| s.open = id);
-    }
-}
-
 /// A plain button in the bar: an icon on the bar's height, the accent washing in on hover. The
 /// browser's group draws stronger (`strong`); off, it fades to a quarter and takes no click.
 fn plain(
@@ -121,15 +104,14 @@ fn plain(
         let el = div()
             .id(id)
             .when(strong, |d| d.w_9())
-            .when(!strong, |d| d.w_8())
-            .h_full()
+            .when(!strong, |d| d.w_9())
+            .h(px(36.))
             .flex_none()
             .flex()
             .items_center()
             .justify_center()
-            .bg(theme.accent.opacity(t))
-            // Material You's titlebar buttons are pills (D130).
-            .when(crate::theme::extra(cx).material, |d| d.rounded_full())
+            .bg(theme.foreground.opacity(0.1 * t))
+            .rounded_full()
             .when(!on, |d| d.opacity(0.25))
             .when(on, |d| d.cursor_pointer())
             .tooltip(move |window, cx| {
@@ -156,7 +138,7 @@ fn place(room: (f32, f32), window_w: f32) -> Option<(f32, f32)> {
     const MAX: f32 = 520.;
     let (x0, x1) = room;
     let space = x1 - x0;
-    if space < 220. {
+    if space < 260. {
         return None;
     }
     let mid = window_w / 2.;
@@ -170,28 +152,40 @@ fn place(room: (f32, f32), window_w: f32) -> Option<(f32, f32)> {
     })
 }
 
+/// The round Home button before the field, as tall as the field, and the gap between them.
+const HOME: f32 = 44.;
+const HOME_GAP: f32 = 8.;
+
+/// Home, one click from anywhere; filled on its page.
+fn home_button(here: bool) -> impl IntoElement {
+    motion::hovered("title-home", move |h, _, cx| {
+        let fg = cx.theme().foreground;
+        let el = div()
+            .id("title-home")
+            .size(px(HOME))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .bg(fg.opacity(if here { 0.16 } else { 0.08 } + 0.05 * h.t))
+            .cursor_pointer()
+            .tooltip(|window, cx| {
+                gpui_component::tooltip::Tooltip::new(t("nav.home")).build(window, cx)
+            })
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(|_, _, cx| nav::go(Page::Home, cx))
+            .child(icon("Home01Icon").size(px(20.)).text_color(fg.opacity(if here {
+                1.
+            } else {
+                motion::lerp(0.7, 1., h.t)
+            })));
+        h.track(el).into_any_element()
+    })
+}
+
 /// The panel under the field is never narrower than this: its rows carry a picture and two lines.
 const PANEL_MIN: f32 = 400.;
-
-/// A key as a keycap: a raised edge at the bottom, the label centred on it.
-fn keycap(label: &str, fg: Hsla, muted: Hsla) -> gpui::Div {
-    div()
-        .h(px(18.))
-        .min_w(px(18.))
-        .px(px(5.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(theme::radius_md())
-        .border_1()
-        .border_b_2()
-        .border_color(fg.opacity(0.1))
-        .bg(fg.opacity(0.05))
-        .text_size(px(10.5))
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(muted)
-        .child(label.to_owned())
-}
 
 /// A search typed into the field, for the shell to run on the search page.
 pub struct Search(pub String);
@@ -239,6 +233,26 @@ impl TopSearch {
         place(self.room.get()?, f32::from(window.viewport_size().width))
     }
 
+    /// Show the search the page landed on, unless the listener is typing the next one.
+    pub(super) fn follow(&self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.input.read(cx).value() != query && !self.focused(window, cx) {
+            self.input.update(cx, |i, cx| i.set_value(query.to_owned(), window, cx));
+            cx.notify();
+        }
+    }
+
+    /// The cursor in the field, over what it holds. False where the bar has no room for a field.
+    pub(super) fn take(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.place(window).is_none() {
+            return false;
+        }
+        self.input.update(cx, |i, cx| {
+            i.focus(window, cx);
+            i.select_all(window, cx);
+        });
+        true
+    }
+
     /// Empty the field and shut what hangs off it. `set_value` sends no change of its own.
     fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.input.update(cx, |i, cx| {
@@ -246,6 +260,9 @@ impl TopSearch {
             i.focus(window, cx);
         });
         self.typeahead.close();
+        if cx.global::<nav::Ui>().nav.read(cx).page == Page::Search {
+            cx.emit(Search(String::new()));
+        }
         cx.notify();
     }
 
@@ -293,10 +310,10 @@ impl Render for TopSearch {
         let (border, solid) = (theme.border, theme.background);
         let focused = self.focused(window, cx);
         let typed = !self.input.read(cx).value().is_empty();
-        let panel_w = width.max(PANEL_MIN);
+        let panel_w = (width - HOME - HOME_GAP).max(PANEL_MIN);
         let panel = focused.then(|| suggest::panel(&self.typeahead, panel_w, false, cx)).flatten();
 
-        // At the right: the palette's keys while the field is empty, a clear button once it is not.
+        // At the right: a clear button once the field holds something.
         let end = if typed {
             let this = cx.entity().downgrade();
             motion::hovered("title-search-clear", move |h, _, _| {
@@ -325,39 +342,40 @@ impl Render for TopSearch {
             })
             .into_any_element()
         } else {
-            // Ctrl+K (Cmd+K): the palette, which searches from anywhere.
-            let keys: &[&str] =
-                if cfg!(target_os = "macos") { &["⌘", "K"] } else { &["Ctrl", "K"] };
-            motion::hovered("title-palette-key", move |h, _, _| {
-                let el = div()
-                    .id("title-palette-key")
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(px(3.))
-                    .opacity(0.8 + 0.2 * h.t)
-                    .cursor_pointer()
-                    .tooltip(|window, cx| {
-                        gpui_component::tooltip::Tooltip::new(t("dialogs.link.command_menu"))
-                            .build(window, cx)
-                    })
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(|_, window, cx| palette::toggle(window, cx))
-                    .children(keys.iter().map(|k| keycap(k, fg, motion::mix(muted, fg, h.t))));
-                h.track(el).into_any_element()
-            })
-            .into_any_element()
+            div().into_any_element()
         };
 
         let input = self.input.clone();
+        let here = cx.global::<nav::Ui>().nav.read(cx).page.clone();
+        let (home, browse) = (here == Page::Home, here == Page::Search);
+        let top = cx.entity().downgrade();
         let field = motion::hovered("title-search-box", move |h, _, _| {
+            let top = top.clone();
+            // The search page with nothing searched: genres, moods, what was searched last.
+            let browse = plain(
+                "title-browse",
+                "DashboardSquare02Icon",
+                18.,
+                t("nav.search"),
+                browse,
+                true,
+                move |window, cx| {
+                    nav::go(Page::Search, cx);
+                    nav::clear_search(cx);
+                    let _ = top.update(cx, |this, cx| {
+                        this.input.update(cx, |i, cx| i.set_value("", window, cx));
+                        this.typeahead.close();
+                        cx.notify();
+                    });
+                },
+            );
             let lit = if focused { 1. } else { h.t };
             let el = div()
                 .id("title-search-box")
                 .w(px(width))
-                .h(px(28.))
-                .pl(px(11.))
-                .pr(px(5.))
+                .h(px(HOME))
+                .pl(px(14.))
+                .pr(px(6.))
                 .flex()
                 .items_center()
                 .gap_2()
@@ -368,21 +386,23 @@ impl Render for TopSearch {
                 } else {
                     motion::mix(border, fg.opacity(0.16), h.t)
                 })
-                .bg(if focused { solid } else { fg.opacity(0.05 + 0.03 * lit) })
+                .bg(if focused { solid } else { fg.opacity(0.08 + 0.05 * lit) })
                 .cursor_text()
-                .child(icon("Search01Icon").size(px(14.)).flex_none().text_color(muted))
+                .child(icon("Search01Icon").size(px(18.)).flex_none().text_color(muted))
                 .child(
-                    div().flex_1().min_w_0().h(px(18.)).flex().items_center().child(
+                    div().flex_1().min_w_0().h(px(20.)).flex().items_center().child(
                         Input::new(&input)
                             .appearance(false)
-                            .h(px(18.))
+                            .h(px(20.))
                             .px_0()
                             .py_0()
-                            .text_size(px(13.))
-                            .line_height(px(18.)),
+                            .text_size(px(14.))
+                            .line_height(px(20.)),
                     ),
                 )
-                .child(end);
+                .child(end)
+                .child(div().flex_none().w_px().h_5().bg(fg.opacity(0.14)))
+                .child(browse);
             h.track(el).into_any_element()
         });
 
@@ -391,6 +411,8 @@ impl Render for TopSearch {
             .flex()
             .items_center()
             .pl(px(left))
+            .gap(px(HOME_GAP))
+            .child(home_button(home))
             .child(
                 suggest::keys(div().id("title-search").relative(), cx)
                     // The kit's bar starts a window move on a press anywhere in it; a press on
@@ -422,186 +444,21 @@ mod tests {
     }
 }
 
-/// A status button: its service's mark, and a dot or a tick saying how it is.
-fn status_button(
-    id: &'static str,
-    glyph: &'static str,
-    badge: AnyElement,
-    label: String,
-    cx: &App,
-) -> Button {
-    button(id)
-        .custom(ghost(cx.theme().foreground, cx))
-        .h_full()
-        .w_8()
-        .p_0()
-        .tooltip(label)
-        // Room round the icon for its badge: the button clips to its child's box.
-        .child(
-            div()
-                .relative()
-                .flex_none()
-                .size(px(24.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(icon(glyph).size(px(16.)).text_color(cx.theme().foreground))
-                .child(badge),
-        )
-}
-
-/// A dot over a button's top right corner, ringed in the bar's colour so it reads over the icon.
-fn dot(colour: Hsla, cx: &App) -> AnyElement {
-    div()
-        .absolute()
-        .top(px(1.))
-        .right(px(1.))
-        .size(px(8.))
-        .rounded_full()
-        .border_1()
-        .border_color(cx.theme().title_bar)
-        .bg(colour)
-        .into_any_element()
-}
-
-/// A status button and the card it opens under it.
-fn status_menu(
-    id: &'static str,
-    trigger: Button,
-    content: fn(&mut Window, &mut App) -> AnyElement,
-    cx: &App,
-) -> impl IntoElement {
-    Popover::new(id)
-        .anchor(Anchor::TopRight)
-        .open(cx.global::<Status>().open == Some(id))
-        .on_open_change(move |open, _, cx| set_open(open.then_some(id), cx))
-        .trigger(trigger)
-        .w(px(264.))
-        .p_3()
-        .rounded(theme::radius_xl())
-        .content(move |_, window, cx| content(window, cx))
-}
-
-/// The card's head: the service, and how it is in one line, after its dot.
-fn head(glyph: &'static str, name: &'static str, line: String, live: Hsla, cx: &App) -> AnyElement {
-    let theme = cx.theme();
-    div()
-        .mb_3()
-        .flex()
-        .items_center()
-        .gap_3()
-        .child(
-            div()
-                .size_9()
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded_full()
-                .bg(theme.muted)
-                .child(icon(glyph).size(px(18.)).text_color(theme.foreground)),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(name))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_1p5()
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
-                        .child(div().size(px(6.)).flex_none().rounded_full().bg(live))
-                        .child(div().min_w_0().truncate().child(line)),
-                ),
-        )
-        .into_any_element()
-}
-
-fn discord_line(live: bool) -> String {
-    t(if live { "integrations.discord_live" } else { "integrations.discord_waiting" })
-}
-
-fn discord_colour(live: bool, cx: &App) -> Hsla {
-    if live {
-        cx.theme().green
-    } else {
-        cx.theme().warning
-    }
-}
-
-fn discord_card(_: &mut Window, cx: &mut App) -> AnyElement {
-    let live = cx.global::<Status>().discord_live;
-    div()
-        .flex()
-        .flex_col()
-        .child(head("DiscordIcon", "Discord", discord_line(live), discord_colour(live, cx), cx))
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap_2()
-                .child(account::action(
-                    "title-discord-settings",
-                    "Settings02Icon",
-                    t("integrations.discord_settings"),
-                    |window, cx| {
-                        set_open(None, cx);
-                        super::open_settings_at(Tab::Discord, window, cx);
-                    },
-                ))
-                .child(account::action(
-                    "title-discord-off",
-                    "Logout01Icon",
-                    t("integrations.discord_turn_off"),
-                    |_, cx| {
-                        set_open(None, cx);
-                        let st = nav::state(cx);
-                        st.db.set_setting("discord_rpc", "false");
-                        st.set_discord_enabled(false);
-                        discord_switched(false, cx);
-                        toast::success(cx, t("integrations.discord_off"));
-                    },
-                )),
-        )
-        .into_any_element()
-}
-
-fn lastfm_card(_: &mut Window, cx: &mut App) -> AnyElement {
-    let user = cx.global::<Status>().lastfm.clone().unwrap_or_default();
-    let line = tf("integrations.lastfm_scrobbling_as", &[("user", &user)]);
-    div()
-        .flex()
-        .flex_col()
-        .child(head("LastFmIcon", "Last.fm", line, cx.theme().green, cx))
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap_2()
-                .child(account::action(
-                    "title-lastfm-settings",
-                    "Settings02Icon",
-                    t("integrations.lastfm_settings"),
-                    |window, cx| {
-                        set_open(None, cx);
-                        super::open_settings_at(Tab::Scrobbling, window, cx);
-                    },
-                ))
-                // The engine says so (`lastfm-state`): the toast, and this button going.
-                .child(account::action(
-                    "title-lastfm-off",
-                    "Logout01Icon",
-                    t("integrations.disconnect"),
-                    |_, cx| {
-                        set_open(None, cx);
-                        topify_core::lastfm::disconnect(&nav::state(cx));
-                    },
-                )),
-        )
-        .into_any_element()
+/// The services switched on, for the account menu: mark, name, how it is, its light, its settings.
+pub(super) fn services(cx: &App) -> Vec<(&'static str, &'static str, String, Hsla, Tab)> {
+    let status = cx.global::<Status>();
+    let discord = status.discord_on.then(|| {
+        let live = status.discord_live;
+        let line =
+            t(if live { "integrations.discord_live" } else { "integrations.discord_waiting" });
+        let light = if live { cx.theme().green } else { cx.theme().warning };
+        ("DiscordIcon", "Discord", line, light, Tab::Discord)
+    });
+    let lastfm = status.lastfm.as_ref().map(|user| {
+        let line = tf("integrations.lastfm_scrobbling_as", &[("user", user)]);
+        ("LastFmIcon", "Last.fm", line, cx.theme().green, Tab::Scrobbling)
+    });
+    discord.into_iter().chain(lastfm).collect()
 }
 
 impl Shell {
@@ -610,56 +467,19 @@ impl Shell {
         let (can_back, can_forward) = (nav.can_back(), nav.can_forward());
         // Where there is no room for the field, a search button that opens the palette.
         let search = self.top_search.clone();
-        // On the Search page the page's own field is the one: two of them, one under the other, only
-        // asked which. The player view and theater cover the page, and its field with it.
-        let on_page =
-            nav.page == Page::Search && !(self.panels.read(cx).player && self.showing.is_some());
-        let folded = !on_page && search.read(cx).place(window).is_none();
+        let on_home = nav.page == Page::Home;
+        let folded = search.read(cx).place(window).is_none();
         let room = search.read(cx).room.clone();
-        let status = cx.global::<Status>();
-        let (discord, live, lastfm) =
-            (status.discord_on, status.discord_live, status.lastfm.clone());
-        let border = cx.theme().border;
-        let rule = move || div().flex_none().w_px().h_4().mx_1().bg(border);
 
-        let discord = discord.then(|| {
-            let trigger = status_button(
-                DISCORD,
-                "DiscordIcon",
-                dot(discord_colour(live, cx), cx),
-                format!("Discord: {}", discord_line(live)),
-                cx,
-            );
-            status_menu(DISCORD, trigger, discord_card, cx)
-        });
-        let lastfm = lastfm.map(|user| {
-            let tick = div()
-                .absolute()
-                .bottom_0()
-                .right_0()
-                .rounded_full()
-                .bg(cx.theme().title_bar)
-                .child(icon("CheckmarkCircle02Icon").size(px(12.)).text_color(cx.theme().primary))
-                .into_any_element();
-            let label =
-                format!("Last.fm: {}", tf("integrations.lastfm_scrobbling_as", &[("user", &user)]));
-            status_menu(
-                LASTFM,
-                status_button(LASTFM, "LastFmIcon", tick, label, cx),
-                lastfm_card,
-                cx,
-            )
-        });
-        let live_group = discord.is_some() || lastfm.is_some();
-
-        let models = self.models.clone();
-        let playing = self.showing.is_some();
         // Under Windows' own caption (Use system title bar) its buttons are the window's. Linux
         // needs nothing: the kit reads what the compositor granted, and keeps them where it
         // refused (GNOME).
         let own_buttons = !(cfg!(windows) && super::system_frame(&nav::state(cx).db));
         let bar = TitleBar::new()
-            .h(px(36.))
+            .h(px(super::frame::TOP_H))
+            .bg(gpui::transparent_black())
+            .border_b_0()
+            .when(!cfg!(target_os = "macos"), |bar| bar.pl_0())
             .window_controls(own_buttons)
             .on_close_window(|_, window, cx| close_main(window, cx));
         bar.child(
@@ -669,7 +489,7 @@ impl Shell {
                 .h_full()
                 .flex()
                 .items_center()
-                .child(img(crate::appicon::logo()).size_4().ml_1().mr_1().flex_none())
+                .child(img(crate::appicon::logo()).size_6().ml_4().mr_3().flex_none())
                 .child(plain(
                     "title-back",
                     "ArrowLeft01Icon",
@@ -692,18 +512,6 @@ impl Shell {
                         nav::forward(cx);
                     },
                 ))
-                // Third in the browser's own group, never off: the page it fetches is always there.
-                .child(plain(
-                    "title-refresh",
-                    "Refresh03Icon",
-                    16.,
-                    t("common.refresh"),
-                    true,
-                    true,
-                    |_, cx| {
-                        nav::refresh(cx);
-                    },
-                ))
                 // The free space between the sides, the window still dragging by it. Measured
                 // each frame: the field centres on the window from it (`place`).
                 .child(
@@ -721,7 +529,7 @@ impl Shell {
                             }
                         })
                         .when(folded, |d| {
-                            d.child(plain(
+                            d.gap_1().pl_2().child(home_button(on_home)).child(plain(
                                 "title-search-narrow",
                                 "Search01Icon",
                                 16.,
@@ -734,38 +542,15 @@ impl Shell {
                         // Cached: a text field writes to its own state as it draws, which counts as a
                         // change for a view that is not, and built the field again on every frame
                         // anything in the window moved.
-                        .when(!folded && !on_page, |d| {
+                        .when(!folded, |d| {
                             d.child(
                                 AnyView::from(search)
                                     .cached(StyleRefinement::default().size_full()),
                             )
                         }),
                 )
-                .children(discord)
-                .children(lastfm)
-                .when(live_group, |d| d.child(rule()))
                 .child(together::title_button(cx))
-                // Theater mode, off with nothing playing: there would be nothing to show.
-                .child(plain(
-                    "title-theater",
-                    "CameraVideoIcon",
-                    16.,
-                    t("player.theater_mode"),
-                    false,
-                    playing,
-                    |window, cx| theater::set_open(true, window, cx),
-                ))
-                .child(plain(
-                    "title-mini",
-                    "MinimizeScreenIcon",
-                    16.,
-                    t("a11y.toggle_mini"),
-                    false,
-                    true,
-                    move |window, cx| mini::open(models.clone(), window, cx),
-                ))
-                .child(rule())
-                .child(div().flex_none().pr_1().child(account::control(window, cx))),
+                .child(div().flex_none().pl_0p5().child(account::control(cx))),
         )
     }
 }

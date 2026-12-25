@@ -477,6 +477,30 @@ pub struct RowOpts {
     pub card: bool,
 }
 
+/// What starts a row's song.
+pub type OnPlay = Rc<dyn Fn(&ClickEvent, &mut App)>;
+
+/// The row clicked last: a click only marks it, so a list can be pointed at and dragged from
+/// without the music jumping. A double click, or one on the row's play button, plays.
+#[derive(Default)]
+struct Chosen(Option<u64>);
+
+impl gpui::Global for Chosen {}
+
+pub(super) fn chosen_key(id: &ElementId, song: &SongItem) -> u64 {
+    super::motion::hash((id, &song.video_id))
+}
+
+pub(super) fn choose(key: u64, cx: &mut App) {
+    cx.set_global(Chosen(Some(key)));
+    cx.refresh_windows();
+}
+
+/// This click on a row plays it: the second of two, a tap, or Enter.
+pub(super) fn plays(ev: &ClickEvent) -> bool {
+    !matches!(ev, ClickEvent::Mouse(_)) || ev.click_count() > 1
+}
+
 /// What a suggestion's Add pill runs.
 pub type OnAdd = Rc<dyn Fn(&mut App)>;
 
@@ -541,8 +565,19 @@ pub fn pick_row(
         From::Picked(many, _) => Some(many.clone()),
         _ => None,
     };
-    let row = row_face_with(&id, song, opts, Look::REST, true, None, on_add, cx)
-        .on_click(move |ev, _, cx| on_play(ev, cx))
+    let on_play: OnPlay = Rc::new(on_play);
+    let (key, play) = (chosen_key(&id, song), on_play.clone());
+    let picking = opts.select.is_some();
+    let row = row_face_with(&id, song, opts, Look::REST, true, None, on_add, Some(on_play), cx)
+        .on_click(
+            move |ev, _, cx| {
+                if picking || plays(ev) {
+                    play(ev, cx)
+                } else {
+                    choose(key, cx)
+                }
+            },
+        )
         .on_drag(dragged, move |d, grab, _, cx| {
             if let Some(many) = &picked {
                 d.take(many(cx));
@@ -572,7 +607,7 @@ pub(super) fn row_face(
     base: Option<Hsla>,
     cx: &App,
 ) -> gpui::Stateful<gpui::Div> {
-    row_face_with(id, song, opts, look, live, base, None, cx)
+    row_face_with(id, song, opts, look, live, base, None, None, cx)
 }
 
 /// [`row_face`] with the Add pill's click.
@@ -585,6 +620,7 @@ pub(super) fn row_face_with(
     live: bool,
     base: Option<Hsla>,
     on_add: Option<OnAdd>,
+    on_play: Option<OnPlay>,
     cx: &App,
 ) -> gpui::Stateful<gpui::Div> {
     let theme = cx.theme();
@@ -596,6 +632,7 @@ pub(super) fn row_face_with(
     let table = opts.columns.is_some();
     // In select mode the row keeps its number under the pointer: a click ticks, it does not play.
     let play_t = if opts.select.is_some() { 0. } else { t };
+    let picking = opts.select.is_some();
     let pick = opts.select.unwrap_or_default();
     // The queue's column has no room for a box beside the number, so one gives way to the other.
     let boxed = if opts.queue { pick.shown } else { 0. };
@@ -679,11 +716,11 @@ pub(super) fn row_face_with(
     let local = topify_core::local::is_local_song(&song.video_id);
     // Rated from the row itself while the pointer is on it (D137).
     let rates = table && !local && opts.select.is_none();
-    let thumbs = match (live, base) {
+    let heart = match (live, base) {
         _ if !rates => None,
-        (true, _) => Some(thumb_spots(id, song)),
+        (true, _) => Some(heart_spot(id, song)),
         (false, Some(b)) if t > 0. => {
-            Some(thumbs_face(id, song, b.blend(wash.opacity(t)), cx).opacity(t))
+            Some(heart_face(id, song, b.blend(wash.opacity(t)), cx).opacity(t))
         }
         _ => None,
     };
@@ -740,7 +777,8 @@ pub(super) fn row_face_with(
     let (top, bottom) = (corner(pick.above), corner(pick.below));
     // A ticked row is tinted (`bg-primary/15`) over the hover wash, so a tick shows at once on the
     // row under the pointer.
-    let lit = wash.opacity(t);
+    let chosen = cx.try_global::<Chosen>().is_some_and(|c| c.0 == Some(chosen_key(id, song)));
+    let lit = wash.opacity(if chosen { 1. } else { t });
     let fill = over(base.map_or(lit, |b| b.blend(lit)), primary.opacity(0.15 * pick.on));
     div()
         .id(id.clone())
@@ -770,10 +808,26 @@ pub(super) fn row_face_with(
                 .items_center()
                 .gap_3()
                 .map(|d| if opts.columns.is_some() { share(d, 4.) } else { d.flex_1().min_w_0() })
-                .children(number)
-                .when(!opts.hide_thumb, |d| d.child(cover(song, 40., theme::radius_md(), 96, cx)))
+                .children(number.map(|n| match on_play.clone().filter(|_| !picking) {
+                    Some(play) => play_spot(id, n.into_any_element(), play),
+                    None => n.into_any_element(),
+                }))
+                .when(!opts.hide_thumb, |d| {
+                    let art = cover(song, 40., theme::radius_md(), 96, cx);
+                    // A row with no number wears its play button on the cover.
+                    d.child(match on_play.filter(|_| opts.index.is_none() && !picking) {
+                        Some(play) => play_spot(id, art, play),
+                        None if opts.index.is_none() && play_t > 0. => div()
+                            .relative()
+                            .flex_none()
+                            .child(art)
+                            .child(veil(play_t))
+                            .into_any_element(),
+                        None => art,
+                    })
+                })
                 .child(title_lines)
-                .children(thumbs),
+                .children(heart),
         )
         .children(plays)
         .map(|d| match opts.columns {
@@ -793,86 +847,90 @@ pub(super) fn row_face_with(
         .children(opts.add.map(|added| add_pill(id, added, live, opts.in_place, on_add, cx)))
 }
 
-/// The two thumbs a table row shows under the pointer, at the end of its title: each one's rating
-/// and the key its light goes by.
-fn thumbs(id: &ElementId) -> [(Rating, SharedString); 2] {
-    [
-        (Rating::Like, SharedString::from(format!("{id}-like"))),
-        (Rating::Dislike, SharedString::from(format!("{id}-dislike"))),
-    ]
+/// `el` as the row's play button: one click on it plays.
+fn play_spot(id: &ElementId, el: AnyElement, play: OnPlay) -> AnyElement {
+    div()
+        .id(SharedString::from(format!("{id}-play")))
+        .relative()
+        .flex_none()
+        // Easier to hit than the number alone.
+        .child(div().absolute().inset(px(-8.)))
+        .child(el)
+        .on_click(move |ev, _, cx| {
+            cx.stop_propagation();
+            play(ev, cx)
+        })
+        .into_any_element()
 }
 
-/// A thumb's square, and the fade the title runs out in before them.
-const THUMB: f32 = 28.;
+/// The dark veil and play mark over a cover, `t` of the way in.
+fn veil(t: f32) -> Div {
+    div()
+        .absolute()
+        .inset_0()
+        .rounded(theme::radius_md())
+        .bg(gpui::black().opacity(0.5 * t))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(icon("PlayIcon").size(px(18.)).text_color(gpui::white().opacity(t)))
+}
+
+/// The key the light of a row's heart goes by.
+fn heart_key(id: &ElementId) -> SharedString {
+    SharedString::from(format!("{id}-like"))
+}
+
+/// The square of the heart a table row shows under the pointer, and the fade the title runs out in
+/// before it.
+const HEART: f32 = 28.;
 const FADE: f32 = 32.;
 
-/// The thumbs' bare hit spots on the page's row. They act only once the row has been lit long enough
-/// for them to show ([`hover::settled`]): a tap, or a click on the way past, plays the row.
-fn thumb_spots(id: &ElementId, song: &SongItem) -> Div {
-    let spot = |(rating, key): (Rating, SharedString)| {
-        let (row, down, song) = (id.clone(), id.clone(), song.clone());
-        div()
-            .id(key.clone())
-            .flex_none()
-            .size(px(THUMB))
-            .on_hover(link_hover(key))
-            .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-                if hover::settled(cx, &down) {
-                    cx.stop_propagation()
-                }
-            })
-            .on_click(move |_, _, cx| {
-                if !hover::settled(cx, &row) {
-                    return;
-                }
+/// The heart's bare hit spot on the page's row. It acts only once the row has been lit long enough
+/// for it to show ([`hover::settled`]): a tap, or a click on the way past, is the row's.
+fn heart_spot(id: &ElementId, song: &SongItem) -> Div {
+    let (row, down, song, key) = (id.clone(), id.clone(), song.clone(), heart_key(id));
+    let spot = div()
+        .id(key.clone())
+        .flex_none()
+        .size(px(HEART))
+        .on_hover(link_hover(key))
+        .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+            if hover::settled(cx, &down) {
+                cx.stop_propagation()
+            }
+        })
+        .on_click(move |_, _, cx| {
+            if hover::settled(cx, &row) {
                 cx.stop_propagation();
-                match rating {
-                    Rating::Like => super::rating::toggle_like(&song, cx),
-                    _ => super::rating::toggle_dislike(&song, cx),
-                }
-            })
-    };
-    div().absolute().top_0().right_0().h_full().flex().items_center().children(thumbs(id).map(spot))
+                super::rating::toggle_like(&song, cx);
+            }
+        });
+    div().absolute().top_0().right_0().h_full().flex().items_center().child(spot)
 }
 
-/// The thumbs as the lit copy draws them, over the end of a long title, which fades into `row`, the
+/// The heart as the lit copy draws it, over the end of a long title, which fades into `row`, the
 /// row's own colour.
-fn thumbs_face(id: &ElementId, song: &SongItem, row: Hsla, cx: &App) -> Div {
+fn heart_face(id: &ElementId, song: &SongItem, row: Hsla, cx: &App) -> Div {
     let theme = cx.theme();
-    let (fg, muted, primary, wash) =
-        (theme.foreground, theme.muted_foreground, theme.primary, theme.accent);
-    let now = super::rating::rating_of(song, cx);
-    let thumb = |(rating, key): (Rating, SharedString)| {
-        let (on, lit) = (now == rating, LINK.with_borrow(|l| l.as_ref() == Some(&key)));
-        let name = match (rating, on) {
-            (Rating::Like, true) => "ThumbsUpIconFill",
-            (Rating::Like, false) => "ThumbsUpIcon",
-            (_, true) => "ThumbsDownIconFill",
-            (_, false) => "ThumbsDownIcon",
-        };
-        let ink = match (on, lit) {
-            (true, _) => primary,
-            (_, true) => fg,
-            _ => muted,
-        };
-        div()
-            .flex_none()
-            .size(px(THUMB))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(theme::radius_md())
-            .when(lit, |d| d.bg(wash))
-            .child(icon(name).size(px(15.)).text_color(ink))
+    let on = super::rating::rating_of(song, cx) == Rating::Like;
+    let lit = LINK.with_borrow(|l| l.as_ref() == Some(&heart_key(id)));
+    let ink = match (on, lit) {
+        (true, _) => theme.primary,
+        (_, true) => theme.foreground,
+        _ => theme.muted_foreground,
     };
-    let solid = FADE / (FADE + 2. * THUMB);
+    let heart = div().flex_none().size(px(HEART)).flex().items_center().justify_center().child(
+        icon(if on { "FavouriteIconFill" } else { "FavouriteIcon" }).size(px(16.)).text_color(ink),
+    );
+    let solid = FADE / (FADE + HEART);
     let fade = gpui::linear_gradient(
         90.,
         gpui::linear_color_stop(row.opacity(0.), 0.),
         gpui::linear_color_stop(row, solid),
     );
     let ends = div().absolute().top_0().right_0().h_full().pl(px(FADE)).bg(fade);
-    ends.flex().items_center().children(thumbs(id).map(thumb))
+    ends.flex().items_center().child(heart)
 }
 
 /// The explicit mark before the artist, saying what it is on hover (the page's row; its copy and

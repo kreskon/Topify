@@ -129,7 +129,7 @@ impl DetailPage {
 
     fn hold_at(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
         let slot = self.held.as_ref().and_then(|h| {
-            let slot = self.slot_at(at, cx)?;
+            let slot = self.slot_at(at)?;
             self.place(slot, &h.rows).map(|_| slot)
         });
         let Some(held) = &mut self.held else { return };
@@ -141,9 +141,9 @@ impl DetailPage {
     }
 
     /// The list row a drop at `at` goes in front of, kept to the songs. None outside the list.
-    fn slot_at(&self, at: Point<Pixels>, cx: &App) -> Option<usize> {
+    fn slot_at(&self, at: Point<Pixels>) -> Option<usize> {
         let view = self.list.viewport_bounds();
-        if !view.contains(&at) || at.y > view.bottom() - px(crate::ui::foot(cx)) {
+        if !view.contains(&at) || at.y > view.bottom() {
             return None;
         }
         let (first, last) = self.tracks()?;
@@ -180,7 +180,7 @@ impl DetailPage {
         if at.x < view.left() || at.x > view.right() {
             return;
         }
-        let bottom = view.bottom() - px(crate::ui::foot(cx));
+        let bottom = view.bottom();
         let step = pull(f32::from(at.y), f32::from(view.top()) + PINNED, f32::from(bottom));
         if step == 0. {
             return;
@@ -218,7 +218,7 @@ impl DetailPage {
         let from = self.rows.iter().position(|r| {
             matches!(r, Row::Track(i) if song.is_some() && self.songs()[*i].set_video_id.as_deref() == song)
         });
-        let (Some(from), Some(slot)) = (from, self.slot_at(at, cx)) else { return };
+        let (Some(from), Some(slot)) = (from, self.slot_at(at)) else { return };
         if slot != from && slot != from + 1 {
             toast::info(cx, t("library.reorder_needs_default"));
         }
@@ -371,11 +371,11 @@ impl DetailPage {
     }
 
     /// The song whose number `at` is on, for a pen or a finger to hold it by.
-    fn grip_at(&self, at: Point<Pixels>, cx: &App) -> Option<usize> {
+    fn grip_at(&self, at: Point<Pixels>) -> Option<usize> {
         let view = self.list.viewport_bounds();
         // The list's and the row's padding, the box in select mode, the number.
         let grip = px(16. + 8. + 20. + 6. + if self.selecting { 28. } else { 0. });
-        let (top, bottom) = (view.top() + px(PINNED), view.bottom() - px(crate::ui::foot(cx)));
+        let (top, bottom) = (view.top() + px(PINNED), view.bottom());
         if !(view.left()..view.left() + grip).contains(&at.x) || !(top..bottom).contains(&at.y) {
             return None;
         }
@@ -428,7 +428,7 @@ pub(super) fn touch_layer(page: WeakEntity<DetailPage>) -> impl IntoElement {
                         let start = ev.start_position;
                         let rows = page.upgrade().and_then(|p| {
                             let p = p.read(cx);
-                            let i = p.grip_at(start, cx)?;
+                            let i = p.grip_at(start)?;
                             p.lifted(p.songs().get(i)?.set_video_id.as_deref()?)
                         });
                         let Some(rows) = rows else { return };
@@ -448,7 +448,7 @@ pub(super) fn touch_layer(page: WeakEntity<DetailPage>) -> impl IntoElement {
                             // Taking the drag took the tap with it: it still plays, or ticks.
                             true => {
                                 p.end_drag(cx);
-                                if let Some(i) = p.grip_at(ev.start_position, cx) {
+                                if let Some(i) = p.grip_at(ev.start_position) {
                                     p.click_row(i, false, cx);
                                 }
                             }

@@ -303,7 +303,7 @@ fn badge(name: &'static str, cx: &App) -> AnyElement {
 /// What "Playing from" names: the block of the playing row when it came from an added album or
 /// playlist, else what the queue was started from. The name its picture is kept under, then the
 /// one to show.
-fn playing_from(q: &Queue) -> Option<(String, String)> {
+pub(super) fn playing_from(q: &Queue) -> Option<(String, String)> {
     match q.items.get(q.current).and_then(|s| s.queued_from.clone()) {
         Some(name) => Some((name.clone(), name)),
         None => q.source_name.clone().zip(q.source_label()),
@@ -875,26 +875,36 @@ impl QueueList {
         let face = motion::hovered(id.clone(), move |h, _, cx| {
             let look = Look { t: h.t, ..Look::REST };
             let clicked = list.clone();
-            let row = tracks::row_face(&id, &song, opts, look, true, card, cx)
-                .on_click(move |ev, _, cx| {
-                    let range = ev.modifiers().shift;
-                    clicked.update(cx, |this, cx| this.click_row(ix, range, cx)).ok();
-                })
-                .when(movable, |r| {
-                    r.on_drag(Dragged(ix), move |d, grab, _, cx| {
-                        let from = d.0;
-                        let lifted = list.update(cx, |this, cx| {
-                            this.held = this.lifted(from, cx);
-                            cx.notify();
-                            this.held.len()
-                        });
-                        let mut song = held.clone();
-                        if let Ok(n @ 2..) = lifted {
-                            song.title = tf("selection.count", &[("count", &n.to_string())]);
+            let play: tracks::OnPlay = Rc::new(move |ev, cx| {
+                let range = ev.modifiers().shift;
+                clicked.update(cx, |this, cx| this.click_row(ix, range, cx)).ok();
+            });
+            let (key, run) = (tracks::chosen_key(&id, &song), play.clone());
+            let picking = opts.select.is_some();
+            let row =
+                tracks::row_face_with(&id, &song, opts, look, true, card, None, Some(play), cx)
+                    .on_click(move |ev, _, cx| {
+                        if picking || tracks::plays(ev) {
+                            run(ev, cx)
+                        } else {
+                            tracks::choose(key, cx)
                         }
-                        cx.new(|_| Ghost { song, grab })
                     })
-                });
+                    .when(movable, |r| {
+                        r.on_drag(Dragged(ix), move |d, grab, _, cx| {
+                            let from = d.0;
+                            let lifted = list.update(cx, |this, cx| {
+                                this.held = this.lifted(from, cx);
+                                cx.notify();
+                                this.held.len()
+                            });
+                            let mut song = held.clone();
+                            if let Ok(n @ 2..) = lifted {
+                                song.title = tf("selection.count", &[("count", &n.to_string())]);
+                            }
+                            cx.new(|_| Ghost { song, grab })
+                        })
+                    });
             h.track(row)
                 .context_menu(move |m, window, cx| {
                     tracks::track_menu(m, &song, from.clone(), window, cx)
@@ -1096,22 +1106,24 @@ impl QueueList {
                     .when_some(left, |d, left| {
                         d.child(div().text_xs().text_color(muted).truncate().child(left))
                     }),
-            );
+            )
+            .child(self.menu(cx));
 
-        // One row of buttons fades out for the other to fade in, in the same place.
-        let tools = if self.boxes > 0.5 { self.select_tools(window, cx) } else { self.tools(cx) };
-        let shown = (2. * self.boxes - 1.).abs();
+        let tools = (self.boxes > 0.).then(|| self.select_tools(window, cx));
+        let shown = self.boxes;
         let back = self.back(cx);
         div()
             .flex_none()
             .flex()
             .flex_col()
             .child(top)
-            .child(tools.flex_none().px_2().pb_1().flex().items_center().gap_0p5().opacity(shown))
+            .children(tools.map(|d| {
+                d.flex_none().px_2().pb_1().flex().items_center().gap_0p5().opacity(shown)
+            }))
             .children(back.map(|b| div().flex_none().flex().px_2().pb_1().child(b)))
     }
 
-    /// Select mode's buttons, where [`Self::tools`] were: the box that ticks every row, over the
+    /// Select mode's buttons: the box that ticks every row, over the
     /// rows' own, what is ticked, what to do with it, and the way out. In the header and not in a
     /// bar over the list, as a page's (`select::bar`): this column is too narrow for that one, and
     /// a bar would cover the rows and the pill.
@@ -1248,125 +1260,56 @@ impl QueueList {
             ))
     }
 
-    /// The queue's own buttons: shuffle, repeat and autoplay; select, save to a playlist and clear.
-    fn tools(&self, cx: &mut Context<Self>) -> Div {
-        let theme = cx.theme();
-        let (muted, primary) = (theme.muted_foreground, theme.primary);
-        let q = self.queue.read(cx);
-        let repeating = q.repeat == "all" || q.repeat == "one";
-        // The modes light up when on, as in the player bar.
-        let lit = |on: bool| if on { primary } else { muted };
-        let (shuffle, dynamic, autoplay) = (q.shuffle, q.dynamic, q.autoplay);
-        let (repeat_icon, next_mode, repeat_label) = super::bar::repeat_step(&q.repeat);
-        let (st, queue, save) = (self.state.clone(), self.queue.clone(), self.queue.clone());
-        let clear = self.queue.clone();
-        let st_repeat = st.clone();
-        let list = cx.entity().downgrade();
-        div()
-            .child(icon_button(
-                "queue-shuffle",
-                if dynamic { "DynamicShuffleIcon" } else { "ShuffleIcon" },
-                16.,
-                t(if dynamic { "player.dynamic_shuffle" } else { "player.shuffle" }),
-                lit(shuffle),
-                cx,
-                move |_, _, _| engine(&st, |st| Box::pin(async move { st.toggle_shuffle().await })),
-            ))
-            .child(icon_button(
-                "queue-repeat",
-                repeat_icon,
-                16.,
-                repeat_label,
-                lit(repeating),
-                cx,
-                move |_, _, _| {
-                    engine(&st_repeat, move |st| {
-                        Box::pin(async move { st.set_repeat(next_mode).await })
-                    })
-                },
-            ))
-            .child(icon_button(
-                "queue-autoplay",
-                "InfinityIcon",
-                16.,
-                t("player.autoplay"),
-                lit(autoplay),
-                cx,
-                move |_, _, cx| {
-                    let on = !autoplay;
-                    queue.update(cx, |q, cx| {
-                        q.autoplay = on;
-                        cx.notify();
-                    });
-                    // shortcut: always this desktop's autoplay; the Tauri command flips a linked
-                    // phone's while the bar shows it. Native has no phone link yet.
-                    nav::run(cx, move |st| {
-                        Box::pin(async move {
-                            st.db.set_setting("autoplay", if on { "true" } else { "false" });
-                            st.autoplay_changed(on).await
-                        })
-                    });
-                },
-            ))
-            .child(div().flex_1())
-            .child(icon_button(
-                "queue-select",
-                "CursorMagicSelection04Icon",
-                16.,
-                t("selection.enter"),
-                muted,
-                cx,
-                move |_, _, cx| {
-                    list.update(cx, |this, cx| this.set_selecting(true, cx)).ok();
-                },
-            ))
-            // The queue as it plays, without what autoplay brought.
-            .child(icon_button(
-                "queue-save",
-                "PlayListAddIcon",
-                16.,
-                t("player.save_queue"),
-                muted,
-                cx,
-                move |_, window, cx| {
-                    let songs = {
-                        let q = save.read(cx);
-                        q.items[..q.autoplay_from().unwrap_or(q.items.len())].to_vec()
-                    };
-                    super::picker::open_many(songs, false, window, cx);
-                },
-            ))
-            // What was added by hand (Play next, Add to queue), or everything, playing song too.
-            .child(
-                // Not `icon_button`: it keeps its mouse-down, which is what opens a dropdown.
-                super::widgets::button("queue-clear")
-                    .custom(super::widgets::danger_icon(muted, cx))
-                    .icon(Icon::new(Hi("Delete02Icon")))
-                    .with_size(px(16. / 0.75))
-                    .size(px(32.))
-                    .tooltip(t("player.clear_queue"))
-                    .on_click(|_, _, cx| cx.stop_propagation())
-                    .dropdown_menu_with_anchor(Anchor::TopRight, move |m, _, cx| {
-                        let added = clear.read(cx).queued();
-                        let item = |label: String, icon: &'static str| {
-                            PopupMenuItem::new(label).icon(Icon::new(Hi(icon))).danger(true)
+    /// What can be done with the whole queue. Shuffle and repeat are the bar's, autoplay is in
+    /// Settings.
+    fn menu(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let muted = cx.theme().muted_foreground;
+        let (queue, list) = (self.queue.clone(), cx.entity().downgrade());
+        super::widgets::button("queue-more")
+            .custom(super::widgets::ghost(muted, cx))
+            .icon(Icon::new(Hi("MoreHorizontalIcon")))
+            .with_size(px(18. / 0.75))
+            .size(px(32.))
+            .tooltip(t("a11y.more_options"))
+            .dropdown_menu_with_anchor(Anchor::TopRight, move |m, _, cx| {
+                let added = queue.read(cx).queued();
+                let (save, list) = (queue.clone(), list.clone());
+                let item = |label: String, icon: &'static str| {
+                    PopupMenuItem::new(label).icon(Icon::new(Hi(icon)))
+                };
+                // The queue as it plays, without what autoplay brought.
+                m.item(item(t("player.save_queue"), "PlayListAddIcon").on_click(
+                    move |_, window, cx| {
+                        let songs = {
+                            let q = save.read(cx);
+                            q.items[..q.autoplay_from().unwrap_or(q.items.len())].to_vec()
                         };
-                        m.item(
-                            item(t("player.clear_added"), "PlayListRemoveIcon")
-                                .disabled(added == 0)
-                                .on_click(|_, _, cx| {
-                                    nav::run(cx, |st| {
-                                        Box::pin(async move { st.clear_queued().await })
-                                    })
-                                }),
-                        )
-                        .item(
-                            item(t("player.clear_all"), "Delete02Icon").on_click(|_, _, cx| {
-                                nav::run(cx, |st| Box::pin(async move { st.clear_queue().await }))
-                            }),
-                        )
-                    }),
-            )
+                        super::picker::open_many(songs, false, window, cx);
+                    },
+                ))
+                .item(item(t("selection.enter"), "CursorMagicSelection04Icon").on_click(
+                    move |_, _, cx| {
+                        list.update(cx, |this, cx| this.set_selecting(true, cx)).ok();
+                    },
+                ))
+                .separator()
+                // What was added by hand (Play next, Add to queue), or everything, playing song too.
+                .item(
+                    item(t("player.clear_added"), "PlayListRemoveIcon")
+                        .danger(true)
+                        .disabled(added == 0)
+                        .on_click(|_, _, cx| {
+                            nav::run(cx, |st| Box::pin(async move { st.clear_queued().await }))
+                        }),
+                )
+                .item(
+                    item(t("player.clear_all"), "Delete02Icon").danger(true).on_click(
+                        |_, _, cx| {
+                            nav::run(cx, |st| Box::pin(async move { st.clear_queue().await }))
+                        },
+                    ),
+                )
+            })
     }
 }
 

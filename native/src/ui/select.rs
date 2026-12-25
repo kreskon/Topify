@@ -9,7 +9,8 @@ use gpui::{
     div, prelude::*, px, AnyElement, App, Context, Div, Entity, FontWeight, Hsla, Subscription,
     WeakEntity, Window,
 };
-use gpui_component::button::{Button, ButtonVariants as _};
+use gpui_component::button::ButtonVariants as _;
+use gpui_component::menu::PopupMenuItem;
 use gpui_component::{ActiveTheme as _, Disableable as _, Icon};
 
 use super::detail::DetailPage;
@@ -140,23 +141,13 @@ impl Selection {
     }
 }
 
-/// The header's toggle (`TrackSelectButton`): lit while the page is in select mode, off on a page
-/// with no songs.
-pub(super) fn toggle_button(
-    id: &'static str,
-    on: bool,
-    off: bool,
-    page: WeakEntity<DetailPage>,
-    cx: &App,
-) -> Button {
-    let theme = cx.theme();
-    let color = if on { theme.foreground } else { theme.muted_foreground };
-    let label = t(if on { "selection.exit" } else { "selection.enter" });
-    icon_button(id, "CursorMagicSelection04Icon", 20., label, color, cx, move |_, _, cx| {
-        let _ = page.update(cx, |page, cx| page.set_selecting(!on, cx));
-    })
-    .disabled(off)
-    .when(off, |b| b.cursor_default())
+/// A page menu's way into select mode; the bar over the list has the way out.
+pub(super) fn menu_item(page: WeakEntity<DetailPage>) -> PopupMenuItem {
+    PopupMenuItem::new(t("selection.enter"))
+        .icon(Icon::new(Hi("CursorMagicSelection04Icon")))
+        .on_click(move |_, _, cx| {
+            let _ = page.update(cx, |page, cx| page.set_selecting(true, cx));
+        })
 }
 
 /// What the bar shows, read off the page.
@@ -422,7 +413,7 @@ fn bar(bar: Bar, flow: Flow, page: WeakEntity<DetailPage>, window: &Window, cx: 
         .left_0()
         .right_0()
         // Above the player bar's card when it is up (D72).
-        .bottom(px(16. + super::foot(cx) - 16. * (1. - flow.shown)))
+        .bottom(px(16. - 16. * (1. - flow.shown)))
         .px_4()
         .flex()
         .justify_center()

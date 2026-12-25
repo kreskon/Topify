@@ -115,7 +115,7 @@ impl Render for Offer {
             .absolute()
             .right(px(24.))
             // Above the player bar's card when it is up.
-            .bottom(px(24. + super::super::super::foot(cx) - 12. * (1. - t_in)))
+            .bottom(px(24. + crate::ui::frame::FOOT_H - 12. * (1. - t_in)))
             .opacity(t_in)
             .w(px(340.))
             .p_4()

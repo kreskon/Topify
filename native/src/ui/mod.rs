@@ -12,6 +12,7 @@ mod account;
 mod ai;
 mod artists;
 mod autoscroll;
+mod backdrop;
 mod backup;
 mod bar;
 mod bell;
@@ -27,6 +28,7 @@ mod effects;
 mod episode;
 mod equalizer;
 mod folders;
+mod frame;
 mod grid;
 mod history;
 mod home;
@@ -55,6 +57,7 @@ mod select;
 mod settings;
 mod share;
 mod shortcuts;
+mod side;
 mod sidebar;
 mod skeleton;
 mod sky;
@@ -103,25 +106,6 @@ pub use search::SearchPage;
 use stats::StatsPage;
 use widgets::*;
 
-/// The room the player bar's card takes at the window's foot: the card, its margin below it and
-/// a little air above it. It floats over the page, so every scrolling page and view leaves this
-/// much under its last row (D72).
-const BAR_H: f32 = bar::CARD_H + bar::CARD_TOP + bar::CARD_SIDE;
-
-/// [`BAR_H`] while the card is up (something is loaded), else nothing: for what floats at the
-/// page's foot itself (the selection bar, Home's way up), which sits above the card.
-pub(super) fn foot(cx: &App) -> f32 {
-    if cx.global::<Ui>().playback.read(cx).now.is_some() {
-        BAR_H
-    } else {
-        0.
-    }
-}
-/// The side panels' width (`w-80`).
-const PANEL_W: f32 = 320.;
-
-/// Open the app over the engine: its models, then the main window, or only the tray when the
-/// system started it at login with Start minimized on (`start_hidden`). Whether a window opened.
 pub fn open(state: Arc<AppState>, mut rx: UnboundedReceiver<Msg>, cx: &mut App) -> bool {
     // What happened before the window listened, then only what changes after: drop the events
     // already queued, since the snapshot is at least as new as each of them. A link handed in
@@ -733,6 +717,10 @@ pub struct Panels {
     /// The way back to a playing row that scrolled away, on a page and in the queue
     /// (`appearance.nowPlayingPill`).
     pub now_pill: bool,
+    /// What plays stands at the page's right while nothing else does (side.rs).
+    pub side: bool,
+    /// The playing cover, blurred, lights the window's ground (backdrop.rs).
+    pub backdrop: bool,
 }
 
 impl Default for Panels {
@@ -753,13 +741,15 @@ impl Default for Panels {
             theater_queue: false,
             album: true,
             cover: true,
-            empty_click: true,
+            empty_click: false,
             ambient: false,
             artwork: false,
-            open_on_play: true,
+            open_on_play: false,
             artwork_bg: true,
             blur_header: false,
             now_pill: true,
+            side: true,
+            backdrop: true,
         }
     }
 }
@@ -774,14 +764,18 @@ impl Panels {
             theater_queue: db.get_setting(theater::QUEUE_KEY).as_deref() == Some("1"),
             album: db.get_setting(now::ALBUM_KEY).as_deref() != Some("0"),
             cover: db.get_setting(now::COVER_KEY).as_deref() != Some("0"),
-            empty_click: db.get_setting(now::EMPTY_CLICK_KEY).as_deref() != Some("0"),
+            // Off as they come: a click on the bar does what its button says, and music starts
+            // where you are, with the plate at the right saying what plays.
+            empty_click: db.get_setting(now::EMPTY_CLICK_KEY).as_deref() == Some("1"),
             // The Tauri app's own key: "true" or "false" (Settings ▸ Playback ▸ Ambient light).
             ambient: db.get_setting(AMBIENT_KEY).as_deref() == Some("true"),
             artwork: db.get_setting(crate::theme::ARTWORK_KEY).as_deref() == Some("1"),
-            open_on_play: db.get_setting(now::OPEN_ON_PLAY_KEY).as_deref() != Some("0"),
+            open_on_play: db.get_setting(now::OPEN_ON_PLAY_KEY).as_deref() == Some("1"),
             artwork_bg: db.get_setting(now::ARTWORK_BG_KEY).as_deref() != Some("0"),
             blur_header: db.get_setting(detail::BLUR_HEADER_KEY).as_deref() == Some("1"),
             now_pill: db.get_setting(detail::NOW_PILL_KEY).as_deref() != Some("0"),
+            side: db.get_setting(side::KEY).as_deref() != Some("0"),
+            backdrop: db.get_setting(backdrop::KEY).as_deref() != Some("0"),
             ..Default::default()
         }
     }
@@ -823,7 +817,9 @@ impl Panels {
         if self.tabs() {
             self.set_tab(Tab::Queue)
         } else {
-            self.queue = !self.queue
+            self.queue = !self.queue;
+            // One plate for both; enlarged, the lyrics have the page's instead.
+            self.lyrics &= !self.queue || self.big;
         }
     }
     pub fn toggle_lyrics(&mut self) {
@@ -831,8 +827,38 @@ impl Panels {
             self.set_tab(Tab::Lyrics)
         } else {
             self.lyrics = !self.lyrics;
-            self.big &= self.lyrics;
+            // On the page's plate, but beside an open player view.
+            self.big = self.lyrics && !self.player;
+            self.queue &= !self.lyrics || self.big;
         }
+    }
+    /// The lyrics on the page's plate, from wherever a line of them shows.
+    pub fn open_words(&mut self) {
+        self.player = false;
+        self.lyrics = true;
+        self.big = true;
+    }
+    /// From the page's plate to the one at its right, and back.
+    pub fn resize_lyrics(&mut self) {
+        self.big = !self.big;
+        self.queue &= self.big;
+    }
+    /// The bar's button and the cover: what plays, at the page's right. Under the queue or the
+    /// lyrics it comes back up; showing, it goes.
+    pub fn toggle_side(&mut self) {
+        let over = self.show_queue() || (self.show_lyrics() && !self.big);
+        if over || self.player {
+            self.queue = false;
+            self.lyrics &= self.big && !self.player;
+            self.set_view(false);
+            self.side = true;
+        } else {
+            self.side = !self.side;
+        }
+    }
+    /// The player view opened or shut, the lyrics left as they are.
+    fn set_view(&mut self, open: bool) {
+        self.player = open;
     }
     pub fn set_tab(&mut self, tab: Tab) {
         if tab == Tab::Comments && self.tab != Tab::Comments {
@@ -843,6 +869,8 @@ impl Panels {
         self.big &= tab == Tab::Lyrics;
     }
     pub fn set_player(&mut self, open: bool) {
+        // The page's lyrics are not left behind the view, to be there when it shuts.
+        self.lyrics &= !self.big || self.player;
         self.player = open;
         self.big = false;
     }
@@ -858,7 +886,10 @@ impl Panels {
     }
     /// Esc: out of the enlarged lyrics, then out of the view. Whether it did anything.
     pub fn back(&mut self) -> bool {
-        if self.big {
+        if self.big && !self.player {
+            self.big = false;
+            self.lyrics = false;
+        } else if self.big {
             self.big = false;
         } else if self.player {
             self.player = false;
@@ -871,7 +902,9 @@ impl Panels {
     pub fn wants_lyrics(&self) -> bool {
         // The open view reads them in its lyrics tab, or in the line under the stage's cover.
         let view = self.player && (self.tab == Tab::Lyrics || self.cover && !self.classic);
-        view || self.show_lyrics() || (self.theater && self.theater_lyrics)
+        view || self.show_lyrics()
+            || (self.side && !self.player)
+            || (self.theater && self.theater_lyrics)
     }
 }
 
@@ -899,6 +932,8 @@ pub struct Shell {
     /// The now-playing view's tabs and its lit room, siblings of `now` (now.rs says why).
     np_column: Entity<now::NpColumn>,
     room: Entity<room::Room>,
+    backdrop: Entity<backdrop::Backdrop>,
+    now_side: Entity<side::NowSide>,
     /// The play or pause flashed over the stage's cover, drawn above the view.
     flash: Entity<now::Flash>,
     /// The music video's picture, drawn above the view at the stage's box, or over the window.
@@ -935,7 +970,9 @@ pub struct Shell {
 impl Shell {
     /// Search picked in the sidebar: its field takes the cursor.
     fn focus_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.search.update(cx, |s, cx| s.focus_field(window, cx));
+        if !self.top_search.update(cx, |s, cx| s.take(window, cx)) {
+            self.search.update(cx, |s, cx| s.focus_field(window, cx));
+        }
     }
 
     /// Every view of the window, over the models that outlive them.
@@ -998,6 +1035,9 @@ impl Shell {
             room::Room::new(pb, panels.clone(), stage, false, glow, videos.clone(), vg, cx)
         });
         picture.update(cx, |p, _| p.room = room.downgrade());
+        let backdrop =
+            cx.new(|cx| backdrop::Backdrop::new(models.playback.clone(), panels.clone(), cx));
+        let now_side = cx.new(|cx| side::NowSide::new(state.clone(), &models, panels.clone(), cx));
         let bar = cx.new(|cx| PlayerBar::new(state.clone(), &models, panels.clone(), window, cx));
         let update_banner = cx.new(updates::Banner::new);
         let recap_offer = cx.new(|cx| stats::recap::offer::Offer::new(state.clone(), cx));
@@ -1045,7 +1085,13 @@ impl Shell {
             }
         });
         let mut subs = vec![dragged];
-        subs.push(cx.observe_in(&panels, window, |this, _, window, cx| {
+        let mut side = panels.read(cx).side;
+        subs.push(cx.observe_in(&panels, window, move |this, p, window, cx| {
+            let now = p.read(cx).side;
+            if now != side {
+                side = now;
+                this.state.db.set_setting(side::KEY, if now { "1" } else { "0" });
+            }
             covers::moved(window, cx);
             this.want_lyrics(cx);
             cx.notify();
@@ -1071,10 +1117,29 @@ impl Shell {
             &top_search,
             window,
             move |_, _, ev: &topbar::Search, window, cx| {
+                if ev.0.is_empty() {
+                    to_search.update(cx, |s, cx| s.clear(cx));
+                    return;
+                }
                 to_search.update(cx, |s, cx| s.run(ev.0.clone(), window, cx));
                 nav::go(Page::Search, cx);
             },
         ));
+        // And shows what the page landed on: Back, a recent search, a mood.
+        let top = top_search.clone();
+        subs.push(cx.observe_in(&search, window, move |_, search, window, cx| {
+            let query = search.read(cx).query().to_owned();
+            top.update(cx, |t, cx| t.follow(&query, window, cx));
+        }));
+        // Away from the search page it stands empty for the next one.
+        let (top, on_page) = (top_search.clone(), search.clone());
+        subs.push(cx.observe_in(&nav, window, move |_, nav, window, cx| {
+            let query = match nav.read(cx).page {
+                Page::Search => on_page.read(cx).query().to_owned(),
+                _ => String::new(),
+            };
+            top.update(cx, |t, cx| t.follow(&query, window, cx));
+        }));
         // "System" follows the desktop when it switches between light and dark.
         subs.push(cx.observe_window_appearance(window, |this, _, cx| {
             let db = &this.state.db;
@@ -1140,6 +1205,8 @@ impl Shell {
             now,
             np_column,
             room,
+            backdrop,
+            now_side,
             flash,
             picture,
             videos,
@@ -1400,49 +1467,69 @@ impl Shell {
             )
     }
 
-    /// A side panel over the page's right edge: the card at 95%, a border and a shadow.
+    /// A plate's head over `body`: the name, then its buttons.
     fn side_panel(
         title: String,
         body: AnyView,
-        extra: Option<gpui::AnyElement>,
+        cached: bool,
+        tools: gpui::AnyElement,
         cx: &App,
     ) -> gpui::Div {
-        let theme = cx.theme();
         let fill = StyleRefinement::default().flex_1().min_h_0().flex().flex_col();
-        // Material You's panel is a solid sheet rounded on its open side, with no rule.
-        let material = crate::theme::extra(cx).material;
         div()
-            // The page goes on under a panel: without this, the cards and rows the panel covers
-            // still take the pointer's hovers, and the hover layer draws them unseen.
-            .occlude()
-            .h_full()
+            .size_full()
             .flex()
             .flex_col()
-            .bg(crate::theme::extra(cx).card.opacity(if material { 1. } else { 0.95 }))
-            .when(material, |d| d.rounded_l(px(SHEET_R)))
-            .when(!material, |d| d.border_l_1())
-            .border_color(theme.border)
-            .shadow_2xl()
+            .text_color(cx.theme().foreground)
             .child(
                 div()
                     .flex_none()
+                    .h(px(52.))
                     .flex()
                     .items_center()
                     .justify_between()
-                    .px_4()
-                    .py_3()
-                    .border_b_1()
-                    .border_color(theme.border.opacity(if material { 0.45 } else { 1. }))
-                    .child(
-                        div()
-                            .font_family(crate::theme::heading())
-                            .text_sm()
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .child(title),
-                    )
-                    .children(extra),
+                    .pl_4()
+                    .pr_2()
+                    .child(div().text_sm().font_weight(gpui::FontWeight::BOLD).child(title))
+                    .child(tools),
             )
-            .child(body.cached(fill))
+            .map(|d| match cached {
+                true => d.child(body.cached(fill)),
+                false => d.child(div().flex_1().min_h_0().flex().flex_col().child(body)),
+            })
+    }
+
+    /// A plate's cross.
+    fn side_close(&self, id: &'static str, shut: fn(&mut Panels), cx: &App) -> gpui::AnyElement {
+        let panels = self.panels.clone();
+        let muted = cx.theme().muted_foreground;
+        icon_button(id, "Cancel01Icon", 16., t("common.close"), muted, cx, move |_, _, cx| {
+            panels.update(cx, |p, cx| {
+                shut(p);
+                cx.notify();
+            })
+        })
+        .into_any_element()
+    }
+
+    /// Between the page's plate and the one at its right.
+    fn lyrics_size(&self, big: bool, cx: &App) -> gpui::AnyElement {
+        let panels = self.panels.clone();
+        icon_button(
+            "lyrics-size",
+            if big { "Minimize01Icon" } else { "Maximize01Icon" },
+            16.,
+            t(if big { "a11y.shrink_lyrics" } else { "a11y.expand_lyrics" }),
+            cx.theme().muted_foreground,
+            cx,
+            move |_, _, cx| {
+                panels.update(cx, |p, cx| {
+                    p.resize_lyrics();
+                    cx.notify();
+                })
+            },
+        )
+        .into_any_element()
     }
 }
 
@@ -1452,15 +1539,11 @@ impl Render for Shell {
         self.follow_art(window, cx);
         let theme = cx.theme();
         let (bg, fg) = (theme.background, theme.foreground);
-        let muted = theme.muted_foreground;
-        // Material You sets the page in a frame of the sidebar's colour (`.theme-material`).
-        let material = crate::theme::extra(cx).material;
-        let frame = if material { theme.sidebar } else { bg };
+        let frame = backdrop::ground(cx);
         let fill = || StyleRefinement::default().flex_1().min_w_0().min_h_0().flex().flex_col();
         let playing = self.showing.is_some();
         let p = self.panels.read(cx);
-        let (player, show_queue, show_lyrics, big) =
-            (p.player && playing, p.show_queue(), p.show_lyrics(), p.big);
+        let (player, show_lyrics, big) = (p.player && playing, p.show_lyrics(), p.big);
         // Theater covers everything, the titlebar and the bar included: fullscreen means
         // fullscreen. With nothing playing there is nothing to show, and it closes.
         let theater = p.theater;
@@ -1527,6 +1610,17 @@ impl Render for Shell {
         let np = motion::follow("np", player, motion::slow(cx), enter.clone(), false, window, cx);
         // Untabbed, open side panels take their width off the view from `lg` up.
         let np_inset = now::inset(self.panels.read(cx), window);
+        // Enlarged lyrics take the page's plate, and the page is not drawn under them.
+        let words = motion::follow(
+            "words",
+            big && show_lyrics && !player,
+            normal,
+            enter.clone(),
+            false,
+            window,
+            cx,
+        );
+        let covered = np.max(words);
         let np_view = (np > 0.)
             .then(|| now::view(&self.now, &self.np_column, &self.room, &self.panels, window, cx));
         self.video(np, false, window, cx);
@@ -1577,102 +1671,116 @@ impl Render for Shell {
             let at = list.scroll_px_offset_for_scrollbar().y;
             (page_view.entity_id(), list, at)
         });
-        let scrollbar = self.scrolled.as_ref().filter(|_| np < 1.).map(|(page, list, _)| {
-            let (w, x0) = (f32::from(window.viewport_size().width), sidebar::width(window));
-            // Where the side panels start, and the card only where it reaches the bar.
-            let x1 = x0 + detail::page_width(window, cx);
-            let track = f32::from(gpui_component::scroll::Scrollbar::width());
-            let foot = if playing { bar::under_card(x1 - track, x1, window, cx) } else { 0. };
-            scrollbar::over(list, w - x1, foot).id(("page-scrollbar", *page))
-        });
+        let scrollbar = self
+            .scrolled
+            .as_ref()
+            .filter(|_| covered < 1.)
+            .map(|(page, list, _)| scrollbar::over(list, 0., 0.).id(("page-scrollbar", *page)));
 
-        // The side panels slide 32px in from the right as they fade (`fly x: 32`), and back out.
-        let q = motion::follow("queue-panel", show_queue, normal, enter.clone(), false, window, cx);
-        let l =
-            motion::follow("lyrics-panel", show_lyrics, normal, enter.clone(), false, window, cx);
-        // Below the web's `lg`, a panel covers most of the page: a scrim closes it.
-        let narrow = window.viewport_size().width < px(1024.);
-        let scrim = if narrow { q.max(l) } else { 0. };
-        let slide = |t: f32| if still { 0. } else { 32. * (1. - t) };
-
-        // Each panel runs to the window's foot, under the bar's card; where the card is over it,
-        // its content stops above the card (D72).
+        // The plate at the right slides 32px in as it fades (`fly x: 32`), and back out with what
+        // it last held.
         let w = f32::from(window.viewport_size().width);
-        let queue_w = if show_queue { PANEL_W } else { 0. };
-        let lyrics_x0 = if big { sidebar::width(window) } else { w - queue_w - PANEL_W };
-        let lyrics_foot =
-            if playing { bar::under_card(lyrics_x0, w - queue_w, window, cx) } else { 0. };
-        let queue_foot = if playing { bar::under_card(w - PANEL_W, w, window, cx) } else { 0. };
-
-        let lyrics_panel = (l > 0.).then(|| {
-            let panels = self.panels.clone();
-            let toggle = icon_button(
-                "lyrics-size",
-                if big { "Minimize01Icon" } else { "Maximize01Icon" },
-                16.,
-                t(if big { "a11y.shrink_lyrics" } else { "a11y.expand_lyrics" }),
-                muted,
-                cx,
-                move |_, _, cx| {
-                    panels.update(cx, |p, cx| {
-                        p.big = !p.big;
-                        cx.notify();
-                    })
-                },
-            )
-            .size(px(24.));
-            let panel = Self::side_panel(
-                t("lyrics.title"),
-                AnyView::from(self.lyrics_view.clone()),
-                Some(toggle.into_any_element()),
-                cx,
-            )
-            .relative()
-            .left(px(slide(l)))
-            .opacity(l)
-            .pb(px(lyrics_foot));
-            // Enlarged, it covers the page up to the queue panel.
-            if big {
-                panel.flex_1().min_w_0()
-            } else {
-                panel.w(px(PANEL_W)).flex_none()
-            }
-        });
-        let queue_panel = (q > 0.).then(|| {
-            Self::side_panel(t("queue.title"), AnyView::from(self.queue_list.clone()), None, cx)
-                .w(px(PANEL_W))
-                .flex_none()
-                .relative()
-                .left(px(slide(q)))
-                .opacity(q)
-                .pb(px(queue_foot))
-        });
-
-        // The bar rises 64px into place the first time something plays (`in:fly y: 64`); it
-        // leaves at once, as the web's does. Its card floats over the page, clear of a column at
-        // the window's right while there is room, else over it (D72, D80); it narrows to that
-        // room and widens back as the column comes and goes, from the last column it cleared.
-        let beside = now::beside(self.panels.read(cx), window);
-        let last = window.use_keyed_state("card-beside", cx, |_, _| beside);
-        if beside > 0. {
-            last.update(cx, |b, _| *b = beside);
+        let side = frame::side(self.panels.read(cx), playing, w);
+        let last = window.use_keyed_state("side-last", cx, |_, _| frame::Side::Queue);
+        if let Some(s) = side {
+            last.update(cx, |l, _| *l = s);
         }
-        let clear =
-            motion::follow("card-beside", beside > 0., normal, enter.clone(), false, window, cx);
-        let bar_in = motion::follow("bar-in", playing, motion::RISE, enter, false, window, cx);
-        let (x0, w0, _) = bar::card_box(w, 0.);
-        let (x1, w1, _) = bar::card_box(w, *last.read(cx));
-        let (card_x, card_w) =
-            (motion::lerp(x0, x1, clear).round(), motion::lerp(w0, w1, clear).round());
+        let side_t = motion::follow("side-plate", side.is_some(), normal, enter, false, window, cx);
+        let slide = if still { 0. } else { 32. * (1. - side_t) };
+        // With no room beside the page it lies over it, and a scrim closes it.
+        let docks = frame::docks(w);
+        let scrim = if docks { 0. } else { side_t };
+        let shown = *last.read(cx);
+        let side_plate = (side_t > 0.).then(|| {
+            let fill = || StyleRefinement::default().size_full();
+            let body = match shown {
+                frame::Side::Now => {
+                    AnyView::from(self.now_side.clone()).cached(fill()).into_any_element()
+                }
+                frame::Side::Queue => Self::side_panel(
+                    t("queue.title"),
+                    AnyView::from(self.queue_list.clone()),
+                    true,
+                    self.side_close("queue-close", |p| p.queue = false, cx),
+                    cx,
+                )
+                .into_any_element(),
+                frame::Side::Lyrics => Self::side_panel(
+                    t("lyrics.title"),
+                    AnyView::from(self.lyrics_view.clone()),
+                    false,
+                    div()
+                        .flex()
+                        .child(self.lyrics_size(false, cx))
+                        .child(self.side_close("lyrics-close", |p| p.lyrics = false, cx))
+                        .into_any_element(),
+                    cx,
+                )
+                .into_any_element(),
+            };
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .right_0()
+                .w(px(frame::PANEL_W))
+                .left(gpui::auto())
+                .mr(px(-slide))
+                .opacity(side_t)
+                // The page goes on under a plate over it: without this, what it covers still
+                // takes the pointer's hovers.
+                .occlude()
+                .rounded(frame::radius(cx))
+                .border_1()
+                .border_color(frame::hairline(cx))
+                .bg(if docks { frame::plate(cx) } else { bg })
+                .when(!docks, |d| d.shadow_2xl())
+                .child(body)
+        });
+        let words_plate = (words > 0.).then(|| {
+            let tools = div()
+                .flex()
+                .child(self.lyrics_size(true, cx))
+                .child(self.side_close(
+                    "words-close",
+                    |p| {
+                        p.big = false;
+                        p.lyrics = false;
+                    },
+                    cx,
+                ))
+                .into_any_element();
+            div()
+                .absolute()
+                .inset_0()
+                .opacity(words)
+                .occlude()
+                .rounded(frame::radius(cx))
+                .border_1()
+                .border_color(frame::hairline(cx))
+                .bg(frame::plate(cx))
+                .child(Self::side_panel(
+                    t("lyrics.title"),
+                    AnyView::from(self.lyrics_view.clone()),
+                    false,
+                    tools,
+                    cx,
+                ))
+        });
+        // What the plates' corners are cut in moves with the ground's fade.
+        if backdrop::fading() {
+            window.request_animation_frame();
+        }
+        let field = self.top_search.read(cx).place(window).is_some();
+        self.search.update(cx, |s, cx| s.set_top(field, cx));
         let titlebar = self.titlebar(window, cx);
 
-        let main = div()
-            .flex_1()
-            .min_w_0()
-            .relative()
-            .flex()
-            .flex_col()
-            .when(material, |d| d.bg(bg).rounded_tl(px(SHEET_R)))
+        let page_plate = div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left_0()
+            .w(px(frame::page_width(window, cx)))
             .child({
                 let origin = cx.global::<Ui>().hover.read(cx).origin.clone();
                 gpui::canvas(
@@ -1686,39 +1794,65 @@ impl Render for Shell {
                 .size_full()
             })
             // Under a view that covers it all, the page is not drawn at all.
-            .when(np < 1., |d| {
+            .when(covered < 1., |d| {
                 d.child(
                     div()
-                        .flex_1()
-                        .min_h_0()
+                        .absolute()
+                        .inset_0()
+                        .rounded(frame::radius(cx))
+                        .bg(bg)
+                        .opacity(1. - words)
                         .flex()
                         .flex_col()
-                        .relative()
-                        .opacity(arrive)
-                        // Home's header light, under the page so the page stays cached while it
-                        // moves (D58).
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_h_0()
+                                .flex()
+                                .flex_col()
+                                .relative()
+                                .opacity(arrive)
+                                // Home's header light, under the page so the page stays cached
+                                // while it moves (D58).
+                                .when(page == Page::Home, |d| {
+                                    d.child(
+                                        div()
+                                            .absolute()
+                                            .top(px(rise))
+                                            .left_0()
+                                            .size_full()
+                                            .child(AnyView::from(self.home.read(cx).sky.clone())),
+                                    )
+                                })
+                                .child(page_view.cached(fill().relative().top(px(rise)))),
+                        )
+                        // Hovers over the page, under everything that covers it (D24).
+                        .child(hover::layer(&cx.global::<Ui>().hover))
+                        .children(scrollbar)
                         .when(page == Page::Home, |d| {
-                            d.child(
-                                div()
-                                    .absolute()
-                                    .top(px(rise))
-                                    .left_0()
-                                    .size_full()
-                                    .child(AnyView::from(self.home.read(cx).sky.clone())),
-                            )
+                            d.child(AnyView::from(self.home.read(cx).up.clone()))
                         })
-                        .child(page_view.cached(fill().relative().top(px(rise)))),
+                        .when_some(select_bar, |d, bar| d.child(AnyView::from(bar)))
+                        .when_some(now_pill, |d, pill| d.child(AnyView::from(pill)))
+                        .when_some(dock, |d, dock| d.child(AnyView::from(dock))),
                 )
             })
-            // Hovers over the page, under everything that covers it (D24).
-            .when(np < 1., |d| d.child(hover::layer(&cx.global::<Ui>().hover)))
-            .children(scrollbar)
-            .when(np < 1. && page == Page::Home, |d| {
-                d.child(AnyView::from(self.home.read(cx).up.clone()))
+            .when(words <= 0. && np < 1., |d| {
+                d.child(frame::corners(cx)).child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .rounded(frame::radius(cx))
+                        .border_1()
+                        .border_color(frame::hairline(cx)),
+                )
             })
-            .when_some(select_bar.filter(|_| np < 1.), |d, bar| d.child(AnyView::from(bar)))
-            .when_some(now_pill.filter(|_| np < 1.), |d, pill| d.child(AnyView::from(pill)))
-            .when_some(dock.filter(|_| np < 1.), |d, dock| d.child(AnyView::from(dock)))
+            .children(words_plate);
+        let main = div()
+            .flex_1()
+            .min_w_0()
+            .relative()
+            .child(page_plate)
             .when(np > 0., |d| {
                 d.child(
                     div()
@@ -1730,7 +1864,8 @@ impl Render for Shell {
                         .opacity(np)
                         .flex()
                         .flex_col()
-                        .children(np_view),
+                        .children(np_view)
+                        .when(np >= 1., |d| d.child(frame::corners(cx))),
                 )
                 .child(div().absolute().size_0().child(AnyView::from(self.picture.clone())))
                 .child(div().absolute().size_0().child(AnyView::from(self.flash.clone())))
@@ -1742,71 +1877,45 @@ impl Render for Shell {
                         .id("panel-scrim")
                         .absolute()
                         .inset_0()
+                        .rounded(frame::radius(cx))
                         .bg(gpui::black().opacity(0.4 * scrim))
                         .on_click(move |_, _, cx| {
                             panels.update(cx, |p, cx| {
                                 p.queue = false;
-                                p.lyrics = false;
-                                p.big = false;
+                                p.lyrics &= p.big;
                                 cx.notify();
                             })
                         }),
                 )
             })
-            // The panels float over the page rather than squeezing it: lyrics on the left, queue
-            // on the right.
-            .when(lyrics_panel.is_some() || queue_panel.is_some(), |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .bottom_0()
-                        .right_0()
-                        .when(big && l > 0., |d| d.left_0())
-                        .flex()
-                        .children(lyrics_panel)
-                        .children(queue_panel),
-                )
-            })
-            .when(material, |d| d.child(sheet_corner(frame)));
+            .children(side_plate);
 
         self.root(frame, fg, cx)
             .child(crate::probe::mark())
+            .child(div().absolute().inset_0().child(
+                AnyView::from(self.backdrop.clone()).cached(StyleRefinement::default().size_full()),
+            ))
             .child(titlebar)
             .child(
                 div()
                     .flex_1()
                     .min_h_0()
+                    .px(px(frame::GAP))
                     .flex()
+                    .gap(px(frame::GAP))
                     .child(
                         AnyView::from(self.sidebar.clone()).cached(
                             StyleRefinement::default()
-                                .w(px(sidebar::width(window)))
+                                .w(px(sidebar::plate_w(window)))
                                 .h_full()
                                 .flex_none(),
                         ),
                     )
                     .child(main),
             )
-            // Over everything the window draws, the hover layer and the panels included.
-            .when(playing, |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .left(px(card_x))
-                        .bottom(px(bar::CARD_SIDE))
-                        .w(px(card_w))
-                        .h(px(bar::CARD_H))
-                        .opacity(bar_in)
-                        .child(AnyView::from(self.bar.clone()).cached(
-                            StyleRefinement::default().size_full().relative().top(px(if still {
-                                0.
-                            } else {
-                                64. * (1. - bar_in)
-                            })),
-                        )),
-                )
-            })
+            .child(div().flex_none().h(px(frame::FOOT_H)).w_full().child(
+                AnyView::from(self.bar.clone()).cached(StyleRefinement::default().size_full()),
+            ))
             .child(AnyView::from(self.recap_offer.clone()))
             .children(self.panels.read(cx).recap.clone().map(|recap| {
                 div()
@@ -1824,38 +1933,6 @@ impl Render for Shell {
             .child(AnyView::from(self.autoscroll.clone()))
             .child(crate::probe::end())
     }
-}
-
-/// The corner of Material You's page sheet.
-const SHEET_R: f32 = 24.;
-
-/// Material You's page sheet: its top-left corner cut round in the frame's colour, over whatever
-/// the page paints there (a header's wash, Home's light). The sheet's own rounding clips nothing.
-fn sheet_corner(frame: gpui::Hsla) -> impl IntoElement {
-    gpui::canvas(
-        |_, _, _| {},
-        move |b, _, window, _| {
-            let at = |x: f32, y: f32| gpui::point(b.origin.x + px(x), b.origin.y + px(y));
-            let mut path = gpui::PathBuilder::fill();
-            path.move_to(at(0., 0.));
-            path.line_to(at(SHEET_R, 0.));
-            path.arc_to(
-                gpui::point(px(SHEET_R), px(SHEET_R)),
-                px(0.),
-                false,
-                false,
-                at(0., SHEET_R),
-            );
-            path.close();
-            if let Ok(path) = path.build() {
-                window.paint_path(path, frame);
-            }
-        },
-    )
-    .absolute()
-    .top_0()
-    .left_0()
-    .size(px(SHEET_R))
 }
 
 #[cfg(test)]

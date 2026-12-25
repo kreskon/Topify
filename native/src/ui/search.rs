@@ -259,6 +259,8 @@ pub struct SearchPage {
     /// The results' width last laid out, the room the field takes over them, and the field's own.
     width: f32,
     head_h: f32,
+    /// The title bar has room for its field: the page draws none of its own.
+    top: bool,
     field_w: Rc<Cell<f32>>,
     recents: browse::Recents,
     /// Moods & Genres: none until asked for, which waits for the page to show without a search.
@@ -333,6 +335,7 @@ impl SearchPage {
             now,
             width: 0.,
             head_h: 0.,
+            top: true,
             field_w: Default::default(),
             recents,
             moods: None,
@@ -349,6 +352,19 @@ impl SearchPage {
     pub(super) fn run(&mut self, query: String, window: &mut Window, cx: &mut Context<Self>) {
         self.input.update(cx, |s, cx| s.set_value(query, window, cx));
         self.search(cx);
+    }
+
+    /// What is searched, for the title bar's field.
+    pub(super) fn query(&self) -> &str {
+        &self.latest
+    }
+
+    /// Whether the title bar has the field.
+    pub(super) fn set_top(&mut self, top: bool, cx: &mut Context<Self>) {
+        if self.top != top {
+            self.top = top;
+            cx.notify();
+        }
     }
 
     /// A submitted search, on an entry of its own in the way back: Back returns to the previous
@@ -475,7 +491,7 @@ impl SearchPage {
 
     /// The field emptied by hand or by its X: back to the empty page as an entry of its own, the
     /// last query forgotten, as the web's `clearSearch` and its `goto('/search')` leave it.
-    fn clear(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn clear(&mut self, cx: &mut Context<Self>) {
         nav::clear_search(cx);
         self.wipe(cx);
     }
@@ -521,7 +537,9 @@ impl SearchPage {
             }
             self.wipe(cx);
             // Nothing searched: the page is its field, and typing starts at once.
-            self.focus_field(window, cx);
+            if !self.top {
+                self.focus_field(window, cx);
+            }
             return;
         };
         self.cat = Cat::from_key(route.cat);
@@ -716,7 +734,7 @@ impl SearchPage {
                 });
             },
         );
-        let one_line = self.width >= ONE_LINE;
+        let one_line = self.width >= ONE_LINE && !self.top;
         let row = (chips > 0.).then(|| {
             div()
                 .id("search-chips")
@@ -727,6 +745,7 @@ impl SearchPage {
                 .restrict_scroll_to_axis()
                 .track_scroll(&self.chip_scroll)
                 .map(|d| match one_line {
+                    _ if self.top => d.max_w_full(),
                     true => d.min_w_0().ml_4().max_w(px(0.6 * self.width * chips)),
                     false => d.mt_3(),
                 })
@@ -750,33 +769,35 @@ impl SearchPage {
             .pt(px(FIELD_PAD))
             .pb(px(FIELD_PAD))
             .when(one_line, |d| d.flex().items_center())
-            .child(
-                suggest::keys(div().id("search-field").relative(), cx)
-                    .flex_1()
-                    .min_w(px(280.))
-                    .max_w(px(880.))
-                    .child(
-                        canvas(
-                            move |b, _, _| measured.set(f32::from(b.size.width)),
-                            |_, _, _, _| {},
+            .when(!self.top, |d| {
+                d.child(
+                    suggest::keys(div().id("search-field").relative(), cx)
+                        .flex_1()
+                        .min_w(px(280.))
+                        .max_w(px(880.))
+                        .child(
+                            canvas(
+                                move |b, _, _| measured.set(f32::from(b.size.width)),
+                                |_, _, _, _| {},
+                            )
+                            .absolute()
+                            .size_full(),
                         )
-                        .absolute()
-                        .size_full(),
-                    )
-                    .children(suggest::panel(&self.typeahead, panel_w, false, cx))
-                    .child(
-                        Input::new(&self.input)
-                            .rounded(theme::radius_4xl())
-                            // Not `h`: the kit's Input takes that as a multi-line box's height.
-                            .min_h(px(FIELD_H))
-                            .pl_4()
-                            .pr_2()
-                            .bg(card)
-                            .text_base()
-                            .prefix(icon("Search01Icon").size_5().mr_2().text_color(muted))
-                            .when(typed, |i| i.suffix(clear)),
-                    ),
-            )
+                        .children(suggest::panel(&self.typeahead, panel_w, false, cx))
+                        .child(
+                            Input::new(&self.input)
+                                .rounded(theme::radius_4xl())
+                                // Not `h`: the kit's Input takes that as a multi-line box's height.
+                                .min_h(px(FIELD_H))
+                                .pl_4()
+                                .pr_2()
+                                .bg(card)
+                                .text_base()
+                                .prefix(icon("Search01Icon").size_5().mr_2().text_color(muted))
+                                .when(typed, |i| i.suffix(clear)),
+                        ),
+                )
+            })
             .children(row)
     }
 
@@ -1077,7 +1098,12 @@ impl Render for SearchPage {
             cx,
         );
         let under = on && self.width < ONE_LINE;
-        let head_h = FIELD_H + 2. * FIELD_PAD + if under { CHIPS_H } else { 0. };
+        let head_h = match self.top {
+            // The chips alone, once there is a search.
+            true if on => CHIPS_H + FIELD_PAD,
+            true => FIELD_PAD,
+            false => FIELD_H + 2. * FIELD_PAD + if under { CHIPS_H } else { 0. },
+        };
         if head_h != self.head_h {
             self.head_h = head_h;
             self.list.splice(0..1, 1);
@@ -1110,7 +1136,7 @@ impl Render for SearchPage {
                     cx.processor(|this, ix, window, cx| this.row(ix, window, cx)),
                 )
                 .size_full()
-                .pb(px(super::BAR_H)),
+                .pb(px(crate::ui::frame::PAGE_END)),
             )
             .child(
                 div()

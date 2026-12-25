@@ -178,7 +178,9 @@ pub fn go(page: Page, cx: &mut App) {
         }
     });
     panels.update(cx, |p, cx| {
-        if p.player {
+        // The enlarged lyrics have the page's plate: going anywhere puts the page back on it.
+        if p.player || p.big {
+            p.lyrics &= !p.big || p.player;
             p.set_player(false);
             cx.notify();
         }

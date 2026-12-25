@@ -276,6 +276,7 @@
 		"no_channels": "YouTube did not return any selectable channels."
 	},
 	"sidebar": {
+		"sections": "Sections",
 		"your_library": "Your library",
 		"pinned": "Pinned",
 		"recent": "Recently played",
@@ -1000,6 +1001,8 @@
 			"sidebar_customize": "Customize",
 			"player_album": "Album and year under the title",
 			"player_album_hint": "Shows the song's album and release year after the artists. Clicking the album opens it. New layout only.",
+			"window_backdrop": "Cover glow behind the window",
+			"window_backdrop_hint": "The playing track's cover, blurred, lights the window behind the panels.",
 			"artwork_background": "Artwork background",
 			"artwork_background_hint": "Tint the player view with the playing track's cover, blurred. Off leaves it plain.",
 			"enhanced_lyrics": "Enhanced Lyrics",
