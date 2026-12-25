@@ -2,7 +2,8 @@
 //! beside it, in a folder of its own, so without this people keep two Topifys.
 //!
 //! Not the setup's job: a copy that cannot start must leave the classic app working. It goes on the
-//! second start whose window stayed up ([`after_start`]). Its profile is this app's too and stays.
+//! second start whose window stayed up ([`after_start`]), or on the first when the classic app's own
+//! updater brought this one. Its profile is this app's too and stays.
 //!
 //! In order: every shortcut to the classic exe is made ours, then its uninstaller runs with
 //! `/UPDATE`, which keeps shortcuts and the login entry (it deletes both without it). Stopped half
@@ -38,10 +39,17 @@ pub fn after_start(state: std::sync::Arc<topify_core::state::AppState>) {
     std::thread::spawn(move || {
         std::thread::sleep(UP_FOR);
         let db = &state.db;
-        if db.get_setting(RAN_KEY).is_none() {
-            return db.set_setting(RAN_KEY, "1");
+        // The user pressed Update in the classic app: its pin and shortcuts must not open 1.x, which
+        // would only offer the same update again.
+        let updated = std::env::args().any(|a| a == "--from-classic");
+        let ran = db.get_setting(RAN_KEY).is_some();
+        if !ran {
+            db.set_setting(RAN_KEY, "1");
         }
-        if db.get_setting(FRONT_KEY).is_some() || !crate::version().contains('-') {
+        if !ran && !updated {
+            return;
+        }
+        if updated || db.get_setting(FRONT_KEY).is_some() || !crate::version().contains('-') {
             if let Err(e) = run() {
                 tracing::warn!("the classic app stays: {e}");
             }

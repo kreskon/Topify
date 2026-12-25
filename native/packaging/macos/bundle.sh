@@ -27,6 +27,8 @@ work="$(mktemp -d)"
 APP="$work/Topify.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/topify-native" "$BIN/topify-login" "$APP/Contents/MacOS/"
+# The classic app's updater puts this bundle in its place and starts the binary it was itself.
+ln -s topify-native "$APP/Contents/MacOS/topify-app"
 cp "$ROOT/assets/icons/icon.icns" "$APP/Contents/Resources/icon.icns"
 sed "s/@VERSION@/$VERSION/g" "$HERE/Info.plist" > "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist"

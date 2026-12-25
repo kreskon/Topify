@@ -39,12 +39,22 @@ InstallDirRegKey HKCU "${UNINST_KEY}" "InstallLocation"
 !define MUI_UNICON "${ICON}"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
 Var Update
+Var Passive
+
+; The classic (Tauri) app's updater runs a setup with /P /R /UPDATE: its progress on screen, nothing to
+; press, and the app started at the end.
+Function SkipIfPassive
+  ${If} $Passive == 1
+    Abort
+  ${EndIf}
+FunctionEnd
 
 ; The running app's exe cannot be opened for writing. An update starts the setup just before the
 ; app quits, so a silent run waits up to 30 s for it; run by hand with the app open, it asks.
@@ -93,6 +103,13 @@ Function .onInit
   ${IfNot} ${Errors}
     StrCpy $Update 1
   ${EndIf}
+  StrCpy $Passive 0
+  ClearErrors
+  ${GetOptions} $R0 "/P" $R1
+  ${IfNot} ${Errors}
+    StrCpy $Passive 1
+    SetAutoClose true
+  ${EndIf}
 FunctionEnd
 
 ; Every file of the build, here and in the uninstaller below: a new one goes in both lists.
@@ -129,7 +146,10 @@ Section
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
   WriteRegDWORD HKCU "${UNINST_KEY}" "EstimatedSize" $0
 
-  ${If} $Update == 1
+  ; Told when the classic app's updater brought it: that app goes on this start (takeover.rs).
+  ${If} $Passive == 1
+    Exec '"$INSTDIR\${EXE}" --from-classic'
+  ${ElseIf} $Update == 1
     Exec '"$INSTDIR\${EXE}"'
   ${EndIf}
 SectionEnd

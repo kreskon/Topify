@@ -3380,3 +3380,15 @@ and the aura card is Home's weakest.
 **Dropped:** that banner; the primary's wash behind the title.
 **Binds:** a page with a search field as its subject hides the titlebar's (`topbar.rs`, `on_page`). Nothing
 stores an artist only searched for. A list YouTube pages keeps loading as it scrolls; it does not stop at the first page.
+
+### D156. Topify 1.0 goes straight to 2.0 through its own updater (2026-12-26)
+Replaces D142's rule on `latest.json` and D139's "nobody goes straight here", for Topify only.
+- Topify 1.0.0 and 1.0.1 already copy the web app's theme, pins and signed-out library into the
+  database (`auto_backup_web_prefs`), so no version in between is needed. A stable release's
+  `latest.json` offers that release under the bare keys the Tauri updater reads.
+- On Windows that updater runs the setup with `/P /R /UPDATE`: the setup shows its progress, asks
+  nothing and starts the app with `--from-classic`. The classic app is then uninstalled on that first
+  good start: its taskbar pin would open 1.x again, which would offer the same update.
+- On macOS the updater starts the binary it was, so the bundle keeps `topify-app` as a link.
+- There is no share of users to raise: Latest is offered to everyone at once.
+**Binds:** `auto_backup_web_prefs` stays readable while anyone may still be on 1.x.
