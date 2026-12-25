@@ -744,6 +744,8 @@ impl Sidebar {
         let bare = |s: &str| s.strip_prefix("VL").unwrap_or(s).to_owned();
         id.as_deref().is_some_and(|id| bare(id) == bare(&item.id))
             || (item.kind == "album" && name.as_deref() == Some(item.title.as_str()))
+            // Kept on this machine: its queue has only the name the engine gives it.
+            || (item.id == ON_REPEAT_ID && id.is_none() && name.as_deref() == Some("On Repeat"))
     }
 
     /// Fold to the rail or open again (Ctrl+B). Under the web's `lg` it is always the rail.
