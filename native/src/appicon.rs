@@ -79,6 +79,18 @@ pub fn logo() -> ImageSource {
     }
 }
 
+/// The title bar's: the mark alone, without the icon's dark disc; a picture of the user's as it is.
+pub fn mark() -> ImageSource {
+    static OURS: LazyLock<Arc<gpui::Image>> = LazyLock::new(|| {
+        let png = include_bytes!("../../assets/icons/mark.png");
+        Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, png.to_vec()))
+    });
+    match picked() {
+        Some(p) => ImageSource::Render(p.logo.clone()),
+        None => ImageSource::Image(OURS.clone()),
+    }
+}
+
 /// Why a picture was not taken.
 #[derive(Debug)]
 pub enum Refused {

@@ -489,7 +489,7 @@ impl Shell {
                 .h_full()
                 .flex()
                 .items_center()
-                .child(img(crate::appicon::logo()).size_6().ml_4().mr_3().flex_none())
+                .child(img(crate::appicon::mark()).size_5().ml_4().mr_3().flex_none())
                 .child(plain(
                     "title-back",
                     "ArrowLeft01Icon",
