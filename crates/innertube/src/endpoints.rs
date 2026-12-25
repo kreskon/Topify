@@ -7,6 +7,7 @@ use std::time::Duration;
 use futures_util::future::join_all;
 use serde::Serialize;
 
+use crate::ailist;
 use crate::blocklist;
 use crate::clients::YouTubeClient;
 use crate::ctoken;
@@ -36,9 +37,6 @@ pub const FILTER_ARTIST: &str = "EgWKAQIgAWoKEAkQChAFEAMQBA%3D%3D";
 /// search understands it.
 pub const FILTER_LIVE_NOW: &str = "EgJAAQ%3D%3D";
 pub const FILTER_COMMUNITY_PLAYLIST: &str = "EgeKAQQoAEABagoQAxAEEAoQCRAF";
-/// The `params` on a personal mix card's Play button (`watchPlaylistEndpoint` on Home, read live
-/// 2026-12-05): with them `/next` deals a run of the mix, as YouTube Music's own Play does.
-pub const MIX_PLAY_PARAMS: &str = "wAEB";
 
 /// A comment's like/unlike/dislike/undislike and delete: `{context, actions: [<token>]}`.
 pub const COMMENT_ACTION_PATH: &str = "comment/perform_comment_action";
@@ -136,19 +134,22 @@ impl InnerTube {
         }
     }
 
-    // --- blocked artists (user list, empty by default) -----------------------------------------
+    // --- blocked artists (user list, empty by default) and the AI filter (off by default) -------
     //
     // Same boundary and the same reason as "hide music videos", but a narrower set of surfaces:
     // only what YouTube generates. A playlist, an album, a search and the history are things the
     // user asked for by name, and silently dropping rows out of them is a bug, not a feature.
-    // See plan 046.
+    // See plan 046. The AI filter also folds search and other people's playlists, but on screen,
+    // behind a "hidden, show" line, so those rows arrive here whole (`InnerTube::ai_song`).
 
     fn drop_blocked_songs(&self, items: &mut Vec<SongItem>, keep: Option<&str>) {
         blocklist::retain_songs(items, &self.blocked(), keep);
+        ailist::retain_songs(items, &self.ai(), keep);
     }
 
     fn drop_blocked_cards(&self, items: &mut Vec<BrowseItem>) {
         blocklist::retain_cards(items, &self.blocked());
+        ailist::retain_cards(items, &self.ai());
     }
 
     /// Search songs only (`FILTER_SONG`). context/08.
@@ -176,7 +177,7 @@ impl InnerTube {
         // Not a filter on the rows, a refusal to ask: with music videos hidden there is no such
         // thing as a video search, and the caller's shelf disappears on an empty list.
         if self.hide_videos() {
-            return Ok(SearchResult { items: Vec::new() });
+            return Ok(SearchResult { items: Vec::new(), continuation: None });
         }
         // No history: the search page already recorded this query with its other two searches.
         let value = self.search_raw(metadata_client, query, Some(FILTER_VIDEO), false).await?;
@@ -226,7 +227,7 @@ impl InnerTube {
         client: &YouTubeClient,
         query: &str,
         category: &str,
-    ) -> Result<Vec<BrowseItem>, Error> {
+    ) -> Result<browse::SearchCards, Error> {
         let filter = match category {
             "albums" => FILTER_ALBUM,
             "artists" => FILTER_ARTIST,
@@ -236,6 +237,44 @@ impl InnerTube {
         // No history: "Show more" repeats the query the search page already recorded.
         let value = self.search_raw(client, query, Some(filter), false).await?;
         Ok(browse::parse_search_cards(&value))
+    }
+
+    /// The next page of [`Self::search_songs`] or [`Self::search_videos`], by its `continuation`:
+    /// YouTube hands a filtered search out 20 rows at a time.
+    pub async fn more_songs(
+        &self,
+        client: &YouTubeClient,
+        token: &str,
+    ) -> Result<SearchResult, Error> {
+        let mut r = metadata::parse_search(&self.search_continuation(client, token).await?);
+        self.drop_video_songs(&mut r.items);
+        Ok(r)
+    }
+
+    /// The next page of [`Self::search_cards`].
+    pub async fn more_cards(
+        &self,
+        client: &YouTubeClient,
+        token: &str,
+    ) -> Result<browse::SearchCards, Error> {
+        Ok(browse::parse_search_cards(&self.search_continuation(client, token).await?))
+    }
+
+    /// `search` with a paging token, in the query as every `ctoken` is. Anonymous, for the token of
+    /// a search that recorded no history; it names no query, so nothing here can reach one either.
+    async fn search_continuation(
+        &self,
+        client: &YouTubeClient,
+        token: &str,
+    ) -> Result<serde_json::Value, Error> {
+        #[derive(Serialize)]
+        struct Body {
+            context: Context,
+        }
+        let enc = urlencoding::encode(token);
+        let path = format!("search?ctoken={enc}&continuation={enc}&type=next");
+        let body = Body { context: self.context_anonymous(client) };
+        self.post(&path, client, &body, /* set_login */ false).await
     }
 
     /// Broadcasts on air for `query`, from YouTube's search with its Live filter (#424). `client`
@@ -248,8 +287,8 @@ impl InnerTube {
     ) -> Result<Vec<browse::LiveVideo>, Error> {
         let value = self.search_raw(client, query, Some(FILTER_LIVE_NOW), false).await?;
         let mut live = browse::parse_live_search(&value);
-        let blocked = self.blocked();
-        live.retain(|l| !blocked.blocks_card(&l.item));
+        let (blocked, ai) = (self.blocked(), self.ai());
+        live.retain(|l| !blocked.blocks_card(&l.item) && ai.card(&l.item) != ailist::Ai::Hide);
         Ok(live)
     }
 
@@ -263,18 +302,6 @@ impl InnerTube {
         video_id: Option<&str>,
         playlist_id: Option<&str>,
     ) -> Result<NextResult, Error> {
-        self.next_with_params(metadata_client, video_id, playlist_id, None).await
-    }
-
-    /// [`InnerTube::next`] with a watch endpoint's `params`, the part that says what kind of play
-    /// it is (e.g. [`MIX_PLAY_PARAMS`]).
-    pub async fn next_with_params(
-        &self,
-        metadata_client: &YouTubeClient,
-        video_id: Option<&str>,
-        playlist_id: Option<&str>,
-        params: Option<&str>,
-    ) -> Result<NextResult, Error> {
         #[derive(Serialize)]
         #[serde(rename_all = "camelCase")]
         struct NextBody {
@@ -283,15 +310,12 @@ impl InnerTube {
             video_id: Option<String>,
             #[serde(skip_serializing_if = "Option::is_none")]
             playlist_id: Option<String>,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            params: Option<String>,
             is_audio_only: bool,
         }
         let body = NextBody {
             context: self.context_for(metadata_client),
             video_id: video_id.map(str::to_owned),
             playlist_id: playlist_id.map(str::to_owned),
-            params: params.map(str::to_owned),
             is_audio_only: true,
         };
         let value = self.post("next", metadata_client, &body, true).await?;
@@ -1284,22 +1308,6 @@ impl InnerTube {
         self.edit_playlist_actions(client, playlist_id, actions).await
     }
 
-    /// Move a video in a playlist before another video (or to the end if successor is None).
-    pub async fn playlist_move(
-        &self,
-        client: &YouTubeClient,
-        playlist_id: &str,
-        set_video_id: &str,
-        before_set_video_id: Option<&str>,
-    ) -> Result<(), Error> {
-        self.edit_playlist_actions(
-            client,
-            playlist_id,
-            vec![move_video_action(set_video_id, before_set_video_id)],
-        )
-        .await
-    }
-
     /// Store a sort order on a playlist you own, so every other client on the account shows the
     /// list the same way. context/01 `browse/edit_playlist`.
     ///
@@ -2158,24 +2166,6 @@ mod tests {
         assert!(it.is_logged_in(), "and the session is untouched");
     }
 
-    // --- next: a watch endpoint's params ride along only when asked for ---
-
-    #[tokio::test]
-    async fn next_with_params_sends_them_and_plain_next_sends_none() {
-        let server = MockServer::start(|_| (200, "{}".to_owned()));
-        let it = it_against(&server, false);
-        it.next_with_params(&web(), None, Some("RDTMAKx"), Some(MIX_PLAY_PARAMS)).await.unwrap();
-        it.next(&web(), None, Some("RDTMAKx")).await.unwrap();
-
-        let sent = server.requests();
-        let body = |i: usize| serde_json::from_str::<serde_json::Value>(&sent[i].body).unwrap();
-        assert!(sent.iter().all(|r| r.path.starts_with("/youtubei/v1/next")));
-        assert_eq!(body(0)["playlistId"], "RDTMAKx");
-        assert_eq!(body(0)["params"], "wAEB", "what YouTube Music's mix Play button sends");
-        assert!(body(0).get("videoId").is_none(), "a mix opens with no seed track");
-        assert!(body(1).get("params").is_none(), "plain next is unchanged");
-    }
-
     /// A refusal comes back as the HTTP error it was, never as an expired session.
     fn is_plain_refusal(e: &Error) -> bool {
         is_refusal(e) && !matches!(e, Error::SessionExpired)
@@ -2323,6 +2313,23 @@ mod tests {
             assert!(server.requests().iter().all(as_account));
             no_heal(&it).await;
         }
+    }
+
+    /// A search's next page: YouTube's shape for it (`musicShelfContinuation`), and never sent as
+    /// the account, as the page before it was not.
+    #[tokio::test]
+    async fn a_search_goes_on_anonymously_from_its_token() {
+        const PAGE_2: &str = include_str!("../tests/fixtures/search_videos_page2.json");
+        let server = MockServer::start(|_| (200, PAGE_2.to_owned()));
+        let it = it_against(&server, true);
+        let page = it.more_songs(&web(), "tok=2").await.unwrap();
+        assert_eq!(page.items.len(), 2);
+        assert!(page.items.iter().all(|s| s.is_video && s.duration.is_some()), "{:?}", page.items);
+        assert_eq!(page.continuation.as_deref(), Some("PAGE3_TOKEN"));
+        let sent = server.requests();
+        assert_eq!(sent.len(), 1);
+        assert!(!as_account(&sent[0]));
+        assert!(sent[0].path.contains("search?ctoken=tok%3D2&continuation=tok%3D2"));
     }
 
     /// A token goes back the way it came: issued to an anonymous read, it is sent anonymously
