@@ -25,7 +25,7 @@ fn card_w(side: f32) -> Div {
         .flex()
         .flex_col()
         .gap_2()
-        .child(Skeleton::new().size(px(side)).rounded(theme::radius_lg()))
+        .child(Skeleton::new().size(px(side)).rounded(theme::radius_md()))
         .child(
             div()
                 .flex()
@@ -52,7 +52,7 @@ pub fn wide(rows: usize, cols: usize, width: f32, words: bool) -> Div {
             .flex()
             .flex_col()
             .gap_2()
-            .child(Skeleton::new().w(px(w)).h(px(w * 9. / 16.)).rounded(theme::radius_lg()))
+            .child(Skeleton::new().w(px(w)).h(px(w * 9. / 16.)).rounded(theme::radius_md()))
             .when(words, |d| {
                 d.child(Skeleton::new().h(px(14.)).w(relative(0.75)).rounded(theme::radius_md()))
                     .child(Skeleton::new().h_3().w(relative(0.5)).rounded(theme::radius_md()))
@@ -75,7 +75,7 @@ pub fn detail(thumbs: bool, rows: usize) -> Div {
     let side = 112.;
     let line = |h: f32, w: f32| Skeleton::new().h(px(h)).w(px(w)).rounded(theme::radius_md());
     let pill = |w: f32| Skeleton::new().h(px(40.)).w(px(w)).rounded(theme::radius_4xl());
-    let art = Skeleton::new().size(px(side)).flex_none().rounded(theme::radius_xl());
+    let art = Skeleton::new().size(px(side)).flex_none().rounded(theme::radius_md());
     div()
         .child(
             div()
@@ -138,7 +138,7 @@ pub fn artist(hero: f32) -> Div {
 pub fn stats(cols: u16) -> Div {
     div()
         .pt_6()
-        .child(Skeleton::new().h_16().w(px(288.)).rounded(theme::radius_lg()))
+        .child(Skeleton::new().h_16().w(px(288.)).rounded(theme::radius_md()))
         .child(Skeleton::new().mt_4().h_4().w(px(224.)).rounded(theme::radius_md()))
         .child(
             div()
@@ -146,14 +146,14 @@ pub fn stats(cols: u16) -> Div {
                 .grid()
                 .grid_cols(cols)
                 .gap_3()
-                .children((0..4).map(|_| Skeleton::new().h(px(84.)).rounded(theme::radius_2xl()))),
+                .children((0..4).map(|_| Skeleton::new().h(px(84.)).rounded(theme::radius_xl()))),
         )
-        .child(Skeleton::new().mt_12().h(px(224.)).rounded(theme::radius_2xl()))
+        .child(Skeleton::new().mt_12().h(px(224.)).rounded(theme::radius_xl()))
 }
 
 /// The band over Library ▸ Songs and Uploads (`h-36 rounded-2xl` in `LibrarySongs.svelte`).
 pub fn band() -> Div {
-    div().pb_4().child(Skeleton::new().h(px(144.)).rounded(theme::radius_2xl()))
+    div().pb_4().child(Skeleton::new().h(px(144.)).rounded(theme::radius_xl()))
 }
 
 /// A song row: the cover unless `thumb` is off, title over artists, the length.

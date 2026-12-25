@@ -156,7 +156,7 @@ pub(super) fn ghost_card(song: &SongItem, cx: &App) -> Div {
         .gap_2()
         .p_1p5()
         .pr_3()
-        .rounded(crate::theme::radius_lg())
+        .rounded(crate::theme::radius_md())
         .border_1()
         .border_color(theme.border)
         // Solid over the rows it passes, as the Now playing pill.

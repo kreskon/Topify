@@ -424,7 +424,7 @@ fn bar(bar: Bar, flow: Flow, page: WeakEntity<DetailPage>, window: &Window, cx: 
                 // Clicks and the wheel stay with the bar, never the row under it.
                 .occlude()
                 .max_w(px(704.))
-                .rounded(theme::radius_2xl())
+                .rounded(theme::radius_xl())
                 .border_1()
                 .border_color(border)
                 .bg(fill)

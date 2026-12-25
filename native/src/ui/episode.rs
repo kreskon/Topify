@@ -258,7 +258,7 @@ fn panel(pop: Entity<PopoverState>, cx: &mut App) -> AnyElement {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .rounded(theme::radius_lg())
+                    .rounded(theme::radius_md())
                     .bg(theme.accent.opacity(h.t))
                     .cursor_pointer()
                     .on_click(move |_, window, cx| {

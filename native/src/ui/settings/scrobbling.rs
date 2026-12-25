@@ -1477,7 +1477,7 @@ impl Settings {
             .flex_none()
             .flex()
             .flex_col()
-            .rounded(theme::radius_2xl())
+            .rounded(theme::radius_xl())
             .border_1()
             .border_color(border)
             .bg(cx.theme().muted.opacity(0.3))

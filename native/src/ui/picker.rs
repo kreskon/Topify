@@ -219,7 +219,7 @@ impl Picker {
                 .flex()
                 .items_center()
                 .gap_3()
-                .rounded(theme::radius_lg())
+                .rounded(theme::radius_md())
                 .cursor_pointer()
                 .when(h.t > 0., |d| d.bg(wash.opacity(h.t)))
                 .child(tick(ticked, cx))
@@ -353,7 +353,7 @@ impl Picker {
                 .flex()
                 .items_center()
                 .gap_3()
-                .rounded(theme::radius_lg())
+                .rounded(theme::radius_md())
                 .cursor_pointer()
                 .when(h.t > 0., |d| d.bg(theme.accent.opacity(h.t)))
                 .child(
@@ -575,7 +575,7 @@ fn dupes_action(
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded(theme::radius_lg())
+                    .rounded(theme::radius_md())
                     .bg(icon_fill)
                     .child(widgets::icon(icon).size(px(16.)).text_color(ink)),
             )

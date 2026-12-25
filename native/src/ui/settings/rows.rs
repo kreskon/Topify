@@ -370,7 +370,7 @@ pub(super) fn inset(cx: &App) -> Div {
         .items_center()
         .justify_between()
         .gap_2()
-        .rounded(theme::radius_lg())
+        .rounded(theme::radius_md())
         .bg(cx.theme().muted.opacity(0.6))
         .py(px(6.))
         .pl_3()

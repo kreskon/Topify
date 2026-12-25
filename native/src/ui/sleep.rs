@@ -417,7 +417,7 @@ impl Panel {
         } else {
             div().text_xl().line_height(px(26.)).child(t("player.sleep_timer_ask"))
         };
-        let radius = theme::radius_lg();
+        let radius = theme::radius_md();
         div()
             .relative()
             .h(px(HEAD_H))
@@ -550,7 +550,7 @@ fn song_row(timer: Timer, window: &mut Window, cx: &mut App) -> Option<AnyElemen
                 .flex()
                 .items_center()
                 .gap_2p5()
-                .rounded(theme::radius_lg())
+                .rounded(theme::radius_md())
                 .bg(motion::mix(theme.accent.opacity(h.t), primary.opacity(0.14), picked))
                 .cursor_pointer()
                 .on_click(move |_, _, cx| match on {

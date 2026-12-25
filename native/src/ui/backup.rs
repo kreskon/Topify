@@ -467,7 +467,7 @@ impl BackupDialog {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded(theme::radius_lg())
+                        .rounded(theme::radius_md())
                         .bg(tile_bg)
                         .when(!present, |d| d.opacity(0.5))
                         .child(icon(kind_icon(kind)).size(px(18.)).text_color(tile_ink)),
@@ -500,7 +500,7 @@ impl BackupDialog {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded(px(5.))
+                        .rounded(theme::radius_sm())
                         .border_1()
                         .border_color(check_border)
                         .bg(check_bg)
@@ -551,7 +551,7 @@ impl BackupDialog {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded(theme::radius_2xl())
+                        .rounded(theme::radius_xl())
                         .bg(muted_bg)
                         .child(icon("FolderOpenIcon").size(px(24.)).text_color(muted)),
                 )
@@ -601,7 +601,7 @@ impl BackupDialog {
                 .gap_3()
                 .px_3()
                 .py_2()
-                .rounded(theme::radius_lg())
+                .rounded(theme::radius_md())
                 .bg(accent.opacity(if busy { 0. } else { h.t }))
                 .when(!busy, |d| {
                     d.cursor_pointer().on_click(move |_, window, cx| {

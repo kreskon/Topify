@@ -801,7 +801,7 @@ impl Channels {
                 .gap_3()
                 .px_3()
                 .py(px(10.))
-                .rounded(theme::radius_lg())
+                .rounded(theme::radius_md())
                 .when(idle, |d| d.cursor_pointer())
                 .when(!idle && !switching, |d| d.opacity(0.6))
                 .when(t_hover > 0., |d| d.bg(wash.opacity(t_hover)))

@@ -521,7 +521,7 @@ impl Render for Ghost {
         let theme = cx.theme();
         face_el(&self.face, cx)
             .w(self.w)
-            .rounded(theme::radius_lg())
+            .rounded(theme::radius_md())
             .border_1()
             .border_color(theme.button_primary.opacity(0.5))
             .bg(theme::extra(cx).card)

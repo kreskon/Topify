@@ -520,10 +520,11 @@ impl Palette {
         let lit = cx.theme().foreground.opacity(0.1);
         div()
             .id(id)
+            .cursor_pointer()
             .flex()
             .items_center()
             .px_2()
-            .rounded(theme::radius_lg())
+            .rounded(theme::radius_md())
             .text_sm()
             .when(on, |d| d.bg(lit))
             .on_mouse_move(cx.listener(move |this, _, _, cx| this.light(k, cx)))

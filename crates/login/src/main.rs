@@ -338,7 +338,11 @@ fn profile_dir() -> Option<PathBuf> {
     if cfg!(target_os = "macos") {
         return None;
     }
-    let dir = dirs::data_local_dir()?.join("com.kreskon.topify");
+    // A copy on data of its own signs in on a profile of its own: "Add account" clears this one.
+    let dir = match std::env::var_os("TOPIFY_DATA_DIR") {
+        Some(own) => PathBuf::from(own).join("webview"),
+        None => dirs::data_local_dir()?.join("com.kreskon.topify"),
+    };
     std::fs::create_dir_all(&dir).ok()?;
     Some(dir)
 }

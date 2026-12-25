@@ -279,6 +279,8 @@ impl RenderOnce for Checkbox {
                 })
             })
             .h_flex()
+            // TOPIFY: the pointer over what can be pressed.
+            .when(!self.disabled, |this| this.cursor_pointer())
             .gap_2()
             .items_start()
             .line_height(relative(1.))

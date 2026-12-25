@@ -601,7 +601,7 @@ impl Effects {
                 .flex()
                 .items_center()
                 .gap_2()
-                .rounded(theme::radius_lg())
+                .rounded(theme::radius_md())
                 .border_1()
                 .when(dashed, |d| d.border_dashed())
                 .border_color(border)
@@ -945,7 +945,7 @@ impl Effects {
                         .flex()
                         .items_center()
                         .gap(px(10.))
-                        .rounded(theme::radius_lg())
+                        .rounded(theme::radius_md())
                         .border_1()
                         .border_color(border)
                         .px(px(10.))
@@ -1025,7 +1025,7 @@ impl Effects {
         );
         if fine_open {
             let mut fine =
-                div().mt_3().flex().flex_col().gap_5().rounded(theme::radius_lg()).bg(well).p_3();
+                div().mt_3().flex().flex_col().gap_5().rounded(theme::radius_md()).bg(well).p_3();
             for (j, (label, hint)) in FINE_KEYS.iter().enumerate() {
                 let k = FINE + j;
                 fine = fine.child(

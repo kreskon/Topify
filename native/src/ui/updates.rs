@@ -335,7 +335,7 @@ impl Render for Banner {
                 .gap_3()
                 .pl_4()
                 .pr_2()
-                .rounded(crate::theme::radius_lg())
+                .rounded(crate::theme::radius_md())
                 .border_1()
                 .border_color(theme.border)
                 // Opaque: it floats over covers and the bar (D47).

@@ -22,7 +22,6 @@ use gpui::{
 use gpui_base::Easing;
 use gpui_component::button::ButtonVariants as _;
 use gpui_component::menu::{ContextMenuExt as _, DropdownMenu as _};
-use gpui_component::tab::TabBar;
 use gpui_component::tooltip::Tooltip;
 use gpui_component::{ActiveTheme as _, Icon, Sizable as _};
 use innertube::{Rating, SongItem};
@@ -56,18 +55,21 @@ pub(super) const COVER_KEY: &str = "native_cover_lyric";
 /// How long the volume level stays on the cover after the wheel stops.
 pub(super) const LEVEL_HOLD: Duration = Duration::from_secs(1);
 
-/// The stage shows from `md` up; narrower, the tabs take the whole view.
-fn has_stage(window: &Window) -> bool {
-    window.viewport_size().width >= px(768.)
+/// The view's width: the window's less the library, and the plate at the right where it docks.
+fn view_w(p: &Panels, window: &Window) -> f32 {
+    let w = f32::from(window.viewport_size().width);
+    w - super::sidebar::width_in(w) - GAP - inset(p, window)
 }
 
-/// The tabs column: `md:w-[22rem] xl:w-[26rem]`.
-fn column_w(window: &Window) -> f32 {
-    if window.viewport_size().width >= px(1280.) {
-        416.
-    } else {
-        352.
-    }
+/// The stage shows where the cover keeps a useful size beside the tabs; narrower, the tabs take
+/// the whole view.
+fn has_stage(p: &Panels, window: &Window) -> bool {
+    view_w(p, window) >= 680.
+}
+
+/// The tabs' plate: a third of the view, within what its rows need and what a line reads at.
+fn column_w(p: &Panels, window: &Window) -> f32 {
+    (view_w(p, window) * 0.38).clamp(376., 448.)
 }
 
 /// The stage's side padding: `px-6 lg:px-10`.
@@ -107,7 +109,7 @@ pub(super) fn inset(p: &Panels, window: &Window) -> f32 {
 /// lyrics, or a window under `md`, leave the tabs alone.
 pub(super) fn parts(p: &Panels, window: &Window) -> (bool, bool) {
     let tabbed = !p.untabbed;
-    (!tabbed || (!p.big && has_stage(window)), tabbed)
+    (!tabbed || (!p.big && has_stage(p, window)), tabbed)
 }
 
 /// The cover's side. New layout: whichever is smaller of the stage's width and the height the
@@ -116,16 +118,17 @@ pub(super) fn parts(p: &Panels, window: &Window) -> (bool, bool) {
 /// 75%.
 pub(super) fn art_side(window: &Window, p: &Panels) -> f32 {
     let vp = window.viewport_size();
-    let (w, h) = (f32::from(vp.width), f32::from(vp.height));
-    let view = w - super::sidebar::width_in(w) - GAP - inset(p, window);
-    let column = if parts(p, window) == (true, true) { column_w(window) } else { 0. };
+    let h = f32::from(vp.height);
+    let view = view_w(p, window);
+    let column = if parts(p, window) == (true, true) { column_w(p, window) } else { 0. };
     if p.classic {
         let (x, _, gap) = classic_spacing(window);
         let row = (view - 2. * x).min(1280.);
         let room = row - column - if column > 0. { gap } else { 0. };
         return (room.min(h - TOP_H - FOOT_H - 48.) * 0.75).max(120.);
     }
-    let width = view - column - 2. * stage_pad(window);
+    // Two plates have a gap between them.
+    let width = view - column - if column > 0. { GAP } else { 0. } - 2. * stage_pad(window);
     // The titlebar, the bar, the stage's `pt-4 pb-6`, and the 40px row with the way out.
     let height = h - TOP_H - FOOT_H - 16. - 24. - 40.;
     width.min(height - 176.).min(704.).max(120.)
@@ -136,16 +139,17 @@ pub(super) fn art_side(window: &Window, p: &Panels) -> f32 {
 /// an empty half.
 pub(super) fn video_w(window: &Window, p: &Panels) -> f32 {
     let vp = window.viewport_size();
-    let (w, h) = (f32::from(vp.width), f32::from(vp.height));
-    let view = w - super::sidebar::width_in(w) - GAP - inset(p, window);
-    let column = if parts(p, window) == (true, true) { column_w(window) } else { 0. };
+    let h = f32::from(vp.height);
+    let view = view_w(p, window);
+    let column = if parts(p, window) == (true, true) { column_w(p, window) } else { 0. };
     if p.classic {
         let (x, _, gap) = classic_spacing(window);
         let row = (view - 2. * x).min(1600.);
         let room = row - column - if column > 0. { gap } else { 0. };
         return room.min((h - TOP_H - FOOT_H - 48.) * 0.85 * 16. / 9.).max(160.);
     }
-    let width = view - column - 2. * stage_pad(window);
+    // Two plates have a gap between them.
+    let width = view - column - if column > 0. { GAP } else { 0. } - 2. * stage_pad(window);
     let height = h - TOP_H - FOOT_H - 16. - 24. - 40.;
     width.min((height - 176.) * 16. / 9.).clamp(160., 1280.)
 }
@@ -179,49 +183,37 @@ pub(super) fn view(
         });
     }
     if tabbed {
-        let style = if art { tall().w(px(column_w(window))).flex_none() } else { tall().flex_1() };
+        let wide = tall().w(px(column_w(p, window))).flex_none();
+        let style = if art && classic { wide } else { tall().flex_1() };
         kids.push(AnyView::from(column.clone()).cached(style).into_any_element());
     }
     let toggles = panels.clone();
-    let root = div()
-        .id("np-view")
-        .relative()
-        .size_full()
-        .flex()
-        .overflow_hidden()
-        .rounded(frame::radius(cx))
-        .bg(cx.theme().background)
-        .when(empty_click, |d| {
-            d.capture_any_mouse_down({
-                let pressed = pressed.clone();
-                move |_, window, cx| {
-                    let focus = window.focused(cx);
-                    pressed.update(cx, |p, _| *p = focus);
-                }
-            })
-            .on_click(move |_, window, cx| {
-                if *pressed.read(cx) != window.focused(cx) {
-                    return;
-                }
-                toggles.update(cx, |p, cx| {
-                    p.set_player(false);
-                    cx.notify();
-                })
+    let root = div().id("np-view").relative().size_full().flex().when(empty_click, |d| {
+        d.capture_any_mouse_down({
+            let pressed = pressed.clone();
+            move |_, window, cx| {
+                let focus = window.focused(cx);
+                pressed.update(cx, |p, _| *p = focus);
+            }
+        })
+        .on_click(move |_, window, cx| {
+            if *pressed.read(cx) != window.focused(cx) {
+                return;
+            }
+            toggles.update(cx, |p, cx| {
+                p.set_player(false);
+                cx.notify();
             })
         })
-        .child(
-            div()
-                .absolute()
-                .inset_0()
-                .child(AnyView::from(room.clone()).cached(StyleRefinement::default().size_full())),
-        );
+    });
+    let room = AnyView::from(room.clone()).cached(StyleRefinement::default().size_full());
     if classic {
         // Capped and centred, so a wide window does not park the picture in an empty half; wider
         // for a video, which fills its side.
         let (x, y, gap) = classic_spacing(window);
         let pb = cx.global::<super::nav::Ui>().playback.read(cx);
         let wide = video::videos(cx).read(cx).on_stage(pb.now.as_ref());
-        root.justify_center().px(px(x)).pt(px(y)).pb(px(y)).child(
+        let both = div().size_full().flex().justify_center().px(px(x)).py(px(y)).child(
             div()
                 .relative()
                 .flex()
@@ -229,10 +221,61 @@ pub(super) fn view(
                 .max_w(px(if wide { 1600. } else { 1280. }))
                 .gap(px(gap))
                 .children(kids),
-        )
+        );
+        root.child(plate(Some(room), both, cx).flex_1())
     } else {
-        root.children(kids)
+        // Plates as the rest of the window's: the picture's holds the light of its cover, and the
+        // words' when they are all there is. What stands beside the picture is plain, to be read.
+        let last = kids.pop();
+        let mut room = Some(room);
+        let first = kids.pop().map(|k| plate(room.take(), k, cx).flex_1().min_w_0());
+        let beside = first.is_some() && tabbed;
+        let w = column_w(p, window);
+        root.gap(px(GAP)).children(first).children(last.map(|k| {
+            plate(room.filter(|_| !beside), div().size_full().flex().child(k), cx).map(|d| {
+                if beside {
+                    d.w(px(w)).flex_none()
+                } else {
+                    d.flex_1().min_w_0()
+                }
+            })
+        }))
     }
+}
+
+/// The way back to the page, at the head of whichever plate is first.
+fn way_out(panels: &Entity<Panels>, muted: gpui::Hsla, cx: &App) -> impl IntoElement {
+    let panels = panels.clone();
+    icon_button(
+        "np-minimize",
+        "ArrowDown01Icon",
+        20.,
+        t("player.minimize_player"),
+        muted,
+        cx,
+        move |_, _, cx| {
+            panels.update(cx, |p, cx| {
+                p.set_player(false);
+                cx.notify();
+            })
+        },
+    )
+    .size(px(36.))
+}
+
+/// One plate of the view, `room` behind what it holds, with its corners and its edge.
+fn plate(room: Option<impl IntoElement>, body: impl IntoElement, cx: &App) -> Div {
+    let whole = || div().absolute().inset_0();
+    div()
+        .relative()
+        .h_full()
+        .overflow_hidden()
+        .rounded(frame::radius(cx))
+        .bg(if room.is_some() { cx.theme().background } else { frame::plate(cx) })
+        .children(room.map(|r| whole().child(r)))
+        .child(whole().flex().child(body))
+        .child(frame::corners(cx))
+        .child(whole().rounded(frame::radius(cx)).border_1().border_color(frame::hairline(cx)))
 }
 
 /// Holds a left press and its release, so the view behind does not take them as a click on its
@@ -354,7 +397,7 @@ impl NowPlaying {
         let side = h;
         let theme = cx.theme();
         let (fg, dark) = (theme.foreground, theme.is_dark());
-        let radius = theme::radius_2xl();
+        let radius = theme::radius_md();
         let still = motion::still(cx);
         // A new song's cover fades in over the last one once it has loaded; in the new layout it
         // settles from 104% to its size inside its frame as it does (the web's `in:scale` from
@@ -654,22 +697,7 @@ impl Render for NowPlaying {
                 .child(group(div().id("np-keep").flex_none().child(picture)));
         }
 
-        let panels = self.panels.clone();
-        let way_out = icon_button(
-            "np-minimize",
-            "ArrowDown01Icon",
-            20.,
-            t("player.minimize_player"),
-            muted,
-            cx,
-            move |_, _, cx| {
-                panels.update(cx, |p, cx| {
-                    p.set_player(false);
-                    cx.notify();
-                })
-            },
-        )
-        .size(px(36.));
+        let way_out = way_out(&self.panels, muted, cx);
         let info = match (&now, &song) {
             (Some(n), Some(s)) => Some(self.info(n, s, width, vid.is_some(), window, cx)),
             _ => None,
@@ -810,12 +838,15 @@ impl NpColumn {
 }
 
 impl Render for NpColumn {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
-        let (bg, fg, muted) = (theme.background, theme.foreground, theme.muted_foreground);
-        let (mut tab, big, classic, before) = {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let muted = cx.theme().muted_foreground;
+        let (mut tab, big, classic, before, alone, narrow) = {
             let p = self.panels.read(cx);
-            (p.tab, p.big, p.classic, p.before_comments)
+            let alone = !p.classic && !parts(p, window).0;
+            // Three icons and three names need the widest column; under it only the open tab is
+            // named, the others say theirs in a tooltip.
+            let narrow = !p.classic && !alone && column_w(p, window) < 440.;
+            (p.tab, p.big, p.classic, p.before_comments, alone, narrow)
         };
         // A file on this machine has no YouTube comments: no tab, and the view goes back to the
         // one open before it (`tabBeforeComments`).
@@ -866,35 +897,37 @@ impl Render for NpColumn {
         ];
         let tabs: Vec<_> =
             all.into_iter().filter(|(x, ..)| !local || *x != Tab::Comments).collect();
-        let picked = tabs.clone();
-        let bar = TabBar::new("np-tabs")
-            .flex_1()
-            .selected_index(tabs.iter().position(|(x, ..)| *x == tab).unwrap_or(0))
-            .on_click(move |ix, _, cx| {
-                let to = picked[*ix].0;
-                panels.update(cx, |p, cx| {
-                    p.set_tab(to);
-                    cx.notify();
-                })
-            })
-            // The web's default tabs share the row in classic (`flex-1` triggers); beside the
-            // stage they are its line tabs, `gap-5` apart, `px-0.5`.
-            .children(tabs.iter().map(|&(_, icon_name, key)| {
-                let tab = icon_tab(icon_name, t(key), if classic { 10. } else { 8. });
-                if classic {
-                    tab.flex_1()
-                } else {
-                    tab.inner_px(px(3.))
-                }
-            }));
-        let bar = if classic { bar.segmented() } else { bar.underline().tab_gap(px(20.)) };
+        // Chips, the one that is open filled, as Settings' sections. What a long language does not
+        // fit in the row scrolls.
+        let bar =
+            div().id("np-tabs").flex_1().min_w_0().flex().gap_1().overflow_x_scroll().children(
+                tabs.into_iter().map(|(to, icon_name, key)| {
+                    let panels = panels.clone();
+                    chip_face(key, to == tab, cx)
+                        .icon(Icon::new(Hi(icon_name)))
+                        .px(px(12.))
+                        .map(|b| match narrow && to != tab {
+                            // The kit draws a lone icon at 3/4 of the button's size: 16 px, as the
+                            // named one's.
+                            true => b.with_size(px(16. / 0.75)).h_8().w(px(40.)).tooltip(t(key)),
+                            false => b.label(t(key)),
+                        })
+                        .on_click(move |_, _, cx| {
+                            panels.update(cx, |p, cx| {
+                                p.set_tab(to);
+                                cx.notify();
+                            })
+                        })
+                }),
+            );
         let head = div()
             .flex_none()
             .flex()
             .items_center()
             .gap_2()
-            .when(!classic, |d| d.px_4().pt_3())
-            .when(big, |d| d.justify_end())
+            .when(!classic, |d| d.px_3().pt_3())
+            .when(alone, |d| d.child(way_out(&self.panels, muted, cx)))
+            .when(big, |d| d.child(div().flex_1()))
             .when(!big, |d| d.child(bar))
             .children(enlarge);
         let body = match tab {
@@ -907,9 +940,6 @@ impl Render for NpColumn {
             .flex()
             .flex_col()
             .when(classic, |d| d.gap_2())
-            .when(!classic && !big, |d| {
-                d.border_l_1().border_color(fg.opacity(0.1)).bg(bg.opacity(0.55))
-            })
             .child(head)
             // The lyrics go uncached: their sung line is a view of its own that redraws every frame,
             // and gpui-fast draws a cached view around a dirty one from last frame only when that

@@ -64,22 +64,21 @@ static HEADING: RwLock<Option<SharedString>> = RwLock::new(None);
 fn radius() -> f32 {
     f32::from_bits(RADIUS.load(Ordering::Relaxed)).max(0.)
 }
+// Four steps for the whole app, each with one job: 4, 6 and 12 px at the default roundness, and
+// the pill.
+/// A mark inside a row: a check box, a key cap.
 pub fn radius_sm() -> Pixels {
     px(radius() * 0.6)
 }
+/// What lies on a surface: a cover, a row, a tile, a menu's item.
 pub fn radius_md() -> Pixels {
-    px(radius() * 0.8)
+    px(radius() / 1.2)
 }
-pub fn radius_lg() -> Pixels {
-    px(radius())
-}
+/// A surface: a plate, a card, a menu, a dialog. A 6 px inset leaves `radius_md` for what is in it.
 pub fn radius_xl() -> Pixels {
-    px(radius() * 1.4)
+    px(radius() / 0.6)
 }
-pub fn radius_2xl() -> Pixels {
-    px(radius() * 1.8)
-}
-/// `rounded-4xl`: the web's dialogs.
+/// A pill: a button, a chip, a one-line field.
 pub fn radius_4xl() -> Pixels {
     px(radius() * 2.6)
 }
@@ -248,7 +247,13 @@ fn color(value: &str, vars: &Vars) -> Option<Hsla> {
 
 /// Material You's seed from a colour (red, green and blue 0..1): its OKLCH hue, and the chroma its
 /// primary is drawn at against the preset's own (`m3Seed`, `hexToOklch`). A grey keeps the violet.
-pub fn m3_seed([r, g, b]: [f32; 3]) -> (f32, f32) {
+pub fn m3_seed(rgb: [f32; 3]) -> (f32, f32) {
+    let (_, c, h) = to_oklch(rgb);
+    (if c < 0.004 { 294. } else { h }, (c / 0.1305).clamp(0.15, 1.35))
+}
+
+/// Red, green and blue 0..1 as OKLCH: lightness, chroma and the hue in degrees.
+fn to_oklch([r, g, b]: [f32; 3]) -> (f32, f32, f32) {
     let lin = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
     let (r, g, b) = (lin(r), lin(g), lin(b));
     let l = (0.412_221_47 * r + 0.536_332_55 * g + 0.051_445_99 * b).cbrt();
@@ -256,9 +261,86 @@ pub fn m3_seed([r, g, b]: [f32; 3]) -> (f32, f32) {
     let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).cbrt();
     let ok_a = 1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s;
     let ok_b = 0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s;
-    let c = ok_a.hypot(ok_b);
-    let h = if c < 0.004 { 294. } else { ok_b.atan2(ok_a).to_degrees().rem_euclid(360.) };
-    (h, (c / 0.1305).clamp(0.15, 1.35))
+    let light = 0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s;
+    (light, ok_a.hypot(ok_b), ok_b.atan2(ok_a).to_degrees().rem_euclid(360.))
+}
+
+/// The palettes that take a background colour of the user's; the others are their background.
+pub fn takes_background(preset: &str) -> bool {
+    matches!(preset, "default" | "material")
+}
+
+/// WCAG's contrast between two opaque colours.
+fn contrast(a: Hsla, b: Hsla) -> f32 {
+    let lum = |c: Hsla| {
+        let c = gpui::Rgba::from(c);
+        let lin = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+        0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
+    };
+    let (a, b) = (lum(a), lum(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+/// The surfaces and the text a background colour gives, by token. One colour serves both modes: the
+/// one it belongs to shows it as picked, the other mirrors its lightness, and either way it stays
+/// in the mode's band, so light stays light and dark stays dark. The other surfaces step off it as
+/// the default palette's do, and the text moves, in lightness only, until it holds 4.5:1 on each.
+fn grounds(preset: &str, dark: bool, custom: &Custom) -> Vec<(&'static str, Hsla)> {
+    // Each surface's step in lightness from the page: in light, in dark.
+    const STEPS: [(&str, f32, f32); 7] = [
+        ("background", 0., 0.),
+        ("sidebar", 0., 0.),
+        ("card", 0., 0.04),
+        ("popover", 0., 0.05),
+        ("muted", -0.045, 0.075),
+        ("secondary", -0.035, 0.07),
+        ("sidebar-accent", -0.055, 0.065),
+    ];
+    let picked = custom.background.as_deref().filter(|_| takes_background(preset));
+    let Some(picked) = picked.and_then(parse_hex) else { return Vec::new() };
+    let rgb = gpui::Rgba::from(picked);
+    let (l0, c, h) = to_oklch([rgb.r, rgb.g, rgb.b]);
+    let own = (l0 >= 0.6) != dark;
+    let l = if own { l0 } else { 1.1 - l0 };
+    let l = if dark { l.clamp(0., 0.4) } else { l.clamp(0.8, 1.) };
+    let kept = own && l == l0;
+    // Moved to another lightness, a loud colour leaves the screen's range and comes back darker.
+    let c = if kept { c } else { c.min(0.07) };
+    let at = |step: f32| match step == 0. && kept {
+        true => picked,
+        false => oklch((l + step).clamp(0., 1.), c, h),
+    };
+    let mut out: Vec<_> = STEPS
+        .iter()
+        .map(|(n, light, night)| (*n, at(if dark { *night } else { *light })))
+        .collect();
+    let readable = |mut l: f32, c: f32, on: &[(&str, Hsla)]| loop {
+        let ink = oklch(l, c, h);
+        if !(0.0..=1.).contains(&l) || on.iter().all(|(_, g)| contrast(ink, *g) >= 4.5) {
+            return ink;
+        }
+        l += if dark { 0.01 } else { -0.01 };
+    };
+    let text = readable(if dark { 0.985 } else { 0.145 }, c.min(0.03), &out);
+    // Muted text sits on the page, the cards and the muted fill.
+    let quiet = readable(if dark { 0.71 } else { 0.51 }, c.min(0.04), &[out[0], out[2], out[4]]);
+    // Lines are a step below the surfaces in light; dark keeps its white wash.
+    if !dark {
+        out.extend(["border", "input", "sidebar-border"].map(|n| (n, at(-0.08))));
+    }
+    out.extend(
+        [
+            "foreground",
+            "card-foreground",
+            "popover-foreground",
+            "sidebar-foreground",
+            "secondary-foreground",
+            "sidebar-accent-foreground",
+        ]
+        .map(|n| (n, text)),
+    );
+    out.push(("muted-foreground", quiet));
+    out
 }
 
 /// The numbers theme.svelte.ts sets inline over `preset` (`apply`): the hue, the artwork's hue,
@@ -278,7 +360,10 @@ fn inline(
         .then(|| art.or_else(|| custom.accent.as_deref().and_then(parse_hex).map(rgb)))
         .flatten()
         .map(m3_seed);
+    let painted = custom.background.as_deref().filter(|_| takes_background(preset));
+    let ground = painted.and_then(parse_hex).map(|c| to_oklch(rgb(c)).2);
     let hue = match seed {
+        _ if art.is_none() && ground.is_some() => ground.unwrap_or_default(),
         Some((h, _)) if art.is_some() || custom.hue.is_none() => h,
         _ => custom.hue.or(token_hue).unwrap_or(350.),
     };
@@ -533,7 +618,11 @@ pub fn is_dark(mode: Option<&str>, cx: &App) -> bool {
 pub struct Custom {
     /// `#rrggbb`: the primary and the hover wash.
     pub accent: Option<String>,
-    /// 0..360: tints the default palette's neutrals (`--hue`).
+    /// `#rrggbb`: the page's colour, the other surfaces and the text worked out from it
+    /// ([`grounds`]). For the palettes [`takes_background`] names.
+    pub background: Option<String>,
+    /// 0..360: tints the default palette's neutrals (`--hue`). Kept for a look saved before
+    /// there was a background colour; picking one drops it.
     pub hue: Option<f32>,
     /// rem, as `--radius`.
     pub radius: Option<f32>,
@@ -544,6 +633,7 @@ pub struct Custom {
 
 /// Where the custom layer is kept. Native keys: the web keeps its own in the webview's storage.
 pub const ACCENT_KEY: &str = "native_accent";
+pub const BACKGROUND_KEY: &str = "native_background";
 pub const HUE_KEY: &str = "native_hue";
 pub const RADIUS_KEY: &str = "native_radius";
 pub const SANS_KEY: &str = "native_font_sans";
@@ -559,6 +649,7 @@ impl Custom {
         let text = |k: &str| db.get_setting(k).filter(|v| !v.trim().is_empty());
         Custom {
             accent: text(ACCENT_KEY).filter(|h| parse_hex(h).is_some()),
+            background: text(BACKGROUND_KEY).filter(|h| parse_hex(h).is_some()),
             hue: num(HUE_KEY).map(|h| h.clamp(0., 360.)),
             radius: num(RADIUS_KEY).map(|r| r.clamp(0., 1.5)),
             sans: text(SANS_KEY),
@@ -619,7 +710,11 @@ pub fn palette(preset: &str, dark: bool, custom: &Custom) -> Palette {
     let get = |name: &str| all.iter().rev().find(|(n, _)| *n == name).map(|(_, v)| *v);
     let set = inline(preset, get("hue").and_then(|h| h.parse().ok()), custom, None);
     let vars = Vars { tokens: &all, set: &set };
-    let c = |name: &str| vars.color(name).unwrap_or_default();
+    let over = grounds(preset, dark, custom);
+    let c = |name: &str| {
+        let mine = over.iter().find(|(n, _)| *n == name).map(|(_, v)| *v);
+        mine.or_else(|| vars.color(name)).unwrap_or_default()
+    };
     // Material You's accent seeds its palette rather than replacing the primary.
     let accent = custom.accent.as_deref().and_then(parse_hex).filter(|_| preset != "material");
     let (sans, heading) = faces(&get, custom);
@@ -811,7 +906,12 @@ pub fn apply(preset: &str, dark: bool, cx: &mut App) {
     let get = |name: &str| all.iter().rev().find(|(n, _)| *n == name).map(|(_, v)| *v);
     let set = inline(preset, get("hue").and_then(|h| h.parse().ok()), &custom, art);
     let vars = Vars { tokens: &all, set: &set };
-    let c = |name: &str| vars.color(name).unwrap_or_default();
+    // The artwork's colours, while they are on, are the surfaces' too.
+    let over = if art.is_some() { Vec::new() } else { grounds(preset, dark, &custom) };
+    let c = |name: &str| {
+        let mine = over.iter().find(|(n, _)| *n == name).map(|(_, v)| *v);
+        mine.or_else(|| vars.color(name)).unwrap_or_default()
+    };
 
     RADIUS.store((rem(&get, &custom) * 16.).to_bits(), Ordering::Relaxed);
     let (sans, heading) = faces(&get, &custom);
@@ -908,7 +1008,7 @@ pub fn apply(preset: &str, dark: bool, cx: &mut App) {
         theme.apply_config(&Rc::new(cfg));
         // The config takes whole pixels; the web UI's steps are fractional.
         theme.radius = radius_md();
-        theme.radius_lg = radius_lg();
+        theme.radius_lg = radius_xl();
         // Centred over the player bar's card; `toast::show` sets the bottom margin from the card.
         theme.notification.placement = gpui::Anchor::BottomCenter;
         theme.notification.width = gpui::px(400.);
@@ -983,6 +1083,35 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Every background picked, however bright or loud, leaves both modes themselves and the text
+    /// readable on every surface.
+    #[test]
+    fn a_picked_background_keeps_the_text_readable() {
+        for hex in ["#1e2a44", "#f3e9dc", "#ff0000", "#00ff66", "#808080", "#ffffff", "#000000"] {
+            for dark in [false, true] {
+                let look = Custom { background: Some(hex.into()), ..Default::default() };
+                let p = palette("default", dark, &look);
+                for on in [p.background, p.card, p.muted, p.sidebar_accent] {
+                    assert!(contrast(p.foreground, on) >= 4.5, "{hex} dark={dark}");
+                }
+                for on in [p.background, p.card, p.muted] {
+                    assert!(contrast(p.muted_foreground, on) >= 4.5, "{hex} dark={dark}");
+                }
+                let bg = gpui::Rgba::from(p.background);
+                let (l, ..) = to_oklch([bg.r, bg.g, bg.b]);
+                assert!(if dark { l < 0.42 } else { l > 0.78 }, "{hex} dark={dark}: {l}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_background_shows_as_picked_in_its_own_mode_and_only_where_it_is_taken() {
+        let look = Custom { background: Some("#1e2a44".into()), ..Default::default() };
+        assert_eq!(palette("default", true, &look).background, parse_hex("#1e2a44").unwrap());
+        let plain = palette("amoled", true, &Custom::default()).background;
+        assert_eq!(palette("amoled", true, &look).background, plain);
     }
 
     #[test]

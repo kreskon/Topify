@@ -31,11 +31,12 @@ use gpui_component::{ActiveTheme as _, Icon};
 use innertube::{Rating, SongItem};
 use topify_core::state::AppState;
 
+use super::frame::GAP;
 use super::nav::Ui;
 use super::now::Flash;
 use super::tracks::Hi;
 use super::widgets::*;
-use super::{bar, engine, motion, room, video, LyricsView, Panels, QueueList};
+use super::{bar, engine, frame, motion, room, video, LyricsView, Panels, QueueList};
 use crate::i18n::t;
 use crate::model::{NowLyrics, Playback, Queue};
 use crate::pointer::Pointer;
@@ -53,8 +54,17 @@ pub(super) const CLOCK_FORMAT_KEY: &str = "native_theater_clock_format";
 const IDLE: Duration = Duration::from_millis(3500);
 /// The strip and the dock fade over this long (`duration-500`).
 const FADE: Duration = Duration::from_millis(500);
-/// The stage's widest (`max-w-[110rem]`).
-const MAX_W: f32 = 1760.;
+/// The dock's padding over its seek row and under its transport, on a short screen and a tall one.
+const DOCK_PAD: (f32, f32) = (10., 14.);
+
+/// One plate of the stage: the window's own shape, over the cover's light, which shows through.
+fn plate(cx: &App) -> Div {
+    div()
+        .rounded(frame::radius(cx))
+        .border_1()
+        .border_color(frame::hairline(cx))
+        .bg(cx.theme().background.opacity(0.62))
+}
 
 type At = Rc<Cell<Option<Bounds<Pixels>>>>;
 
@@ -88,11 +98,11 @@ pub fn set_open(open: bool, window: &mut Window, cx: &mut App) {
 struct Geo {
     w: f32,
     h: f32,
-    /// `px-8 xl:px-14`.
+    /// Inside a plate, and what the strip's text and the dock's ends keep to.
     pad: f32,
-    /// The top strip (`5rem`, `4rem` on a short screen, #469).
+    /// The top strip.
     header: f32,
-    /// The dock as laid out: its padding, the seek row, the gap and the transport.
+    /// The dock's plate (its padding, the seek row, the gap and the transport) and the gap under it.
     dock: f32,
     xl: bool,
     short: bool,
@@ -109,9 +119,13 @@ fn geo(window: &Window) -> Geo {
     Geo {
         w,
         h,
-        pad: if xl { 56. } else { 32. },
-        header: if short { 64. } else { 80. },
-        dock: if short { 8. + 16. + 6. + 48. + 16. } else { 12. + 16. + 12. + 64. + 28. },
+        pad: if xl { 24. } else { 16. },
+        header: frame::TOP_H,
+        dock: GAP
+            + match short {
+                true => 2. * DOCK_PAD.0 + 16. + 6. + 48.,
+                false => 2. * DOCK_PAD.1 + 16. + 8. + 64.,
+            },
         xl,
         short,
         wide: w >= 1024.,
@@ -186,10 +200,6 @@ pub struct Calm {
     pointer: Option<Point<Pixels>>,
     timer: Option<Task<()>>,
     pub on: bool,
-    /// Calm, and the dock's fade is over: the columns grow down into its room (#468), and give it
-    /// back the moment it returns.
-    pub free: bool,
-    free_timer: Option<Task<()>>,
 }
 
 /// The rule behind calm, apart from the timers and the window: the chrome is hidden only while the
@@ -299,8 +309,6 @@ impl Calm {
             pointer: None,
             timer: None,
             on: false,
-            free: false,
-            free_timer: None,
         };
         // A rebuild of the views (an account switch) keeps theater open: count from here.
         if open {
@@ -359,16 +367,6 @@ impl Calm {
             return;
         }
         self.on = on;
-        self.free = false;
-        self.free_timer = on.then(|| {
-            cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(FADE).await;
-                let _ = this.update(cx, |c, cx| {
-                    c.free = c.on;
-                    cx.notify();
-                });
-            })
-        });
         cx.notify();
     }
 }
@@ -488,8 +486,7 @@ impl Render for Stage {
         }
         let g = geo(window);
         let theme = cx.theme();
-        let (bg, fg, muted, dark) =
-            (theme.background, theme.foreground, theme.muted_foreground, theme.is_dark());
+        let (fg, muted, dark) = (theme.foreground, theme.muted_foreground, theme.is_dark());
         let still = motion::still(cx);
         let enter = motion::enter(cx);
         let l = self.lyrics.read(cx);
@@ -499,29 +496,21 @@ impl Render for Stage {
             l.id == n.video_id && !l.loading && l.lyrics.as_ref().is_none_or(|ly| ly.instrumental)
         });
         let s = sides(self.panels.read(cx), &g, missing);
-        let col_pb = if self.calm.read(cx).free { g.header } else { g.dock };
-        let both = s.lyrics_col && s.queue;
         let columns = s.lyrics_col || s.queue;
-        let gap = if !g.xl {
-            40.
-        } else if both {
-            48.
-        } else {
-            80.
+        let queue_w = match (s.lyrics_col, g.xl) {
+            (true, _) => 360.,
+            (_, true) => 480.,
+            _ => 400.,
         };
-        let queue_w = if both {
-            352.
-        } else if g.xl {
-            544.
-        } else {
-            448.
-        };
-        let row_w = g.w.min(MAX_W) - 2. * g.pad;
-        let rest =
-            row_w - if s.queue { queue_w + gap } else { 0. } - if s.lyrics_col { gap } else { 0. };
+        // Plates a gap apart and from the window's edges, as the main window's.
+        let rest = g.w
+            - 2. * GAP
+            - if s.queue { queue_w + GAP } else { 0. }
+            - if s.lyrics_col { GAP } else { 0. };
         // `flex-1` beside the lyrics' `flex-[1.2]`.
-        let col_w = if s.lyrics_col { rest / 2.2 } else { rest };
-        let col_h = g.h - g.header - g.dock;
+        let air = if g.xl { 48. } else { 32. };
+        let col_w = if s.lyrics_col { rest / 2.2 } else { rest } - 2. * air;
+        let col_h = g.h - g.header - g.dock - GAP - 2. * if g.short { 16. } else { 32. };
 
         // The queue's row for what is playing carries the album link and its year.
         let q = self.queue.read(cx);
@@ -562,7 +551,7 @@ impl Render for Stage {
             side = side_for(room1 + if columns { 42. } else { 56. });
         }
         let (w, h) = if video { (side, side * 9. / 16.) } else { (side, side) };
-        let radius = theme::radius_2xl();
+        let radius = theme::radius_md();
 
         // A new song's cover fades in over the last once loaded, settling from 104% inside its
         // frame (the web's `in:scale` from 94%, turned inside out: D25).
@@ -676,14 +665,13 @@ impl Render for Stage {
             )
             .children(meta);
 
-        let pic_col = div()
+        let pic_col = plate(cx)
             .flex_1()
             .min_w_0()
             .h_full()
             .flex()
             .items_center()
             .justify_center()
-            .pb(px(g.dock))
             .child(div().w(px(w)).flex().flex_col().child(picture).child(info));
 
         // The columns rise in when they appear (`in:fly y: 24`), and the lyrics again when a song
@@ -696,7 +684,7 @@ impl Render for Stage {
         };
         let (ly, la) = rise("theater-lyrics-in", s.lyrics_col, window, cx);
         let lyrics = s.lyrics_col.then(|| {
-            let mut d = div()
+            let mut d = plate(cx)
                 .relative()
                 .top(px(ly))
                 .opacity(la)
@@ -705,7 +693,6 @@ impl Render for Stage {
                 .flex()
                 .flex_col()
                 .overflow_hidden()
-                .pb(px(col_pb))
                 // Uncached, so its sung line redraws alone (see the player view's column).
                 .child(
                     div()
@@ -722,7 +709,7 @@ impl Render for Stage {
         });
         let (qy, qa) = rise("theater-queue-in", s.queue, window, cx);
         let queue = s.queue.then(|| {
-            div()
+            plate(cx)
                 .relative()
                 .top(px(qy))
                 .opacity(qa)
@@ -732,7 +719,6 @@ impl Render for Stage {
                 .flex()
                 .flex_col()
                 .overflow_hidden()
-                .pb(px(col_pb))
                 .child(AnyView::from(self.queue_list.clone()).cached(fill()))
         });
 
@@ -741,26 +727,18 @@ impl Render for Stage {
             .relative()
             .flex()
             .flex_col()
-            // The floor under the dock, so the controls read over whatever the room is.
-            .child(div().absolute().left_0().right_0().bottom_0().h(px(192.)).bg(linear_gradient(
-                0.,
-                linear_color_stop(bg, 0.),
-                linear_color_stop(bg.opacity(0.), 1.),
-            )))
             .child(div().h(px(g.header)).flex_none())
             .child(
-                div().flex_1().min_h_0().flex().justify_center().child(
-                    div()
-                        .w_full()
-                        .max_w(px(MAX_W))
-                        .h_full()
-                        .flex()
-                        .gap(px(gap))
-                        .px(px(g.pad))
-                        .child(pic_col)
-                        .children(lyrics)
-                        .children(queue),
-                ),
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .gap(px(GAP))
+                    .px(px(GAP))
+                    .pb(px(g.dock + GAP))
+                    .child(pic_col)
+                    .children(lyrics)
+                    .children(queue),
             )
             .into_any_element()
     }
@@ -1392,21 +1370,22 @@ impl Render for Chrome {
             });
 
         let calm_e = self.calm.clone();
-        let dock = div().absolute().left_0().right_0().bottom_0().flex().justify_center().child(
-            div()
+        // A plate as the stage's; over a video the black under it is the scrim's.
+        let ground = if cinema { div().border_1().border_color(bg.opacity(0.)) } else { plate(cx) };
+        let dock = div().absolute().left(px(GAP)).right(px(GAP)).bottom(px(GAP)).child(
+            ground
                 .id("theater-dock")
-                .w_full()
-                .max_w(px(MAX_W))
+                .h(px(g.dock - GAP))
                 .px(px(g.pad))
-                .pt(px(if g.short { 8. } else { 12. }))
-                .pb(px(if g.short { 16. } else { 28. }))
+                // The border is inside the plate's height.
+                .py(px(if g.short { DOCK_PAD.0 } else { DOCK_PAD.1 } - 1.))
                 .opacity(shown)
                 .text_color(fg)
                 .on_hover(move |on, _, cx| calm_e.update(cx, |c, cx| c.over(*on, cx)))
                 .child(seek_row)
                 .child(
                     div()
-                        .mt(px(if g.short { 6. } else { 12. }))
+                        .mt(px(if g.short { 6. } else { 8. }))
                         .flex()
                         .items_center()
                         .gap_6()
@@ -1423,8 +1402,8 @@ impl Render for Chrome {
                 .id("theater-up-next")
                 .occlude()
                 .absolute()
-                .right(px(g.pad - if motion::still(cx) { 0. } else { 24. * (1. - up_t) }))
-                .bottom(px(g.dock + 16.))
+                .right(px(2. * GAP - if motion::still(cx) { 0. } else { 24. * (1. - up_t) }))
+                .bottom(px(g.dock + 2. * GAP))
                 .w(px(320.))
                 .opacity(up_t)
                 .flex()
@@ -1432,7 +1411,7 @@ impl Render for Chrome {
                 .gap_3()
                 .p(px(10.))
                 .pr_4()
-                .rounded(theme::radius_2xl())
+                .rounded(theme::radius_xl())
                 .border_1()
                 .border_color(tfg.opacity(0.1))
                 .bg(gpui::Hsla { a: 0.8, ..bg })
@@ -1445,7 +1424,7 @@ impl Render for Chrome {
                         })
                     })
                 })
-                .child(cover(&n, 48., theme::radius_lg(), 120, cx))
+                .child(cover(&n, 48., theme::radius_md(), 120, cx))
                 .child(
                     div()
                         .min_w_0()

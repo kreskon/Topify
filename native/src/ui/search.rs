@@ -802,7 +802,7 @@ impl SearchPage {
             .child(
                 div()
                     .size_16()
-                    .rounded(theme::radius_2xl())
+                    .rounded(theme::radius_xl())
                     .bg(primary.opacity(0.1))
                     .flex()
                     .items_center()

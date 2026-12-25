@@ -136,6 +136,8 @@ impl RenderOnce for MenuItemElement {
                 this.on_hover(move |hovered, window, cx| (on_hover)(hovered, window, cx))
             })
             .when(!self.disabled, |this| {
+                // TOPIFY: the pointer over what can be pressed.
+                let this = this.cursor_pointer();
                 let (wash, ink) = match self.danger {
                     true => (
                         cx.theme().popover.blend(cx.theme().danger.opacity(0.12)),

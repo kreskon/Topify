@@ -632,7 +632,7 @@ impl Picker {
                 .flex()
                 .items_center()
                 .gap_3()
-                .rounded(theme::radius_lg())
+                .rounded(theme::radius_md())
                 .cursor_pointer()
                 .when(h.t > 0., |d| d.bg(theme.accent.opacity(h.t)))
                 .child(cover(&song, 40., radius, 96, cx))

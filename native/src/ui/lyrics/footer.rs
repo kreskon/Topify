@@ -617,7 +617,7 @@ impl Footer {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .rounded(theme::radius_lg())
+                    .rounded(theme::radius_md())
                     .bg(primary.opacity(0.08))
                     .px(px(10.))
                     .py_1p5()
@@ -676,7 +676,7 @@ impl Footer {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .rounded(theme::radius_lg())
+                                .rounded(theme::radius_md())
                                 .bg(if pinned { theme.muted } else { theme.primary.opacity(0.12) })
                                 .child(icon("MagicWand01Icon").size_4().text_color(if pinned {
                                     theme.muted_foreground

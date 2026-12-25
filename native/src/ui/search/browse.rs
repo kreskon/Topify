@@ -182,6 +182,7 @@ impl SearchPage {
                 .child(
                     div()
                         .id(("recent-forget", i))
+                        .cursor_pointer()
                         .absolute()
                         .right_0()
                         .top_0()

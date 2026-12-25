@@ -566,7 +566,7 @@ fn picture_button(id: String, own: Option<String>) -> AnyElement {
     const SIDE: f32 = 112.;
     motion::hovered("folder-edit-image", move |h, _, cx| {
         let theme = cx.theme();
-        let r = theme::radius_xl();
+        let r = theme::radius_md();
         let shown = if own.is_none() { 1. } else { h.t };
         let id = id.clone();
         let face = div()
@@ -1061,7 +1061,7 @@ impl FolderPage {
         let theme = cx.theme();
         let (muted, border) = (theme.muted_foreground, theme.border);
         let (primary, on_primary) = (theme.button_primary, theme.button_primary_foreground);
-        let (side, r) = (art_side(width), theme::radius_xl());
+        let (side, r) = (art_side(width), theme::radius_md());
         let art = art_frame(r, picture(&f.id, f.cover.clone(), side, r, cx), cx);
         let size = title_size(title_width(&f.name, window), title_room(width, side), width);
         let kicker = crumbs(&all, &f, cx);
@@ -1390,7 +1390,7 @@ impl FolderPage {
             .flex_col()
             .items_center()
             .gap_3()
-            .child(glyph(72., 0., theme::radius_xl(), cx))
+            .child(glyph(72., 0., theme::radius_md(), cx))
             .child(
                 div()
                     .w_full()
@@ -1619,7 +1619,7 @@ fn folder_card(s: &Sub, w: f32, cx: &App) -> AnyElement {
 fn folder_face(s: &Sub, id: &ElementId, look: Look, live: bool, w: f32, cx: &App) -> Stateful<Div> {
     let theme = cx.theme();
     let (bg, fg, muted) = (theme.background, theme.foreground, theme.muted_foreground);
-    let r = theme::radius_lg();
+    let r = theme::radius_md();
     // On a picture, a small folder in the corner says this opens a folder, not a playlist.
     let mark = s.cover.is_some().then(|| {
         div()
@@ -1702,7 +1702,7 @@ fn line_face(s: &Sub, id: &ElementId, look: Look, live: bool, cx: &App) -> State
         .flex()
         .items_center()
         .gap_3()
-        .rounded(theme::radius_lg())
+        .rounded(theme::radius_md())
         // Opaque over the row it covers, the accent's wash over it as the pointer comes (D24).
         .when(!live, |d| d.bg(bg.blend(theme.accent.opacity(look.t))))
         .when(live, |d| {
@@ -1872,7 +1872,7 @@ impl AddPicker {
                 .flex()
                 .items_center()
                 .gap_3()
-                .rounded(theme::radius_lg())
+                .rounded(theme::radius_md())
                 .cursor_pointer()
                 .when(h.t > 0., |d| d.bg(wash.opacity(h.t)))
                 .child(picker::tick(ticked, cx))

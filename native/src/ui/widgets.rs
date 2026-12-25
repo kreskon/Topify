@@ -604,7 +604,7 @@ pub(super) fn dialog(
     d.centered()
         .entrance(DialogEntrance::FadeSlide)
         .p(px(24.))
-        .rounded(theme::radius_4xl())
+        .rounded(theme::radius_xl())
         .bg(theme.popover)
         .border_color(theme.foreground.opacity(0.08))
 }
@@ -670,6 +670,11 @@ pub(super) fn play(b: Button) -> Button {
 
 /// A filter chip (`chipClass` on Home and Search): tinted at rest, filled when on.
 pub(super) fn chip(id: impl Into<gpui::ElementId>, label: String, on: bool, cx: &App) -> Button {
+    chip_face(id, on, cx).label(label)
+}
+
+/// [`chip`] with nothing in it yet, for one of an icon alone.
+pub(super) fn chip_face(id: impl Into<gpui::ElementId>, on: bool, cx: &App) -> Button {
     let fg = cx.theme().foreground;
     // The kit draws a custom colour at a fifth of itself: the resting fill is set on the button.
     let tint = ButtonCustomVariant::new(cx)
@@ -679,7 +684,6 @@ pub(super) fn chip(id: impl Into<gpui::ElementId>, label: String, on: bool, cx: 
         .active(fg.opacity(0.1));
     button(id)
         .map(|b| if on { b.primary() } else { b.custom(tint).bg(fg.opacity(0.05)) })
-        .label(label)
         .h_8()
         .px(px(14.))
         .flex_none()
@@ -790,7 +794,7 @@ pub(super) fn range_in(
                 .left(relative(pct))
                 .ml(px(-6.))
                 .size(px(12.))
-                .rounded_full()
+                .rounded(theme::radius_4xl())
                 .bg(fill)
                 // Opacity, not `invisible()`: GPUI drops group hover while a drag is on, and a
                 // hidden element registers no listeners, so the thumb lost its own drag.
@@ -825,7 +829,7 @@ pub(super) fn range_in(
                 .ml(px(-w / 2. - 2.))
                 .w(px(w + 4.))
                 .h(px(h + 4.))
-                .rounded_full()
+                .rounded(theme::radius_4xl())
                 .border_2()
                 .border_color(ring)
                 .bg(fill)
@@ -860,7 +864,7 @@ pub(super) fn slider(
             .ml(px(-3.))
             .w(px(6.))
             .h(px(22.))
-            .rounded_full()
+            .rounded(theme::radius_4xl())
             .border_2()
             .border_color(Hsla { a: 1., ..theme::extra(cx).card })
             .bg(theme.primary)
@@ -905,7 +909,7 @@ fn body(
                                 .relative()
                                 .w_full()
                                 .h(px(track))
-                                .rounded_full()
+                                .rounded(theme::radius_4xl())
                                 .bg(rest)
                                 .child(
                                     // GPUI snaps a quad to whole pixels, so a fill in whole steps
@@ -917,7 +921,8 @@ fn body(
                                         move |b, _, window, _| {
                                             let sf = window.scale_factor();
                                             let end = f32::from(b.size.width) * pct * sf;
-                                            let r = Corners::all(b.size.height / 2.);
+                                            let round = theme::radius_4xl().min(b.size.height / 2.);
+                                            let r = Corners::all(round);
                                             let pill = |w: f32, c: Hsla| {
                                                 let at = gpui::size(px(w / sf), b.size.height);
                                                 gpui::fill(Bounds::new(b.origin, at), c)

@@ -210,7 +210,7 @@ impl Render for Share {
         let theme = cx.theme();
         let (muted, fg) = (theme.muted_foreground, theme.foreground);
         let round = self.item.kind == "artist";
-        let radius = if round { px(40.) } else { theme::radius_lg() };
+        let radius = if round { px(40.) } else { theme::radius_md() };
         let art = match self.item.thumbnail.clone() {
             Some(_) => {
                 let song =
@@ -255,7 +255,7 @@ impl Render for Share {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .rounded(theme::radius_lg())
+                    .rounded(theme::radius_md())
                     .border_1()
                     .border_color(theme.border)
                     .bg(theme.muted.opacity(0.4))

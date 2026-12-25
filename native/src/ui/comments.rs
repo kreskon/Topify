@@ -1483,25 +1483,17 @@ impl CommentsView {
     }
 }
 
-/// The two sorts as plain words, the one on screen underlined (no pill: the tabs sit right
-/// above).
-fn sort_word(key: CommentSortKey, on: bool, cx: &mut Context<CommentsView>) -> impl IntoElement {
-    let theme = cx.theme();
-    let (fg, muted) = (theme.foreground, theme.muted_foreground);
-    div()
-        .id(match key {
-            CommentSortKey::Top => "comments-sort-top",
-            CommentSortKey::Newest => "comments-sort-newest",
-        })
-        .py_1()
-        .cursor_pointer()
-        .text_color(if on { fg } else { muted })
-        .when(on, |d| d.font_weight(FontWeight::MEDIUM).underline())
-        .when(!on, |d| d.hover(|s| s.text_color(fg)))
-        .child(t(match key {
-            CommentSortKey::Top => "comments.sort_top",
-            CommentSortKey::Newest => "comments.sort_newest",
-        }))
+/// One of the two sorts, the one on screen filled as every choice is: a size under the tabs above.
+fn sort_chip(key: CommentSortKey, on: bool, cx: &mut Context<CommentsView>) -> impl IntoElement {
+    let (id, label) = match key {
+        CommentSortKey::Top => ("comments-sort-top", "comments.sort_top"),
+        CommentSortKey::Newest => ("comments-sort-newest", "comments.sort_newest"),
+    };
+    super::widgets::chip_face(id, on, cx)
+        .h(px(26.))
+        .px(px(10.))
+        .accessibility_label(t(label))
+        .child(div().text_xs().child(t(label)))
         .on_click(cx.listener(move |this, _, _, cx| this.set_sort(key, cx)))
 }
 
@@ -1568,10 +1560,9 @@ impl Render for CommentsView {
                         .flex_none()
                         .flex()
                         .items_center()
-                        .gap_3()
-                        .text_xs()
-                        .child(sort_word(CommentSortKey::Top, selected == CommentSortKey::Top, cx))
-                        .child(sort_word(
+                        .gap_1()
+                        .child(sort_chip(CommentSortKey::Top, selected == CommentSortKey::Top, cx))
+                        .child(sort_chip(
                             CommentSortKey::Newest,
                             selected == CommentSortKey::Newest,
                             cx,

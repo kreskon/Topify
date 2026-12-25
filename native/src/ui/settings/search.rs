@@ -208,7 +208,7 @@ const TABLE: &[(Tab, Option<&str>, &[R])] = &[
         Some("settings.sections.colors"),
         &[
             ("settings.themes.primary_color", Some("settings.themes.accent_hint"), None),
-            ("settings.themes.background_color", Some("settings.themes.tint_hint"), None),
+            ("settings.themes.background_color", Some("settings.themes.background_hint"), None),
             ("settings.themes.artwork_accent", Some("settings.themes.artwork_accent_hint"), None),
         ],
     ),

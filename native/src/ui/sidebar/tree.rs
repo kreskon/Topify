@@ -470,6 +470,7 @@ impl Sidebar {
         let row = if rail {
             div()
                 .id(el.clone())
+                .cursor_pointer()
                 .h(px(48.))
                 .w_full()
                 .flex()
@@ -479,7 +480,7 @@ impl Sidebar {
                     div()
                         .flex_none()
                         .size(px(46.))
-                        .rounded(crate::theme::radius_lg())
+                        .rounded(crate::theme::radius_md())
                         .bg(bg)
                         .flex()
                         .items_center()
@@ -500,6 +501,7 @@ impl Sidebar {
                 // The tile's own action, as a cover's play: into the folder's page.
                 div()
                     .id(motion::key(el.clone(), "page"))
+                    .cursor_pointer()
                     .absolute()
                     .inset_0()
                     .rounded(crate::theme::radius_md())
@@ -567,7 +569,7 @@ impl Sidebar {
                 .rounded(if crate::theme::extra(cx).material {
                     gpui::px(18.)
                 } else {
-                    crate::theme::radius_lg()
+                    crate::theme::radius_md()
                 })
                 .cursor_pointer()
                 .bg(bg)
@@ -616,7 +618,7 @@ impl Sidebar {
                     div()
                         .absolute()
                         .inset_0()
-                        .rounded(crate::theme::radius_lg())
+                        .rounded(crate::theme::radius_md())
                         .bg(primary.opacity(0.25 * flash)),
                 )
             })

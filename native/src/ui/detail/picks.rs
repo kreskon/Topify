@@ -399,7 +399,7 @@ impl DetailPage {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let Some(p) = &self.picks else { return div().into_any_element() };
-        let (tint, r) = (tint(cx), theme::radius_2xl());
+        let (tint, r) = (tint(cx), theme::radius_xl());
         let page = cx.entity().downgrade();
         match row {
             Row::PicksHead => {
@@ -697,7 +697,7 @@ impl Render for Dock {
                     .max_h(px(max_h))
                     .flex()
                     .flex_col()
-                    .rounded(theme::radius_2xl())
+                    .rounded(theme::radius_xl())
                     .border_1()
                     .border_color(border)
                     .bg(fill)

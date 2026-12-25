@@ -215,7 +215,7 @@ impl Settings {
                     .gap_2()
                     .px(px(10.))
                     .py(px(6.))
-                    .rounded(theme::radius_lg())
+                    .rounded(theme::radius_md())
                     .border_1()
                     .cursor_pointer()
                     .map(|d| {
@@ -316,7 +316,7 @@ impl Settings {
             .child(
                 Input::new(&self.lang_query)
                     .prefix(widgets::icon("Search01Icon").size_4().text_color(muted))
-                    .rounded(theme::radius_lg()),
+                    .rounded(theme::radius_md()),
             )
             .child(grid)
             .into_any_element()

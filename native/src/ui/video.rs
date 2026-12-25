@@ -494,7 +494,7 @@ type At = Rc<Cell<Option<Bounds<Pixels>>>>;
 /// Where the picture goes, read at paint so it follows its box on the very frame the box moves:
 /// fullscreen's box, else the stage's, rounded.
 fn place(stage: &At, full: &At) -> Option<(Bounds<Pixels>, Corners<Pixels>)> {
-    let round = |b| (b, Corners::all(theme::radius_2xl()));
+    let round = |b| (b, Corners::all(theme::radius_xl()));
     full.get().map(|b| (b, Corners::default())).or_else(|| stage.get().map(round))
 }
 

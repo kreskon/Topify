@@ -66,6 +66,7 @@ fn fields(t: &UserTheme) -> Value {
         "name": t.name,
         "base": t.base,
         "accent": t.look.accent,
+        "background": t.look.background,
         "hue": t.look.hue,
         "radius": t.look.radius,
         "fontSans": css(&t.look.sans),
@@ -88,9 +89,9 @@ fn number(v: &Value, range: std::ops::RangeInclusive<f64>) -> Result<Option<f32>
 fn read(v: &Value, id: String) -> Option<UserTheme> {
     let name = v["name"].as_str()?.trim();
     let base = v["base"].as_str().filter(|b| theme::known(b).is_some())?;
-    let accent = match &v["accent"] {
-        Value::Null => None,
-        a => Some(a.as_str().filter(|h| theme::parse_hex(h).is_some())?.to_lowercase()),
+    let hex = |v: &Value| match v {
+        Value::Null => Some(None),
+        v => v.as_str().filter(|h| theme::parse_hex(h).is_some()).map(|h| Some(h.to_lowercase())),
     };
     let font = |v: &Value| match v {
         Value::Null => Some(None),
@@ -103,7 +104,8 @@ fn read(v: &Value, id: String) -> Option<UserTheme> {
         name: name.to_owned(),
         base: base.to_owned(),
         look: Custom {
-            accent,
+            accent: hex(&v["accent"])?,
+            background: hex(&v["background"])?,
             hue: number(&v["hue"], 0.0..=360.).ok()?,
             radius: number(&v["radius"], 0.0..=2.).ok()?.map(|r| r.min(1.5)),
             sans: font(&v["fontSans"])?,
@@ -207,6 +209,7 @@ pub fn wear(db: &Db, base: &str, look: &Custom) {
     let num = |v: Option<f32>| v.map(|n| n.to_string()).unwrap_or_default();
     db.set_setting(theme::THEME_KEY, base);
     db.set_setting(theme::ACCENT_KEY, &text(&look.accent));
+    db.set_setting(theme::BACKGROUND_KEY, &text(&look.background));
     db.set_setting(theme::HUE_KEY, &num(look.hue));
     db.set_setting(theme::RADIUS_KEY, &num(look.radius));
     db.set_setting(theme::SANS_KEY, &text(&look.sans));
@@ -264,6 +267,7 @@ mod tests {
         let store = import(&Store::default(), text, "x".into()).unwrap();
         let t = store.active().unwrap();
         assert_eq!((t.name.as_str(), t.look.accent.as_deref()), ("Dusk", Some("#ff0000")));
+        assert_eq!(t.look.background.as_deref(), Some("#101010"));
         assert_eq!(t.look.sans.as_deref(), Some("Onest"));
     }
 

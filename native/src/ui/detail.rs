@@ -1716,7 +1716,7 @@ impl DetailPage {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
         let song = SongItem { thumbnail: a.thumbnail.clone(), ..Default::default() };
-        let (side, r) = (art_side(width), theme::radius_xl());
+        let (side, r) = (art_side(width), theme::radius_md());
         let art = art_frame(r, cover(&song, side, r, 544, cx), cx);
         let artist = a.artist.clone().map(|name| {
             let runs = SongItem {
@@ -1897,7 +1897,7 @@ impl DetailPage {
         let theme = cx.theme();
         let (muted, bg) = (theme.muted_foreground, theme.background);
         let local = is_local_playlist(id);
-        let (side, r) = (art_side(width), theme::radius_xl());
+        let (side, r) = (art_side(width), theme::radius_md());
         let art = if id == ON_REPEAT_ID {
             let mark = div()
                 .size(px(side))
@@ -2729,7 +2729,7 @@ impl DetailPage {
                 let primary = cx.theme().primary;
                 let glow = (self.landed.contains(&i) && self.land_t < 1.).then(|| {
                     let tint = primary.opacity(0.15 * (1. - self.land_t));
-                    div().absolute().inset_0().rounded(theme::radius_lg()).bg(tint)
+                    div().absolute().inset_0().rounded(theme::radius_md()).bg(tint)
                 });
                 // Where held rows would land: a bar across the edge of the row they go in front of.
                 // The last row also draws one below itself, for its end.

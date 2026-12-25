@@ -237,12 +237,14 @@ impl Plan {
     /// `Custom` in theme.svelte.ts: null is the preset's, and stays unset here.
     fn custom(&mut self, raw: &str, fonts: &HashMap<String, String>) {
         let Some(c) = object(raw) else { return self.skip("custom-theme: not an object") };
-        match c.get("accent") {
-            Some(Value::String(hex)) if theme::parse_hex(hex).is_some() => {
-                self.put(theme::ACCENT_KEY, hex.to_lowercase())
+        for (name, key) in [("accent", theme::ACCENT_KEY), ("background", theme::BACKGROUND_KEY)] {
+            match c.get(name) {
+                Some(Value::String(hex)) if theme::parse_hex(hex).is_some() => {
+                    self.put(key, hex.to_lowercase())
+                }
+                None | Some(Value::Null) => {}
+                Some(other) => self.skip(format!("{name} {other}")),
             }
-            None | Some(Value::Null) => {}
-            Some(other) => self.skip(format!("accent {other}")),
         }
         for (name, key, range) in
             [("hue", theme::HUE_KEY, 0.0..=360.), ("radius", theme::RADIUS_KEY, 0.0..=1.5)]

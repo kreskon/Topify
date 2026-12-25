@@ -538,7 +538,7 @@ impl Together {
                     div()
                         .flex()
                         .gap_3()
-                        .rounded(theme::radius_2xl())
+                        .rounded(theme::radius_xl())
                         .border_1()
                         .border_color(border)
                         .bg(fill)
@@ -751,7 +751,7 @@ impl Together {
                 .on_click(cx.listener(move |this, _, _, cx| this.copy(what, cx)))
         };
         div()
-            .rounded(theme::radius_2xl())
+            .rounded(theme::radius_xl())
             .border_1()
             .border_color(border)
             .bg(fill)
@@ -825,7 +825,7 @@ impl Together {
             gpui::img(covers::net(thumb(url, 96)))
                 .size_10()
                 .flex_none()
-                .rounded(theme::radius_lg())
+                .rounded(theme::radius_md())
                 .object_fit(gpui::ObjectFit::Cover)
         });
         Some(

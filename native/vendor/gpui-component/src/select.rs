@@ -563,6 +563,8 @@ where
                         .id("input")
                         .test_support()
                         .relative()
+                        // TOPIFY: the pointer over what can be pressed.
+                        .when(!self.state.disabled, |this| this.cursor_pointer())
                         .flex()
                         .items_center()
                         .justify_between()

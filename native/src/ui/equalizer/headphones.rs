@@ -188,7 +188,7 @@ impl Picker {
                 .pl(px(10.))
                 .pr_1()
                 .py_1()
-                .rounded(theme::radius_lg())
+                .rounded(theme::radius_md())
                 .bg(primary.opacity(0.08))
                 .text_sm()
                 .font_weight(FontWeight::MEDIUM)

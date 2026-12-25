@@ -19,7 +19,7 @@ use gpui_component::button::{ButtonCustomVariant, ButtonVariants as _};
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::popover::Popover;
 use gpui_component::slider::{SliderEvent, SliderState};
-use gpui_component::{oklch, ActiveTheme as _, Disableable as _, Icon};
+use gpui_component::{ActiveTheme as _, Disableable as _, Icon};
 use topify_core::state::AppState;
 
 use super::super::detail::{BLUR_HEADER_KEY, NOW_PILL_KEY};
@@ -46,6 +46,48 @@ const MODES: [(&str, &str, &str); 3] = [
 /// Picked to hold up as a fill under white text in both modes. Anything else is in the picker.
 pub(in crate::ui) const ACCENTS: [&str; 8] =
     ["#e11d48", "#ea580c", "#d97706", "#16a34a", "#0d9488", "#2563eb", "#7c3aed", "#db2777"];
+
+/// The backgrounds offered: a few tinted darks and lights, each shown as picked in its own mode and
+/// mirrored in the other.
+const BACKGROUNDS: [&str; 8] =
+    ["#1e2a44", "#2a1f3d", "#1f3329", "#3a2420", "#1c3038", "#f3e9dc", "#e8eef7", "#f5e6ee"];
+
+/// What a row of swatches colours.
+#[derive(Clone, Copy, PartialEq)]
+enum Paint {
+    Accent,
+    Background,
+}
+
+impl Paint {
+    fn key(self) -> &'static str {
+        match self {
+            Paint::Accent => theme::ACCENT_KEY,
+            Paint::Background => theme::BACKGROUND_KEY,
+        }
+    }
+
+    fn id(self) -> &'static str {
+        match self {
+            Paint::Accent => "accent",
+            Paint::Background => "background",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Paint::Accent => "a11y.choose_accent",
+            Paint::Background => "a11y.choose_background",
+        }
+    }
+
+    fn picks(self) -> &'static [&'static str] {
+        match self {
+            Paint::Accent => &ACCENTS,
+            Paint::Background => &BACKGROUNDS,
+        }
+    }
+}
 
 /// The two face rows: the setting each keeps, its title and its hint.
 const FONT_ROWS: [(&str, &str, &str); 2] = [
@@ -78,8 +120,8 @@ const SQUARE: (f32, f32) = (224., 128.);
 /// on release (`draft` in the web).
 #[derive(Default)]
 struct Draft {
-    accent: Option<String>,
-    hue: Option<f32>,
+    /// The colour the open picker is dragged over.
+    colour: Option<String>,
     radius: Option<f32>,
 }
 
@@ -95,13 +137,14 @@ struct FontRow {
 /// What the tab keeps between draws: its sliders and fields, made once, as the tab is built again
 /// on every draw.
 pub(super) struct Look {
-    tint: Entity<SliderState>,
     radius: Entity<SliderState>,
-    /// The accent picker: its hue strip, hex field, and where on the square the pointer sat, which
+    /// The colour picker: its hue strip, hex field, and where on the square the pointer sat, which
     /// a hex cannot say for a grey.
     hue: Entity<SliderState>,
     hex: Entity<InputState>,
     sv: (f32, f32),
+    /// The row whose picker is open, or was last: its fields are one set for both.
+    paint: Paint,
     picking: bool,
     square: Rc<Cell<Bounds<Pixels>>>,
     draft: Draft,
@@ -117,7 +160,6 @@ impl Look {
     pub fn new(state: &Arc<AppState>, window: &mut Window, cx: &mut Context<Settings>) -> Self {
         let custom = Custom::load(&state.db);
         let p = effective(state, &custom, cx);
-        let tint = cx.new(|_| SliderState::new().min(0.).max(360.).step(1.).default_value(p.hue));
         let radius = cx
             .new(|_| SliderState::new().min(0.).max(1.5).step(0.05).default_value(p.radius / 16.));
         let hue = cx.new(|_| SliderState::new().min(0.).max(360.).step(1.));
@@ -143,11 +185,11 @@ impl Look {
         });
         Look {
             theme_name,
-            tint,
             radius,
             hue,
             hex,
             sv: (1., 1.),
+            paint: Paint::Accent,
             picking: false,
             square: Rc::default(),
             draft: Draft::default(),
@@ -170,20 +212,6 @@ impl Look {
                 themes::save(&this.state.db, &themes::rename(&store, id, &name));
                 cx.notify();
             }),
-            cx.subscribe_in(
-                &self.tint,
-                window,
-                |this: &mut Settings, _, ev: &SliderEvent, _, cx| {
-                    match ev {
-                        SliderEvent::Change(v) => this.look.draft.hue = Some(v.start()),
-                        SliderEvent::Release(v) => {
-                            this.look.draft.hue = None;
-                            this.save(theme::HUE_KEY, &v.start().round().to_string(), cx);
-                        }
-                    }
-                    cx.notify();
-                },
-            ),
             cx.subscribe_in(&self.radius, window, |this, _, ev: &SliderEvent, _, cx| {
                 match ev {
                     SliderEvent::Change(v) => this.look.draft.radius = Some(v.start()),
@@ -200,7 +228,7 @@ impl Look {
                     SliderEvent::Change(v) => this.pick(v.start(), s, val, window, cx),
                     SliderEvent::Release(v) => {
                         this.pick(v.start(), s, val, window, cx);
-                        this.commit_accent(cx);
+                        this.commit_colour(cx);
                     }
                 }
             }),
@@ -213,9 +241,7 @@ impl Look {
                 let (h, s, v) = rgb_hsv(rgb);
                 this.look.sv = (s, v);
                 this.look.hue.update(cx, |st, cx| st.set_value(h, window, cx));
-                this.look.draft.accent = None;
-                this.save(theme::ACCENT_KEY, &hex_of(rgb), cx);
-                cx.notify();
+                this.paint(this.look.paint, &hex_of(rgb), cx);
             }),
         ];
         for (i, row) in self.fonts.iter().enumerate() {
@@ -263,7 +289,7 @@ impl Look {
         let open = self.picking || self.font_open.is_some();
         self.picking = false;
         self.font_open = None;
-        self.draft.accent = None;
+        self.draft.colour = None;
         open
     }
 
@@ -320,7 +346,7 @@ impl Settings {
         let accent = Row::new("settings.themes.primary_color")
             .hint("settings.themes.accent_hint")
             .wide_desc()
-            .below(div().child(self.swatches(&preset, cx)).when(following, |d| {
+            .below(div().child(self.swatches(Paint::Accent, &preset, cx)).when(following, |d| {
                 d.child(
                     div()
                         .mt_3()
@@ -331,17 +357,17 @@ impl Settings {
                         .child(t("settings.themes.accent_artwork_note")),
                 )
             }));
-        // The tint shades the greys of the default palette and Material You; the others bring theirs.
-        let tint = Row::new("settings.themes.background_color").wide_desc();
-        let tint = if matches!(preset.as_str(), "default" | "material") {
-            let h = self.look.draft.hue.unwrap_or_else(|| self.look.tint.read(cx).value().start());
-            let fill = oklch(0.72, 0.1, h);
-            tint.hint("settings.themes.tint_hint")
-                .control(self.reset("reset-tint", saved.hue.is_some(), theme::HUE_KEY, window, cx))
-                .below(strip_slider(&self.look.tint, TINT.with(Arc::clone), fill, cx))
+        // The default palette and Material You take a background; the others are theirs.
+        let ground = Row::new("settings.themes.background_color").wide_desc();
+        let ground = if theme::takes_background(&preset) {
+            ground.hint("settings.themes.background_hint").below(self.swatches(
+                Paint::Background,
+                &preset,
+                cx,
+            ))
         } else {
             let name = theme::PRESETS.iter().find(|(id, _)| *id == preset).map_or("", |p| p.1);
-            tint.desc(tf("settings.themes.tint_palette_hint", &[("theme", name)]))
+            ground.desc(tf("settings.themes.tint_palette_hint", &[("theme", name)]))
         };
         let artwork = self
             .layout_switch(
@@ -471,7 +497,7 @@ impl Settings {
         vec![
             Section::new("settings.sections.theme", theme_rows),
             Section::new("settings.sections.my_themes", self.my_themes(cx)),
-            Section::new("settings.sections.colors", vec![accent, tint, artwork]),
+            Section::new("settings.sections.colors", vec![accent, ground, artwork]),
             Section::new("settings.sections.interface", interface),
             Section::new("settings.sections.typography", typography),
             Section::new("settings.sections.player_view", player),
@@ -494,7 +520,6 @@ impl Settings {
     fn reseat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let p = effective(&self.state, &theme::custom(), cx);
         self.look.draft = Draft::default();
-        self.look.tint.update(cx, |s, cx| s.set_value(p.hue, window, cx));
         self.look.radius.update(cx, |s, cx| s.set_value(p.radius / 16., window, cx));
     }
 
@@ -838,41 +863,49 @@ impl Settings {
         .detach();
     }
 
-    /// The preset's own accent, a rule, the eight picks, and the picker for anything else.
-    fn swatches(&mut self, preset: &str, cx: &mut Context<Self>) -> AnyElement {
+    /// Keep `value` as the colour of `paint`; empty is the preset's own.
+    fn paint(&mut self, paint: Paint, value: &str, cx: &mut Context<Self>) {
+        self.look.draft.colour = None;
+        if matches!(paint, Paint::Background) {
+            // The tint of an older look gives way to a colour.
+            self.state.db.set_setting(theme::HUE_KEY, "");
+        }
+        self.save(paint.key(), value, cx);
+        cx.notify();
+    }
+
+    /// The preset's own colour, a rule, the eight picks, and the picker for anything else.
+    fn swatches(&mut self, paint: Paint, preset: &str, cx: &mut Context<Self>) -> AnyElement {
         let base = theme::palette(preset, cx.theme().is_dark(), &Custom::default());
-        let now = self.look.draft.accent.clone().or_else(|| theme::custom().accent);
+        let saved = theme::custom();
+        let picking = self.look.picking && self.look.paint == paint;
+        let (base, kept, own) = match paint {
+            Paint::Accent => (base.primary, saved.accent, true),
+            Paint::Background => (base.background, saved.background, saved.hue.is_none()),
+        };
+        let now = self.look.draft.colour.clone().filter(|_| picking).or(kept);
         let now = now.map(|a| a.to_lowercase());
-        let mine = now.clone().filter(|a| !ACCENTS.contains(&a.as_str()));
+        let picks = paint.picks();
+        let mine = now.clone().filter(|a| !picks.contains(&a.as_str()));
         let border = cx.theme().border;
         let view = cx.entity().downgrade();
         let choose = |value: &'static str| {
             let view = view.clone();
             move |_: &mut Window, cx: &mut App| {
-                let _ = view.update(cx, |this, cx| {
-                    this.look.draft.accent = None;
-                    this.save(theme::ACCENT_KEY, value, cx);
-                    cx.notify();
-                });
+                let _ = view.update(cx, |this, cx| this.paint(paint, value, cx));
             }
         };
+        let id = paint.id();
         let mut dots = vec![
-            swatch(
-                "accent-theme",
-                28.,
-                Face::Colour(base.primary),
-                now.is_none(),
-                Some(choose("")),
-            )
-            .into_any_element(),
+            swatch((id, 100usize), 28., Face::Colour(base), now.is_none() && own, Some(choose("")))
+                .into_any_element(),
             div().mx(px(2.)).h_5().w(px(1.)).bg(border).into_any_element(),
         ];
-        for (i, hex) in ACCENTS.iter().enumerate() {
+        for (i, hex) in picks.iter().enumerate() {
             let c = theme::parse_hex(hex).unwrap_or_default();
             let on = now.as_deref() == Some(*hex);
             dots.push(
-                swatch(("accent", i), 28., Face::Colour(c), on, Some(choose(hex)))
-                    .into_any_element(),
+                swatch((id, i), 28., Face::Colour(c), on, Some(choose(hex))).into_any_element(),
             );
         }
         // A colour wheel until a colour of the user's own is picked, then that colour.
@@ -880,19 +913,18 @@ impl Settings {
             Some(c) => Face::Colour(c),
             None => Face::Wheel,
         };
-        let picking = self.look.picking;
         let clear = ButtonCustomVariant::new(cx)
             .color(cx.theme().transparent)
             .hover(cx.theme().transparent)
             .active(cx.theme().transparent);
-        let trigger = widgets::button("accent-custom")
+        let trigger = widgets::button((id, 101usize))
             .custom(clear)
             .size(px(28.))
             .p_0()
             .rounded_full()
-            .tooltip(t("a11y.choose_accent"))
+            .tooltip(t(paint.label()))
             .child(swatch(
-                "accent-mine",
+                (id, 102usize),
                 28.,
                 face,
                 mine.is_some() || picking,
@@ -900,12 +932,13 @@ impl Settings {
             ));
         let (open_view, panel_view) = (view.clone(), view.clone());
         dots.push(
-            Popover::new("accent-picker")
+            Popover::new((id, 103usize))
                 .anchor(Anchor::TopRight)
                 .open(picking)
                 .on_open_change(move |open, window, cx| {
                     let open = *open;
-                    let _ = open_view.update(cx, |this, cx| this.open_picker(open, window, cx));
+                    let _ =
+                        open_view.update(cx, |this, cx| this.open_picker(paint, open, window, cx));
                 })
                 .trigger(trigger)
                 .p_3()
@@ -920,13 +953,23 @@ impl Settings {
         div().flex().flex_wrap().items_center().gap_2().children(dots).into_any_element()
     }
 
-    /// Seat the picker on the accent drawn now as it opens; drop an unfinished drag as it shuts.
-    fn open_picker(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+    /// Seat the picker on the colour drawn now as it opens; drop an unfinished drag as it shuts.
+    fn open_picker(
+        &mut self,
+        paint: Paint,
+        open: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.look.paint = paint;
         self.look.picking = open;
         self.look.font_open = None;
         if open {
             let p = effective(&self.state, &theme::custom(), cx);
-            let c = Rgba::from(p.primary);
+            let c = Rgba::from(match paint {
+                Paint::Accent => p.primary,
+                Paint::Background => p.background,
+            });
             let rgb = [c.r, c.g, c.b];
             let (h, s, v) = rgb_hsv(rgb);
             self.look.sv = (s, v);
@@ -934,7 +977,7 @@ impl Settings {
             let hex = hex_of(rgb);
             self.look.hex.update(cx, |st, cx| st.set_value(hex, window, cx));
         } else {
-            self.look.draft.accent = None;
+            self.look.draft.colour = None;
         }
         cx.notify();
     }
@@ -945,14 +988,13 @@ impl Settings {
         self.look.sv = (s, v);
         let hex = hex_of(hsv_rgb(h, s, v));
         self.look.hex.update(cx, |st, cx| st.set_value(hex.clone(), window, cx));
-        self.look.draft.accent = Some(hex);
+        self.look.draft.colour = Some(hex);
         cx.notify();
     }
 
-    fn commit_accent(&mut self, cx: &mut Context<Self>) {
-        if let Some(hex) = self.look.draft.accent.take() {
-            self.save(theme::ACCENT_KEY, &hex, cx);
-            cx.notify();
+    fn commit_colour(&mut self, cx: &mut Context<Self>) {
+        if let Some(hex) = self.look.draft.colour.take() {
+            self.paint(self.look.paint, &hex, cx);
         }
     }
 
@@ -984,7 +1026,7 @@ impl Settings {
         // colours, whatever the theme.
         let (white, black) = (gpui::white(), gpui::black());
         let fade = |c: Hsla, angle: f32| {
-            div().absolute().top_0().left_0().size_full().rounded(theme::radius_lg()).bg(
+            div().absolute().top_0().left_0().size_full().rounded(theme::radius_md()).bg(
                 linear_gradient(
                     angle,
                     linear_color_stop(c, 0.),
@@ -1003,11 +1045,11 @@ impl Settings {
             .child(div().size_full().rounded_full().border_2().border_color(white));
         let place = self.look.square.clone();
         let square = div()
-            .id("accent-square")
+            .id("colour-square")
             .relative()
             .w(px(SQUARE.0))
             .h(px(SQUARE.1))
-            .rounded(theme::radius_lg())
+            .rounded(theme::radius_md())
             .bg(pure)
             .cursor(CursorStyle::Crosshair)
             .child(fade(white, 90.))
@@ -1028,10 +1070,10 @@ impl Settings {
             .on_drag_move(cx.listener(|this, ev: &DragMoveEvent<SquareDrag>, window, cx| {
                 this.drag_square(ev.event.position, ev.bounds, window, cx);
             }))
-            .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| this.commit_accent(cx)))
+            .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| this.commit_colour(cx)))
             .on_mouse_up_out(
                 MouseButton::Left,
-                cx.listener(|this, _, _, cx| this.commit_accent(cx)),
+                cx.listener(|this, _, _, cx| this.commit_colour(cx)),
             );
         div()
             .w(px(SQUARE.0))
@@ -1051,7 +1093,7 @@ impl Settings {
                             .border_color(cx.theme().foreground.opacity(0.15))
                             .bg(colour),
                     )
-                    .rounded(theme::radius_lg()),
+                    .rounded(theme::radius_md()),
             )
             .into_any_element()
     }
@@ -1443,6 +1485,7 @@ impl Settings {
     fn reset_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for key in [
             theme::ACCENT_KEY,
+            theme::BACKGROUND_KEY,
             theme::HUE_KEY,
             theme::RADIUS_KEY,
             theme::SANS_KEY,
@@ -1691,7 +1734,16 @@ pub(in crate::ui) fn swatch(
             .rounded_full()
             .cursor_pointer()
             .map(|d| match fill {
-                Some(c) => d.bg(c),
+                // A hairline, or a colour near the card's is lost on it. A layer of its own: as
+                // the face's border it moves the ring and the tick a pixel off its centre.
+                Some(c) => d.bg(c).child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .rounded_full()
+                        .border_1()
+                        .border_color(fg.opacity(0.15)),
+                ),
                 None => d.child(
                     img(ImageSource::Render(DISC.with(Arc::clone)))
                         .absolute()
@@ -1752,7 +1804,7 @@ fn strip_slider(
                         .top_0()
                         .left_0()
                         .size_full()
-                        .rounded_full()
+                        .rounded(theme::radius_4xl())
                         .object_fit(ObjectFit::Fill),
                 )
                 .child(if material {
@@ -1763,7 +1815,7 @@ fn strip_slider(
                         .ml(px(-3.))
                         .w(px(6.))
                         .h(px(22.))
-                        .rounded_full()
+                        .rounded(theme::radius_4xl())
                         .border_2()
                         .border_color(card)
                         .cursor_pointer()
@@ -1775,14 +1827,14 @@ fn strip_slider(
                         .left(relative(pct))
                         .ml(px(-9.))
                         .size(px(18.))
-                        .rounded_full()
+                        .rounded(theme::radius_4xl())
                         .border_1()
                         .border_color(gpui::black().opacity(0.35))
                         .cursor_pointer()
                         .child(
                             div()
                                 .size_full()
-                                .rounded_full()
+                                .rounded(theme::radius_4xl())
                                 .border_2()
                                 .border_color(gpui::white())
                                 .bg(fill),
@@ -1795,12 +1847,6 @@ fn strip_slider(
 thread_local! {
     /// Every hue, left to right.
     static WHEEL: Arc<RenderImage> = strip(|t| hsv_rgb(t * 360., 1., 1.));
-    /// The tint's hues as a shade of grey can carry them (`TINT_TRACK`, here a true oklch sweep
-    /// rather than the web's stops every 30 degrees).
-    static TINT: Arc<RenderImage> = strip(|t| {
-        let c = Rgba::from(oklch(0.72, 0.1, t * 360.));
-        [c.r, c.g, c.b]
-    });
     /// The picker's swatch before a colour is picked: a hue wheel, drawn at twice its size.
     static DISC: Arc<RenderImage> = disc(56);
 }
@@ -1889,7 +1935,7 @@ fn zoom_row(window: &Window, cx: &App) -> Row {
             .flex_none()
             .items_center()
             .p(px(2.))
-            .rounded(theme::radius_lg())
+            .rounded(theme::radius_md())
             .bg(colors.muted)
             .child(step("zoom-out", "MinusSignIcon", t("dialogs.shortcuts.zoom_out"), -1, shrink))
             .child(

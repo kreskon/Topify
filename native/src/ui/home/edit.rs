@@ -1163,7 +1163,7 @@ pub(super) fn bar(page: &Entity<HomePage>, shown: f32, cx: &mut App) -> Div {
                 .id("home-edit-bar")
                 .occlude()
                 .max_w(px(704.))
-                .rounded(theme::radius_2xl())
+                .rounded(theme::radius_xl())
                 .border_1()
                 .border_color(border)
                 .bg(fill)

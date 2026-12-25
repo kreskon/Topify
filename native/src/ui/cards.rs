@@ -572,7 +572,7 @@ pub(super) fn plate(
     surface(item, id, cx, move |item, id, look, live, on, cx| {
         let theme = cx.theme();
         let fg = theme.foreground;
-        let radius = if item.kind == "artist" { px(ART / 2.) } else { theme::radius_lg() };
+        let radius = if item.kind == "artist" { px(ART / 2.) } else { theme::radius_md() };
         let song = SongItem { thumbnail: item.thumbnail.clone(), ..Default::default() };
         let open = item.clone();
         div()
@@ -674,6 +674,7 @@ fn list_face(
             d.child(
                 div()
                     .id(SharedString::from(format!("{id}-play")))
+                    .cursor_pointer()
                     .absolute()
                     .inset_0()
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -710,7 +711,7 @@ fn list_face(
         .flex()
         .items_center()
         .gap_3()
-        .rounded(theme::radius_lg())
+        .rounded(theme::radius_md())
         // Opaque over the row it covers, the accent's wash over it as the pointer comes (D24).
         .when(!live, |d| d.bg(bg.blend(theme.accent.opacity(look.t))))
         .when(live, |d| d.cursor_pointer().on_click(move |_, _, cx| open_item(&open, cx)))
@@ -744,7 +745,7 @@ fn face(
     let (bg, fg) = (theme.background, theme.foreground);
     let primary = theme.primary;
     let round = item.kind == "artist" && w == h;
-    let radius = if round { px(w / 2.) } else { theme::radius_lg() };
+    let radius = if round { px(w / 2.) } else { theme::radius_md() };
     let art = if item.id == ON_REPEAT_ID {
         div()
             .size(px(w))
@@ -1078,6 +1079,7 @@ fn play_spot(item: &BrowseItem, id: &ElementId, live: bool, look: Look, cx: &App
         let (it, card) = (item.clone(), id.clone());
         return div()
             .id(SharedString::from(format!("{id}-play")))
+            .cursor_pointer()
             .absolute()
             .bottom_2()
             .right_2()

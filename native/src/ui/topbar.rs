@@ -273,7 +273,7 @@ impl TopSearch {
         cx.notify();
     }
 
-    fn focused(&self, window: &Window, cx: &App) -> bool {
+    pub(super) fn focused(&self, window: &Window, cx: &App) -> bool {
         self.input.read(cx).focus_handle(cx).is_focused(window)
     }
 }

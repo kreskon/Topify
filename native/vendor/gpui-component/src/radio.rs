@@ -216,6 +216,8 @@ impl RenderOnce for Radio {
                 |this, (position, size)| this.set_position(position, size),
             )
             .h_flex()
+            // TOPIFY: the pointer over what can be pressed.
+            .when(!disabled, |this| this.cursor_pointer())
             .gap_x_2()
             .text_color(cx.theme().foreground)
             .items_start()

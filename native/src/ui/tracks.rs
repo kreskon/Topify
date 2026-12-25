@@ -813,7 +813,7 @@ pub(super) fn row_face_with(
                     false => d.child(div().min_w_0().truncate().child(second)),
                 }),
         );
-    let radius = if theme::extra(cx).material { 14. } else { f32::from(theme::radius_lg()) };
+    let radius = if theme::extra(cx).material { 14. } else { f32::from(theme::radius_md()) };
     // Ticked rows side by side are one shape: no corners where they meet.
     let corner = |beside: f32| px(radius * (1. - pick.on * beside));
     let (top, bottom) = (corner(pick.above), corner(pick.below));
@@ -893,6 +893,7 @@ pub(super) fn row_face_with(
 fn play_spot(id: &ElementId, el: AnyElement, play: OnPlay) -> AnyElement {
     div()
         .id(SharedString::from(format!("{id}-play")))
+        .cursor_pointer()
         .relative()
         .flex_none()
         // Easier to hit than the number alone.
@@ -934,6 +935,7 @@ fn heart_spot(id: &ElementId, song: &SongItem) -> Div {
     let (row, down, song, key) = (id.clone(), id.clone(), song.clone(), heart_key(id));
     let spot = div()
         .id(key.clone())
+        .cursor_pointer()
         .flex_none()
         .size(px(HEART))
         .on_hover(link_hover(key))
@@ -1188,6 +1190,7 @@ fn link(
         return el.when(lit, |d| d.text_color(fg).underline()).into_any_element();
     }
     el.id(key.clone())
+        .cursor_pointer()
         .on_hover(link_hover(key))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(move |_, _, cx| {
@@ -1345,7 +1348,7 @@ impl Render for SavedCard {
                         .children(lists.iter().take(SHOWN).enumerate().map(|(i, p)| {
                             div()
                                 .id(("saved-card", i))
-                                .rounded(theme::radius_lg())
+                                .rounded(theme::radius_md())
                                 .px_2()
                                 .py_1p5()
                                 .cursor_pointer()

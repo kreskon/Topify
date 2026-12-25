@@ -206,7 +206,7 @@ fn row(
             .flex()
             .items_center()
             .gap_2()
-            .rounded(theme::radius_lg())
+            .rounded(theme::radius_md())
             .bg(theme.accent.opacity(lit))
             .when(!enabled, |d| d.opacity(0.5))
             .when(enabled, |d| {

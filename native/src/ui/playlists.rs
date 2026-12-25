@@ -152,7 +152,7 @@ impl NewPlaylist {
                 .flex()
                 .items_center()
                 .gap_3()
-                .rounded(theme::radius_2xl())
+                .rounded(theme::radius_xl())
                 .border_1()
                 .border_color(if on { primary } else { theme.border })
                 .px_3()
@@ -775,7 +775,7 @@ impl EditPlaylist {
         let this = cx.entity().downgrade();
         motion::hovered("edit-cover", move |h, _, cx| {
             let theme = cx.theme();
-            let r = theme::radius_xl();
+            let r = theme::radius_md();
             let shown = if art.is_some() { h.t } else { 1. };
             let song = SongItem { thumbnail: art.clone(), ..Default::default() };
             let this = this.clone();
@@ -963,7 +963,7 @@ impl Render for EditPlaylist {
             .child(Textarea::new(&self.description).rounded(theme::radius_xl()));
         let settings = (!local).then(|| {
             div()
-                .rounded(theme::radius_2xl())
+                .rounded(theme::radius_xl())
                 .border_1()
                 .border_color(border)
                 .child(div().px_3().py(px(10.)).child(self.switch_row(

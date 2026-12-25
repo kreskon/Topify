@@ -410,18 +410,13 @@ impl TabVariant {
         }
     }
 
-    pub(super) fn tab_bar_radius(&self, size: Size, cx: &App) -> Pixels {
+    pub(super) fn tab_bar_radius(&self, _: Size, cx: &App) -> Pixels {
         if *self != TabVariant::Segmented {
             return px(0.);
         }
 
-        // LIMUSIC: the web's tabs list is `rounded-4xl` (2.6 radius, a pill at 36px), its
-        // segmented picker `rounded-lg`.
-        match size {
-            Size::XSmall => cx.theme().radius,
-            Size::Small => cx.theme().radius_lg,
-            _ => cx.theme().radius_lg * 2.6,
-        }
+        // TOPIFY: a pill in every size, as the buttons and chips beside it.
+        cx.theme().radius_lg * 2.6
     }
 
     /// LIMUSIC: the web's tabs (`Medium` and up) rather than its segmented picker (`Small`).
@@ -445,7 +440,6 @@ impl TabVariant {
             // LIMUSIC: the web's trigger is `rounded-[calc(var(--radius)*2.6-3px)]`, its
             // picker's button `rounded-md`.
             TabVariant::Segmented => match size {
-                Size::Small => cx.theme().radius,
                 Size::XSmall => (self.tab_bar_radius(size, cx) - px(2.)).max(px(0.)),
                 _ => (self.tab_bar_radius(size, cx) - px(3.)).max(px(0.)),
             },

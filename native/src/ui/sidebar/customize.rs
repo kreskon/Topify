@@ -353,7 +353,7 @@ fn landing(cx: &App) -> Div {
     div().h(px(ROW_H)).p_1().child(
         div()
             .size_full()
-            .rounded(theme::radius_lg())
+            .rounded(theme::radius_md())
             .border_1()
             .border_color(primary.opacity(0.45))
             .bg(primary.opacity(0.06)),
@@ -405,7 +405,7 @@ fn lifted(face: &Face, w: f32, cx: &App) -> Div {
     let theme = cx.theme();
     strip(face, cx)
         .w(px(w))
-        .rounded(theme::radius_lg())
+        .rounded(theme::radius_md())
         .border_1()
         .border_color(theme.button_primary.opacity(0.5))
         .bg(theme.popover)

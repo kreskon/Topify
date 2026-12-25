@@ -811,10 +811,10 @@ impl HomePage {
         }
     }
 
-    /// The header: the mood chips. The bell and the search are the title bar's; Edit Home is in the
-    /// menu a right click on a section opens.
+    /// The mood chips over the feed, which scrolls under them. They stay in sight, so another can
+    /// be picked from anywhere in the page.
     fn header(&self, cx: &mut Context<Self>) -> Div {
-        div().w_full().px_6().pt_5().when(self.layout.chips, |d| d.pb_1().child(self.chips(cx)))
+        div().w_full().flex_none().px_6().pt_4().pb_3().child(self.chips(cx))
     }
 
     /// The mood chips, tinted at rest and the primary when on (`chipClass`), or their skeletons
@@ -1033,7 +1033,7 @@ impl HomePage {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let Some(row) = self.rows.get(ix).cloned() else { return div().into_any_element() };
-        // The first section to draw anything sits a little clear of the chips.
+        // The first section to draw anything sits a little clear of what is over it.
         let first = || {
             self.rows[..ix].iter().all(|r| match r {
                 Row::Header => true,
@@ -1042,7 +1042,7 @@ impl HomePage {
             })
         };
         match row {
-            Row::Header => self.header(cx).into_any_element(),
+            Row::Header => div().w_full().when(!self.layout.chips, |d| d.h_2()).into_any_element(),
             Row::Own(own) if !self.shows_own(own) => div().into_any_element(),
             Row::Own(own) => {
                 let top = first();
@@ -1175,9 +1175,14 @@ impl Render for HomePage {
 
         // The header's light is under the page, drawn by the shell (`sky`).
         // Room under the last row for the player bar's card, which floats over the page (D72).
-        list(self.list.clone(), cx.processor(|this, ix, window, cx| this.row(ix, window, cx)))
-            .size_full()
-            .pb(px(crate::ui::frame::PAGE_END))
+        let feed =
+            list(self.list.clone(), cx.processor(|this, ix, window, cx| this.row(ix, window, cx)))
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .pb(px(crate::ui::frame::PAGE_END));
+        let header = self.layout.chips.then(|| self.header(cx));
+        div().size_full().flex().flex_col().children(header).child(feed)
     }
 }
 

@@ -922,7 +922,7 @@ impl Render for MiniPlayer {
         window.set_rem_size(cx.theme().font_size);
         let vp = window.viewport_size();
         let compact = vp.height < px(COMPACT_BELOW);
-        let r = theme::radius_2xl();
+        let r = theme::radius_xl();
         let hover = motion::Hover::new(&ElementId::from("mini"), window, cx);
 
         let pb = self.models.playback.read(cx);

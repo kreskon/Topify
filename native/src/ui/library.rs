@@ -29,7 +29,7 @@ use super::nav::{self, fetch};
 use super::stats::Dates;
 use super::tracks::{self, Hi, RowOpts};
 use super::widgets::{
-    button, cover, cover_for, cover_src, error_state, ghost, icon, icon_button, icon_tab,
+    button, chip, cover, cover_for, cover_src, error_state, ghost, icon, icon_button,
 };
 use super::{cards, motion, rating, room, skeleton, toast};
 use crate::i18n::{t, tf};
@@ -1110,15 +1110,13 @@ impl LibraryPage {
             .w_full()
             .px_6()
             .pb_4()
-            .child(
-                TabBar::new("library-sub")
-                    .underline()
-                    .self_start()
-                    .max_w_full()
-                    .selected_index(at)
-                    .on_click(cx.listener(|this, ix: &usize, _, cx| this.open_sub(*ix, cx)))
-                    .children(tabs.into_iter().map(|(i, k)| icon_tab(i, t(k), 6.))),
-            )
+            .child(div().flex().flex_wrap().gap_2().children(tabs.into_iter().enumerate().map(
+                |(ix, (i, k))| {
+                    chip(k, t(k), ix == at, cx)
+                        .icon(Icon::new(Hi(i)))
+                        .on_click(cx.listener(move |this, _, _, cx| this.open_sub(ix, cx)))
+                },
+            )))
             .into_any_element()
     }
 
@@ -1357,7 +1355,7 @@ impl LibraryPage {
                 }))
         };
         let art = mosaic(&s.items, if uploads { "CloudUploadIcon" } else { "MusicNote01Icon" }, cx);
-        let r = theme::radius_2xl();
+        let r = theme::radius_xl();
         let wash = wash.map(wash_canvas);
         div()
             .px_6()
@@ -1724,7 +1722,7 @@ fn folder_face(
         .items_center()
         .justify_between()
         .gap_3()
-        .rounded(theme::radius_lg())
+        .rounded(theme::radius_md())
         .px_2()
         .py_1p5()
         .when(copy, |d| d.bg(base.blend(theme.accent.opacity(t))))
@@ -1875,7 +1873,7 @@ impl BandWash {
 
 /// The band's wash painted inside its border, as the web's `absolute inset-0` sits.
 pub(super) fn wash_canvas(art: Arc<RenderImage>) -> impl IntoElement {
-    let r = theme::radius_2xl();
+    let r = theme::radius_xl();
     canvas(
         |_, _, _| {},
         move |b, _, window, _| {
@@ -2079,7 +2077,7 @@ fn nudge_card(cx: &App) -> AnyElement {
 fn nudge_face(lit: f32, cx: &App) -> gpui::Stateful<gpui::Div> {
     let theme = cx.theme();
     let (primary, muted, border) = (theme.button_primary, theme.muted_foreground, theme.border);
-    let r = theme::radius_2xl();
+    let r = theme::radius_xl();
     div()
         .id("lib-nudge-card")
         .relative()

@@ -614,7 +614,7 @@ impl Render for PlayerBar {
 
         // The old cover stays until the new one has loaded, then fades over it.
         // Material You's `[data-player-art]` is 14px round (D130).
-        let r = if theme::extra(cx).material { px(14.) } else { theme::radius_lg() };
+        let r = if theme::extra(cx).material { px(14.) } else { theme::radius_md() };
         let easing = motion::hover_curve();
         let art = match &now {
             Some(s) => motion::crossfade(

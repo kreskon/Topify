@@ -174,7 +174,7 @@ impl Render for NowSide {
         let from = super::queue::playing_from(q).map(|(_, label)| label);
         let theme = cx.theme();
         let (fg, muted, primary) = (theme.foreground, theme.muted_foreground, theme.primary);
-        let side = frame::PANEL_W - 2. * PAD;
+        let side = frame::PANEL_W - 2. * PAD - 2.;
         let local = topify_core::local::is_local_song(&song.video_id);
         let album = song.album_id.clone().filter(|_| !local);
 
@@ -214,7 +214,7 @@ impl Render for NowSide {
                 self.set(Panels::toggle_side),
             ));
 
-        let radius = theme::radius_xl();
+        let radius = theme::radius_md();
         let art = motion::crossfade(
             "side-cover",
             &song.video_id,
@@ -327,7 +327,7 @@ impl NowSide {
                 .flex()
                 .items_center()
                 .gap_3()
-                .rounded(theme::radius_lg())
+                .rounded(theme::radius_md())
                 .cursor_pointer()
                 .hover(move |s| s.bg(wash))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())

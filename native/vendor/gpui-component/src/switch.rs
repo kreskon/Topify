@@ -271,6 +271,8 @@ impl RenderOnce for Switch {
                 .tab_index(self.tab_index)
                 .track_focus(&focus_handle)
                 .h_flex()
+                // TOPIFY: the pointer over what can be pressed.
+                .when(!self.disabled, |this| this.cursor_pointer())
                 .gap_2()
                 .items_start()
                 .when(self.label_side.is_left(), |this| this.flex_row_reverse())

@@ -261,7 +261,7 @@ impl StatsPage {
                 .icon(
                     div()
                         .p_2()
-                        .rounded(theme::radius_lg())
+                        .rounded(theme::radius_md())
                         .bg(danger.opacity(0.1))
                         .child(icon("Delete02Icon").size_6().text_color(danger)),
                 )
@@ -624,7 +624,7 @@ fn tile(mark: &'static str, label: String, value: String, hint: Option<String>, 
     let (muted, fg) = (theme.muted_foreground, theme.foreground);
     div()
         .min_w_0()
-        .rounded(theme::radius_2xl())
+        .rounded(theme::radius_xl())
         .bg(fg.opacity(0.04))
         .p_4()
         .child(
@@ -694,7 +694,7 @@ fn empty(cx: &App) -> AnyElement {
         .child(
             div()
                 .size_16()
-                .rounded(theme::radius_2xl())
+                .rounded(theme::radius_xl())
                 .bg(primary.opacity(0.1))
                 .flex()
                 .items_center()
@@ -873,7 +873,7 @@ fn artist_surface(f: ArtistFace, cx: &App) -> AnyElement {
     let draw: Draw = Rc::new(move |look, _, cx| {
         // Opaque, over the page's background, unless the layer paints a canvas under it.
         let base = (!hover::under()).then(|| cx.theme().background);
-        let r = if f.rank == 1 { theme::radius_2xl() } else { theme::radius_lg() };
+        let r = theme::radius_xl();
         div()
             .w_full()
             .rounded(r)
@@ -900,7 +900,7 @@ fn artist_face(id: &ElementId, f: &ArtistFace, lit: f32, cx: &App) -> Stateful<D
     if f.rank == 1 {
         return face
             .gap_5()
-            .rounded(theme::radius_2xl())
+            .rounded(theme::radius_xl())
             .bg(fg.opacity(0.04 + 0.03 * lit))
             .p_4()
             .child(avatar(f, 112., cx))
@@ -937,7 +937,7 @@ fn artist_face(id: &ElementId, f: &ArtistFace, lit: f32, cx: &App) -> Stateful<D
             );
     }
     face.gap_3()
-        .rounded(theme::radius_lg())
+        .rounded(theme::radius_md())
         .bg(fg.opacity(0.05 * lit))
         .px_2()
         .py_2()
@@ -1170,7 +1170,7 @@ fn dayparts_panel(hours: &[i64], dates: &Dates, cx: &App) -> Div {
         .flex()
         .flex_col()
         .justify_center()
-        .rounded(theme::radius_2xl())
+        .rounded(theme::radius_xl())
         .bg(fg.opacity(0.04))
         .p_5()
         .child(donut)

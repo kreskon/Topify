@@ -1135,7 +1135,7 @@ impl Sidebar {
             let theme = cx.theme();
             (theme.secondary, theme.secondary_foreground, px(motion::lerp(18., 12., t)))
         } else {
-            (theme.sidebar_accent, fg, crate::theme::radius_lg())
+            (theme.sidebar_accent, fg, crate::theme::radius_md())
         };
         let h = hover.t * (1. - lit);
         let color = motion::mix(motion::mix(fg.opacity(0.7), fg, h), ink, lit);
@@ -1724,7 +1724,7 @@ impl Sidebar {
                         .relative()
                         .flex_none()
                         .size(px(46.))
-                        .rounded(crate::theme::radius_lg())
+                        .rounded(crate::theme::radius_md())
                         .bg(bg)
                         .flex()
                         .items_center()
@@ -1735,7 +1735,7 @@ impl Sidebar {
                                 div()
                                     .absolute()
                                     .inset(px(1.))
-                                    .rounded(crate::theme::radius_lg())
+                                    .rounded(crate::theme::radius_md())
                                     .border_2()
                                     .border_color(primary.opacity(lit)),
                             )
@@ -1763,6 +1763,7 @@ impl Sidebar {
                 // A wash over artwork, not a theme surface: the same dark veil as a card's.
                 div()
                     .id(motion::key(el.clone(), "play"))
+                    .cursor_pointer()
                     .absolute()
                     .inset_0()
                     .rounded(radius)
@@ -1836,7 +1837,7 @@ impl Sidebar {
                 .flex()
                 .items_center()
                 .gap_2p5()
-                .rounded(crate::theme::radius_lg())
+                .rounded(crate::theme::radius_md())
                 .cursor_pointer()
                 .bg(bg)
                 .children(tree::guides(nest.depth, cx))
@@ -1866,7 +1867,7 @@ impl Sidebar {
                     div()
                         .absolute()
                         .inset_0()
-                        .rounded(crate::theme::radius_lg())
+                        .rounded(crate::theme::radius_md())
                         .bg(primary.opacity(0.25 * flash)),
                 )
             })

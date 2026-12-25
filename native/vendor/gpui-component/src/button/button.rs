@@ -706,16 +706,15 @@ impl RenderOnce for Button {
         };
 
         let root = base
-            .cursor_default()
             .flex()
             .flex_shrink_0()
             .items_center()
             .justify_center()
-            .cursor_default()
-            .when(
-                interactive && (self.variant.is_link() || self.variant.is_text()),
-                |this| this.cursor_pointer(),
-            )
+            // TOPIFY: the pointer over every button that can be pressed, not links alone.
+            .map(|this| match disabled {
+                true => this.cursor_default(),
+                false => this.cursor_pointer(),
+            })
             .when(
                 !disabled && cx.theme().shadow && normal_style.shadow,
                 |this| this.shadow_xs(),

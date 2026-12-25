@@ -81,7 +81,7 @@ pub fn face(
             .flex()
             .flex_col()
             .gap_1()
-            .rounded(theme::radius_lg())
+            .rounded(theme::radius_md())
             .border_1()
             .border_color(motion::mix(edge, primary, lit))
             .bg(primary.opacity(0.08 * lit))

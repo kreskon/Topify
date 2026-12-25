@@ -828,7 +828,7 @@ fn row(
 ) -> AnyElement {
     let theme = cx.theme();
     let (muted, primary, accent) = (theme.muted_foreground, theme.button_primary, theme.accent);
-    let radius = theme::radius_lg();
+    let radius = theme::radius_md();
     let stamp = at.map(|at| ago(at, now, dates));
     motion::hovered(("home-bell-row", ix), move |h, _, cx| {
         let lit = if go.is_some() { h.t } else { 0. };

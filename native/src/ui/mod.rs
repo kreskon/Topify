@@ -1108,13 +1108,15 @@ impl Shell {
         subs.push(cx.subscribe_in(
             &top_search,
             window,
-            move |_, _, ev: &topbar::Search, window, cx| {
+            move |this, _, ev: &topbar::Search, window, cx| {
                 if ev.0.is_empty() {
                     to_search.update(cx, |s, cx| s.clear(cx));
                     return;
                 }
                 to_search.update(cx, |s, cx| s.run(ev.0.clone(), window, cx));
                 nav::go(Page::Search, cx);
+                // The results are what comes next: Space plays again, and nothing hangs open.
+                this.focus.focus(window, cx);
             },
         ));
         // And shows what the page landed on: Back, a recent search, a mood.
@@ -1125,8 +1127,20 @@ impl Shell {
         }));
         // Away from the search page it stands empty for the next one.
         let (top, on_page) = (top_search.clone(), search.clone());
-        subs.push(cx.observe_in(&nav, window, move |_, nav, window, cx| {
-            let query = match nav.read(cx).page {
+        // The keys are heard from what has the focus up: with nothing holding it (a dialog closed),
+        // Escape and F would reach no one.
+        subs.push(cx.on_focus_lost(window, |this, window, cx| this.focus.focus(window, cx)));
+        let mut last = nav.read(cx).page.clone();
+        subs.push(cx.observe_in(&nav, window, move |this, nav, window, cx| {
+            // Another page is what comes next, and the field lets the keyboard go: it would open
+            // its panel again whenever a menu or a dialog handed it back.
+            let page = nav.read(cx).page.clone();
+            if std::mem::replace(&mut last, page.clone()) != page
+                && top.read(cx).focused(window, cx)
+            {
+                this.focus.focus(window, cx);
+            }
+            let query = match page {
                 Page::Search => on_page.read(cx).query().to_owned(),
                 _ => String::new(),
             };
@@ -1896,8 +1910,7 @@ impl Render for Shell {
                         .opacity(np)
                         .flex()
                         .flex_col()
-                        .children(np_view)
-                        .when(np >= 1., |d| d.child(frame::corners(cx))),
+                        .children(np_view),
                 )
                 .child(div().absolute().size_0().child(AnyView::from(self.picture.clone())))
                 .child(div().absolute().size_0().child(AnyView::from(self.flash.clone())))

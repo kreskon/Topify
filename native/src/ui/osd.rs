@@ -342,7 +342,7 @@ impl Render for Card {
                 .items_center()
                 .gap_3()
                 .px_3()
-                .rounded(theme::radius_2xl())
+                .rounded(theme::radius_xl())
                 .bg(fill)
                 .border_1()
                 .border_color(border)

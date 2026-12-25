@@ -264,8 +264,11 @@ fn reported(el: Stateful<Div>, key: ElementId, draw: Draw, card: bool) -> Statef
 /// A bare spot that opens the surrounding surface's context menu, as a right-click there would:
 /// the ⋯ of a resting card or row (one menu, and it stays open once the hover has gone).
 pub fn menu_spot(id: impl Into<ElementId>) -> Stateful<Div> {
-    div().id(id).on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()).on_click(
-        |ev, window, cx| {
+    div()
+        .id(id)
+        .cursor_pointer()
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_click(|ev, window, cx| {
             cx.stop_propagation();
             let at = ev.position();
             // After this click is done with: the menu opens from a fresh press.
@@ -283,8 +286,7 @@ pub fn menu_spot(id: impl Into<ElementId>) -> Stateful<Div> {
                 let up = MouseUpEvent { button, position: at, modifiers, click_count };
                 window.dispatch_event(PlatformInput::MouseUp(up), cx);
             });
-        },
-    )
+        })
 }
 
 /// A surface's pointer came or went. `bounds` and `clip` are in window coordinates, laid out

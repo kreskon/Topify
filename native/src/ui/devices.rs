@@ -460,7 +460,7 @@ fn pick_row(
             .flex()
             .items_center()
             .gap_3()
-            .rounded(theme::radius_lg())
+            .rounded(theme::radius_md())
             .bg(bg)
             .when(!enabled, |d| d.opacity(0.5))
             .when(enabled, |d| {
@@ -765,7 +765,7 @@ fn song_strip(song: &SongItem, line: String, cx: &App) -> Div {
         .flex()
         .items_center()
         .gap_3()
-        .rounded(theme::radius_lg())
+        .rounded(theme::radius_md())
         .bg(theme.muted.opacity(0.5))
         .child(widgets::cover(song, 40., theme::radius_md(), 80, cx))
         .child(
@@ -999,7 +999,7 @@ impl DevicesPage {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .rounded(theme::radius_lg())
+                            .rounded(theme::radius_md())
                             .border_1()
                             .border_color(border)
                             .bg(theme.muted.opacity(0.4))

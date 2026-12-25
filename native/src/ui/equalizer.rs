@@ -1493,7 +1493,7 @@ impl Board {
                 .items_center()
                 .justify_center()
                 .gap_1()
-                .rounded(theme::radius_lg())
+                .rounded(theme::radius_md())
                 .border_1()
                 .border_dashed()
                 .px_2()

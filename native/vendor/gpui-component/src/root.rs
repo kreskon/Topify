@@ -332,24 +332,11 @@ impl WindowState {
                 )
                 .when(!closing_scopes.is_empty(), |layer| {
                     layer.on_prepaint(move |_, window, cx| {
-                        // Skip every exiting scope, including when close-all
-                        // leaves several old tab groups mounted at once.
-                        let mut visited = Vec::new();
-                        while closing_scopes
-                            .iter()
-                            .any(|scope| scope.contains_focused(window, cx))
-                        {
-                            let current = window.focused(cx);
-                            if visited.contains(&current) {
-                                window.blur(cx);
-                                break;
-                            }
-                            visited.push(current);
-                            if window.modifiers().shift {
-                                window.focus_prev(cx);
-                            } else {
-                                window.focus_next(cx);
-                            }
+                        // TOPIFY: nothing takes the keyboard in place of a dialog that is going.
+                        // Its own field can be what had it before it opened (one focused while
+                        // the view was made), and the next stop was the title bar's search.
+                        if closing_scopes.iter().any(|scope| scope.contains_focused(window, cx)) {
+                            window.blur(cx);
                         }
                     })
                 }),
