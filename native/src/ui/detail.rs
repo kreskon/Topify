@@ -1731,16 +1731,14 @@ impl DetailPage {
         let year = head.last().filter(|y| is_year(y)).cloned();
         let kind = head.first().filter(|k| !is_year(k)).cloned();
         let mut badges =
-            vec![badge("Vynil02Icon", kind.unwrap_or_else(|| t("common.album_singular")), cx)];
-        badges.extend(year.map(|y| badge("Calendar03Icon", y, cx)));
+            vec![badge(kind.unwrap_or_else(|| t("common.album_singular")), cx)];
+        badges.extend(year.map(|y| badge(y, cx)));
         let counts = parts(a.second_subtitle.as_deref());
-        badges.extend(counts.iter().enumerate().map(|(i, p)| {
-            badge(if i == 0 { "MusicNote01Icon" } else { "Clock01Icon" }, p.clone(), cx)
-        }));
+        badges.extend(counts.iter().map(|p| badge(p.clone(), cx)));
         if a.explicit {
-            badges.push(badge("ExplicitIcon", t("a11y.explicit"), cx));
+            badges.push(badge(t("a11y.explicit"), cx));
         }
-        badges.extend(plays.map(|n| badge("HeadphonesIcon", played(n), cx)));
+        badges.extend(plays.map(|n| badge(played(n), cx)));
         let item = BrowseItem {
             kind: "album",
             id: match &self.page {
@@ -1938,10 +1936,10 @@ impl DetailPage {
         };
         let mut badges = Vec::new();
         if local {
-            badges.push(badge("ComputerIcon", t("library.on_this_device"), cx));
+            badges.push(badge(t("library.on_this_device"), cx));
         }
         if p.collaborative {
-            badges.push(badge("UserGroupIcon", t("library.collab"), cx));
+            badges.push(badge(t("library.collab"), cx));
         }
         // Imported from a Spotify link, and yours to change: bring it up to date from here.
         if self.spotify.is_some() && (local || super::playlists::editable(id, p, cx)) {
@@ -1949,26 +1947,15 @@ impl DetailPage {
         }
         badges.extend(
             match p.privacy.as_deref() {
-                Some("PUBLIC") => Some(("Globe02Icon", "common.public")),
-                Some("PRIVATE") => Some(("SquareLock02Icon", "common.private")),
-                Some("UNLISTED") => Some(("Link04Icon", "common.unlisted")),
+                Some("PUBLIC") => Some("common.public"),
+                Some("PRIVATE") => Some("common.private"),
+                Some("UNLISTED") => Some("common.unlisted"),
                 _ => None,
             }
-            .map(|(i, k)| badge(i, t(k), cx)),
+            .map(|k| badge(t(k), cx)),
         );
-        // "601 views • 305 tracks • 18+ hours": the parts by place, as `with_subtitle_count`
-        // reads them, since the words are in the UI's language. The length comes last when
-        // there are two or more.
-        let counts = parts(subtitle.as_deref());
-        let n = counts.len();
-        badges.extend(counts.into_iter().enumerate().map(|(i, part)| {
-            let icon_name = match n - i {
-                1 if n > 1 => "Clock01Icon",
-                1 | 2 => "MusicNote01Icon",
-                _ => "ViewIcon",
-            };
-            badge(icon_name, part, cx)
-        }));
+        // "601 views • 305 tracks • 18+ hours".
+        badges.extend(parts(subtitle.as_deref()).into_iter().map(|part| badge(part, cx)));
         // The newest song's day, once every row is in (a page not yet fetched may hold a newer one).
         let newest = p.items.iter().filter_map(|s| s.added_at).max();
         let updated = newest.filter(|_| p.continuation.is_none()).and_then(|at| {
@@ -1976,9 +1963,9 @@ impl DetailPage {
             chrono::Local.timestamp_opt(at, 0).single().map(|d| d.date_naive())
         });
         badges.extend(updated.map(|d| {
-            badge("HistoryIcon", tf("common.updated_on", &[("date", &self.dates.medium(d))]), cx)
+            badge(tf("common.updated_on", &[("date", &self.dates.medium(d))]), cx)
         }));
-        badges.extend(plays.map(|n| badge("HeadphonesIcon", played(n), cx)));
+        badges.extend(plays.map(|n| badge(played(n), cx)));
         let owner = p.owner.clone().map(|o| {
             let runs =
                 SongItem { artists: o.text.clone(), artist_runs: vec![o], ..Default::default() };
@@ -2266,9 +2253,7 @@ impl DetailPage {
         let Some(Data::Artist(a)) = &self.data else { return div().into_any_element() };
         let Page::Artist(id) = &self.page else { return div().into_any_element() };
         let theme = cx.theme();
-        let (muted, bg, border) = (theme.muted_foreground, theme.background, theme.border);
-        let (primary, on_primary, clear) =
-            (theme.primary, theme.primary_foreground, theme.transparent);
+        let (muted, bg) = (theme.muted_foreground, theme.background);
         // The banner as YouTube sends it, as the web does: `thumb` would ask for a square crop.
         let src = a.thumbnail.clone().and_then(|t| match t.starts_with("http") {
             true => Some(super::covers::net_at(t, width, tall)),
@@ -2305,10 +2290,10 @@ impl DetailPage {
         let size = name_size(title_width(&name, window), width - 48., width);
         let fact = |text: &Option<String>| text.clone().filter(|s| !s.trim().is_empty());
         let mut badges = Vec::new();
-        badges.extend(fact(&a.subscribers).map(|s| badge("UserGroupIcon", s, cx)));
-        badges.extend(fact(&a.monthly_listeners).map(|s| badge("Chart02Icon", s, cx)));
-        badges.extend(fact(&a.views).map(|s| badge("ViewIcon", s, cx)));
-        badges.extend(self.artist_plays.map(|n| badge("HeadphonesIcon", played(n), cx)));
+        badges.extend(fact(&a.subscribers).map(|s| badge(s, cx)));
+        badges.extend(fact(&a.monthly_listeners).map(|s| badge(s, cx)));
+        badges.extend(fact(&a.views).map(|s| badge(s, cx)));
+        badges.extend(self.artist_plays.map(|n| badge(played(n), cx)));
         let none = a.top_songs.is_empty() && a.top_songs_id.is_none();
         let subscribed = self.subscribed.unwrap_or(a.subscribed);
         let account = self.state.it.is_logged_in();
@@ -2319,25 +2304,20 @@ impl DetailPage {
             subtitle: fact(&a.subscribers),
             thumbnail: a.avatar.clone().or_else(|| a.thumbnail.clone()),
         };
-        let play = button("artist-play")
-            .custom(
-                ButtonCustomVariant::new(cx)
-                    .color(clear)
-                    .foreground(on_primary)
-                    .hover(bg.blend(primary.opacity(0.9)))
-                    .active(primary),
-            )
-            .bg(primary)
-            .icon(Icon::new(Hi("PlayIcon")))
-            .with_size(px(24. / 0.75))
-            .size(px(56.))
-            .rounded_full()
-            .tooltip(t("player.play"))
+        let play = play_round(t("player.play"))
             .disabled(none)
             .on_click(cx.listener(|this, _, _, cx| this.play_artist(false, cx)));
-        // The heart keeps the artist: signed in it is the subscription, YouTube Music's only way;
+        let shuffle =
+            icon_button("artist-shuffle", "ShuffleIcon", 22., t("common.shuffle"), muted, cx, {
+                let this = cx.entity().downgrade();
+                move |_, _, cx| {
+                    let _ = this.update(cx, |this, cx| this.play_artist(true, cx));
+                }
+            })
+            .size(px(40.));
+        // Follow keeps the artist: signed in it is the subscription, YouTube Music's only way;
         // signed out it is this machine's library (the web's Save to library there).
-        let heart = {
+        let follow = {
             let library = cx.global::<nav::Ui>().library.clone();
             let on = match account {
                 true => subscribed,
@@ -2359,12 +2339,11 @@ impl DetailPage {
             };
             let channel = a.channel_id.clone();
             button("artist-subscribe")
-                .custom(ghost(if on { primary } else { muted }, cx))
-                .border_1()
-                .border_color(border)
-                .icon(Icon::new(Hi(if on { "FavouriteIconFill" } else { "FavouriteIcon" })))
-                .with_size(px(20. / 0.75))
-                .size(px(40.))
+                .outline()
+                .h(px(34.))
+                .px_4()
+                .label(t(if on { "artist.subscribed" } else { "artist.subscribe" }))
+                .font_weight(FontWeight::SEMIBOLD)
                 .tooltip(t(tip))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if account {
@@ -2387,16 +2366,8 @@ impl DetailPage {
         let more = more_button("artist-more", muted, cx, {
             let (block_id, block_name) = (id.clone(), name.clone());
             move |m, window, cx| {
-                let (shuffle, radio) = (this.clone(), this.clone());
+                let radio = this.clone();
                 let m = m
-                    .item(
-                        PopupMenuItem::new(t("common.shuffle"))
-                            .icon(Icon::new(Hi("ShuffleIcon")))
-                            .disabled(none)
-                            .on_click(move |_: &ClickEvent, _, cx: &mut App| {
-                                let _ = shuffle.update(cx, |this, cx| this.play_artist(true, cx));
-                            }),
-                    )
                     .item(
                         PopupMenuItem::new(t("player.start_radio"))
                             .icon(Icon::new(Hi("Radio02Icon")))
@@ -2437,8 +2408,17 @@ impl DetailPage {
                 )
             }
         });
-        let controls = div().flex().items_center().gap_3().child(play).child(heart).child(more);
-        div()
+        let controls = div()
+            .px_6()
+            .pt_5()
+            .flex()
+            .items_center()
+            .gap_4()
+            .child(play)
+            .child(shuffle)
+            .child(follow)
+            .child(more);
+        let banner = div()
             .w_full()
             .relative()
             .overflow_hidden()
@@ -2453,12 +2433,11 @@ impl DetailPage {
                     .relative()
                     .px_6()
                     .pt_16()
-                    .pb_8()
+                    .pb_4()
                     .child(title(name, size))
-                    .when(!badges.is_empty(), |d| d.child(badge_row(badges).mt_4()))
-                    .child(controls.mt_6()),
-            )
-            .into_any_element()
+                    .when(!badges.is_empty(), |d| d.child(badge_row(badges).mt_3())),
+            );
+        div().w_full().child(banner).child(controls).into_any_element()
     }
 
     fn start_artist_radio(&self, cx: &mut App) {
@@ -2513,8 +2492,7 @@ impl DetailPage {
         )
     }
 
-    /// The artist's top songs (D71): ranked rows beside their newest release, a lead card, and
-    /// their radio under it; the songs above both on a narrow page. YouTube gives an artist five
+    /// The artist's top songs (D71): ranked rows beside their newest release; the songs above it on a narrow page. YouTube gives an artist five
     /// songs at most, which ran as five full-width rows with their plays far off at the end.
     fn top_songs(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let width = page_width(window, cx) - 48.;
@@ -2528,7 +2506,8 @@ impl DetailPage {
                 .min_w_0()
                 .truncate()
                 .font_family(theme::heading())
-                .text_xl()
+                .text_size(px(22.))
+                .line_height(px(28.))
                 .font_weight(FontWeight::BOLD)
                 .child(text)
         };
@@ -2554,23 +2533,16 @@ impl DetailPage {
                 d.child(
                     div()
                         .id("see-all")
-                        .group("see-all")
                         .flex_none()
                         .flex()
                         .items_center()
                         .gap_0p5()
                         .cursor_pointer()
-                        .text_xs()
-                        .font_weight(FontWeight::MEDIUM)
+                        .text_sm()
+                        .font_weight(FontWeight::SEMIBOLD)
                         .text_color(muted)
                         .hover(move |s| s.text_color(fg))
                         .child(t("common.see_all"))
-                        .child(
-                            icon("ArrowRight01Icon")
-                                .size_3p5()
-                                .text_color(muted)
-                                .group_hover("see-all", move |s| s.text_color(fg)),
-                        )
                         .on_click(open(id)),
                 )
             });
@@ -2597,24 +2569,13 @@ impl DetailPage {
         let songs = (!a.top_songs.is_empty())
             .then(|| div().flex_1().min_w_0().child(title).children(rows.collect::<Vec<_>>()));
         let latest = super::artists::newest(a);
-        let name = a.name.clone().unwrap_or_default();
-        let face = SongItem {
-            thumbnail: a.thumbnail.as_deref().map(tracks::square),
-            ..Default::default()
-        };
-        let this = cx.entity().downgrade();
-        let radio = radio_row(tf("artist.radio_of", &[("name", &name)]), face, cx, move |cx| {
-            let _ = this.update(cx, |this, cx| this.start_artist_radio(cx));
+        let spot = latest.map(|item| {
+            div()
+                .w(px(spot_w))
+                .flex_none()
+                .child(heading("artist-spot", t("home.latest_release")).mb_3())
+                .child(div().mx(px(-8.)).child(cards::list_row(&item, "artist-latest", None, cx)))
         });
-        let head = if latest.is_some() { t("home.latest_release") } else { t("common.radio") };
-        let card = latest.map(|item| cards::lead_card(&item, spot_w, "artist-latest", window, cx));
-        let has_card = card.is_some();
-        let spot = div()
-            .w(px(spot_w))
-            .flex_none()
-            .child(heading("artist-spot", head).mb_3())
-            .children(card)
-            .child(div().when(has_card, |d| d.mt_4()).child(radio));
         div()
             .w_full()
             .px_6()
@@ -2622,7 +2583,7 @@ impl DetailPage {
             .flex()
             .map(|d| if beside { d.items_start().gap_8() } else { d.flex_col().gap_8() })
             .children(songs)
-            .child(spot)
+            .children(spot)
             .into_any_element()
     }
 
@@ -2642,7 +2603,8 @@ impl DetailPage {
                 div()
                     .mb_4()
                     .font_family(theme::heading())
-                    .text_xl()
+                    .text_size(px(22.))
+                    .line_height(px(28.))
                     .font_weight(FontWeight::BOLD)
                     .child(t("artist.about")),
             )
@@ -3155,97 +3117,6 @@ fn cover_at(
     gpui::Bounds::new(origin, gpui::size(px(dw), px(dh)))
 }
 
-/// The artist's radio (D71): a quiet row under their latest release, their picture wearing the
-/// radio's mark, its name and what it plays. It lights through the hover layer, as a song row does.
-fn radio_row(
-    name: String,
-    face: SongItem,
-    cx: &App,
-    on: impl Fn(&mut App) + 'static,
-) -> AnyElement {
-    let key: gpui::ElementId = "artist-radio".into();
-    let (name, face) = (SharedString::from(name), Rc::new(face));
-    let draw: hover::Draw = {
-        let (key, name, face) = (key.clone(), name.clone(), face.clone());
-        Rc::new(move |look, _, cx| radio_face(&key, &name, &face, look.t, cx).into_any_element())
-    };
-    let row =
-        radio_face(&key, &name, &face, 0., cx).cursor_pointer().on_click(move |_, _, cx| on(cx));
-    hover::report(row, key, draw).into_any_element()
-}
-
-fn radio_face(
-    id: &gpui::ElementId,
-    name: &SharedString,
-    face: &SongItem,
-    lit: f32,
-    cx: &App,
-) -> gpui::Stateful<Div> {
-    let theme = cx.theme();
-    let (muted, fg, primary, on_primary) =
-        (theme.muted_foreground, theme.foreground, theme.primary, theme.primary_foreground);
-    // Opaque, so the lit copy covers the row under it.
-    let card = theme.background.blend(theme::extra(cx).card).blend(theme.accent.opacity(lit));
-    let radius = theme::radius_lg();
-    // The border is an overlay, not the row's own: a border insets the bounds the hover layer
-    // reads, and the lit copy landed a pixel off the row, jumping as it came and went.
-    let edge = div().absolute().inset_0().rounded(radius).border_1().border_color(theme.border);
-    div()
-        .id(id.clone())
-        .relative()
-        .w_full()
-        .h(px(56.))
-        .p(px(9.))
-        .flex()
-        .items_center()
-        .gap_3()
-        .rounded(radius)
-        .bg(card)
-        .child(
-            div()
-                .relative()
-                .size(px(40.))
-                .flex_none()
-                .child(cover(face, 40., px(20.), 96, cx))
-                .child(
-                    div()
-                        .absolute()
-                        .right(px(-3.))
-                        .bottom(px(-3.))
-                        .size(px(18.))
-                        .rounded_full()
-                        .border_2()
-                        .border_color(card)
-                        .bg(primary)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(icon("Radio02Icon").size(px(10.)).text_color(on_primary)),
-                ),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .child(
-                    div().text_sm().font_weight(FontWeight::MEDIUM).truncate().child(name.clone()),
-                )
-                .child(div().text_xs().text_color(muted).truncate().child(t("artist.radio_hint"))),
-        )
-        .child(
-            div()
-                .flex_none()
-                .size_8()
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(icon("PlayIcon").size(px(16.)).text_color(muted.blend(fg.opacity(lit)))),
-        )
-        .child(edge)
-}
-
 /// The header for the page's width (D66). Wide: the cover beside the title, maker and badges,
 /// whose column ends level with the cover and never rises above its top. Compact: a smaller cover
 /// beside the title and maker, the badges under both. Then the description, and one line of
@@ -3363,32 +3234,10 @@ fn byline(id: &'static str, runs: &SongItem, picture: Option<String>, cx: &App) 
         .child(artist_line(id, runs, None, cx))
 }
 
-/// One fact about the page in a pill (the year, the length, your plays): its icon and a few
-/// words, on a veil of the page's background so it reads over a playlist's picture too.
-pub(super) fn badge(
-    icon_name: &'static str,
-    label: impl Into<SharedString>,
-    cx: &App,
-) -> AnyElement {
-    let (fg, bg) = (cx.theme().foreground, cx.theme().background);
+/// One fact about the page (the year, the length, your plays), a word in [`badge_row`]'s line.
+pub(super) fn badge(label: impl Into<SharedString>, _: &App) -> AnyElement {
     let label = label.into();
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap_1p5()
-        .h(px(26.))
-        .px_2p5()
-        .rounded(theme::radius_4xl())
-        .bg(bg.opacity(0.35))
-        .border_1()
-        .border_color(fg.opacity(0.14))
-        .text_xs()
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(fg.opacity(0.9))
-        .child(icon(icon_name).size(px(13.)).text_color(fg.opacity(0.7)))
-        .child(super::widgets::selectable(label.clone(), label))
-        .into_any_element()
+    super::widgets::selectable(label.clone(), label).into_any_element()
 }
 
 /// "From Spotify · Update" (#375): the badge's look in the primary, and a click brings the
@@ -3422,8 +3271,19 @@ fn spotify_badge(id: String, busy: bool, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
+/// The facts on one line, a dot between them.
 pub(super) fn badge_row(badges: Vec<AnyElement>) -> Div {
-    div().flex().flex_wrap().items_center().gap_1p5().children(badges)
+    div().flex().flex_wrap().items_center().gap_x_1p5().gap_y_1().text_sm().opacity(0.85).children(
+        badges.into_iter().enumerate().map(|(i, fact)| {
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap_1p5()
+                .when(i > 0, |d| d.child("•"))
+                .child(fact)
+        }),
+    )
 }
 
 /// A subtitle's parts ("Album • 2021" is two), trimmed, the empty ones dropped.

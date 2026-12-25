@@ -1074,10 +1074,10 @@ impl FolderPage {
         let mut badges: Vec<AnyElement> = Kind::ALL
             .into_iter()
             .filter(|k| self.totals[*k as usize] > 0)
-            .map(|k| badge(k.icon(), k.count(self.totals[k as usize]), cx))
+            .map(|k| badge(k.count(self.totals[k as usize]), cx))
             .collect();
         if badges.is_empty() {
-            badges.push(badge("Folder01Icon", t("folders.empty"), cx));
+            badges.push(badge(t("folders.empty"), cx));
         }
         let (add, new, edit, me) = (f.id.clone(), f.id.clone(), f.id.clone(), f.id.clone());
         let controls = div()

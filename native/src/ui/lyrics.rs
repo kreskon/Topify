@@ -387,9 +387,6 @@ pub struct LyricsView {
     hands_off_until: Instant,
     /// What was last drawn, so a position tick that moves nothing re-renders nothing.
     drawn: (isize, isize, bool),
-    /// The lyric editor's preview: no footer, whose source picker would act on the song's own
-    /// lyrics, and the enlarged size, as the page it fills is wide.
-    bare: bool,
     /// The runs of words that can sweep or glow now (the lines sung and just sung), by line and
     /// part: views of their own, so a sweep's frame redraws them alone, not every line.
     runs: HashMap<(usize, u8), Entity<Run>>,
@@ -485,7 +482,6 @@ impl LyricsView {
             scroll_ease: Easing::cubic_bezier(0.86, 0., 0.2, 1.).expect("a valid curve"),
             hands_off_until: Instant::now(),
             drawn: (-2, -2, false),
-            bare: false,
             runs: HashMap::new(),
             wake: None,
             guessed: None,
@@ -571,12 +567,6 @@ impl LyricsView {
                 let _ = this.update(cx, |_, cx| cx.notify());
             })
         });
-    }
-
-    /// Without the footer: the lyric editor's preview.
-    pub(super) fn bare(mut self) -> Self {
-        self.bare = true;
-        self
     }
 
     /// The line sung, the line to scroll to, or playing, changed since the last render.
@@ -714,7 +704,7 @@ impl Render for LyricsView {
         let p = self.panels.read(cx);
         // Theater shows them at the enlarged size, read from across the room; the editor's
         // preview fills a page, so it does too.
-        let (expanded, theater) = (p.big || p.theater || self.bare, p.theater);
+        let (expanded, theater) = (p.big || p.theater, p.theater);
         let pb = self.playback.read(cx);
         let playing = pb.playing;
         let speed = pb.speed;
@@ -1120,7 +1110,7 @@ impl Render for LyricsView {
         };
 
         // Its own view: the lyrics redraw every frame of a sweep, the footer only when it changes.
-        let footer = (has_song && !loading && !self.bare).then(|| {
+        let footer = (has_song && !loading).then(|| {
             div().flex_none().mt_3().h(px(35.)).child(
                 AnyView::from(self.footer.clone())
                     .cached(gpui::StyleRefinement::default().size_full()),

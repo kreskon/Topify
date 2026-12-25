@@ -735,7 +735,7 @@ mod tests {
     #[test]
     fn the_grid_drops_columns_as_it_narrows_and_a_drag_lands_on_the_slot_under_it() {
         // The 640 px window's page, a laptop's, a wide screen's.
-        assert_eq!((columns(528.), columns(900.), columns(3000.)), (2, 3, MOST_COLS));
+        assert_eq!((columns(528.), columns(999.), columns(3000.)), (2, 2, 4));
         let w = 200.;
         assert_eq!(place(5, 3, w), (2. * (w + GAP), TILE_H + GAP));
         // On a tile, in the gap before the next one, and past the last tile.

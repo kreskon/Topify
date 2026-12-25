@@ -40,8 +40,6 @@ pub const CARD_W: f32 = 160.;
 /// A music video's card: its 16:9 picture.
 const WIDE_W: f32 = 256.;
 const WIDE_H: f32 = WIDE_W * 9. / 16.;
-/// A lead card (D60): as tall as a card with its caption, its square cover beside a panel.
-pub const LEAD_H: f32 = 208.;
 
 /// A song card as the queue takes it (`asSong`): the links, the album and the upload flag ride
 /// along, or the player bar's artist and the menu's "Go to album" have nothing to open.
@@ -508,8 +506,6 @@ fn sized(item: &BrowseItem, id: ElementId, w: f32, h: f32, tag: Tag, cx: &App) -
 #[derive(Clone, Copy, PartialEq)]
 enum Tag {
     None,
-    /// `item.play_count`, as "50 plays" (Heavy rotation).
-    Plays,
     /// STATION, in the danger red: a live stream (Stations).
     Station,
     /// `item.duration`, where a video's picture has it.
@@ -522,12 +518,6 @@ fn tag_on(tag: Tag, item: &BrowseItem, fade: f32, cx: &App) -> Option<Div> {
     let theme = cx.theme();
     let (word, fill, ink) = match tag {
         Tag::None => return None,
-        // White on black over the cover's own colour, as Top picks' words are.
-        Tag::Plays => (
-            tf("library.play_count", &[("count", item.play_count.as_deref()?)]),
-            gpui::black().opacity(0.6),
-            gpui::white(),
-        ),
         Tag::Station => (t("home.station").to_uppercase(), theme.danger, theme.danger_foreground),
         Tag::Length => (item.duration.clone()?, gpui::black().opacity(0.6), gpui::white()),
     };
@@ -741,7 +731,7 @@ fn list_face(
         .when(!live, |d| d.bg(bg.blend(theme.accent.opacity(look.t))))
         .when(live, |d| d.cursor_pointer().on_click(move |_, _, cx| open_item(&open, cx)))
         .child(cover_box)
-        .child(div().flex_1().min_w_0().child(caption(item, false, true, on, cx)))
+        .child(div().flex_1().min_w_0().child(caption(item, true, on, cx)))
         // Clear of the ⋯, which fades in over the row's end.
         .children(
             note.map(|n| div().flex_none().pr_10().text_xs().text_color(muted).child(n.to_owned())),
@@ -813,8 +803,8 @@ fn face(
         .when(live, |d| d.cursor_pointer().on_click(move |_, _, cx| open_item(&open, cx)))
         .child(cover_box)
         .child(match tag {
-            Tag::Length => caption(&watched(item), round, true, on, cx),
-            _ => caption(item, round, true, on, cx),
+            Tag::Length => caption(&watched(item), true, on, cx),
+            _ => caption(item, true, on, cx),
         })
 }
 
@@ -1094,179 +1084,8 @@ fn portrait_face(
         )
 }
 
-/// A lead card (D60, D63, D68): a wide card in its cover's own light, the release kind over the
-/// title, or the item's own kind when YouTube names none.
-fn lead(
-    item: &BrowseItem,
-    tint: Hsla,
-    lit: Option<Lit>,
-    w: f32,
-    id: ElementId,
-    cx: &App,
-) -> AnyElement {
-    surface(item, id, cx, move |item, id, look, live, on, cx| {
-        lead_face(item, tint, lit.clone(), id, look, live, on, w, LEAD_H, cx)
-    })
-}
-
-/// One lead card on its own (an artist's latest release), its tint and light read in the render
-/// that draws it, as a shelf reads them (D51).
-pub fn lead_card(
-    item: &BrowseItem,
-    w: f32,
-    id: impl Into<ElementId>,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
-    let tint = tint_of(item, window, cx);
-    let lit = lit_of(item.thumbnail.as_deref(), w, LEAD_H, window, cx);
-    lead(item, tint, lit, w, id.into(), cx)
-}
-
 /// A cover decoded and its aura (`aura`): what an aura card draws once its cover has loaded.
 pub(super) type Lit = (Arc<RenderImage>, Arc<RenderImage>);
-
-/// An aura card `w` by `h` (D68, D69); a tile is one at a smaller size, its words smaller. The
-/// card is its cover's own light ([`aura`]), deeper toward the words; the cover floats on it, inset
-/// by the same margin on three sides, and under the pointer the cover and its light drift closer
-/// together. No panel and no seam: the cover used to run its right third into a flat panel
-/// of one colour, which read as a grey box with a smear down its edge. Until the cover has loaded,
-/// the card is its tint.
-#[allow(clippy::too_many_arguments)]
-fn lead_face(
-    item: &BrowseItem,
-    tint: Hsla,
-    lit: Option<Lit>,
-    id: &ElementId,
-    look: Look,
-    live: bool,
-    on: bool,
-    w: f32,
-    h: f32,
-    cx: &App,
-) -> Stateful<Div> {
-    let theme = cx.theme();
-    let (bg, fg) = (theme.background, theme.foreground);
-    let (radius, white, big) = (theme::radius_xl(), gpui::white(), h >= LEAD_H);
-    let inner = if big { theme::radius_lg() } else { theme::radius_md() };
-    let side = lead_side(h);
-    let pad = (h - side) / 2.;
-    let song = SongItem { thumbnail: item.thumbnail.clone(), ..Default::default() };
-    let (art, aura) = lit.map_or((None, None), |(art, aura)| (Some(art), Some(aura)));
-    // The same canvas at rest and lit, so the picture never jumps as the hover comes (D25).
-    let picture = match art {
-        // On Repeat has no cover: its mark, as every other list draws it.
-        _ if item.id == ON_REPEAT_ID => div()
-            .size(px(side))
-            .rounded(inner)
-            .bg(bg.blend(theme.button_primary.opacity(0.1)))
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(icon("ListRestartIcon").size(px(side * 0.4)).text_color(theme.button_primary))
-            .into_any_element(),
-        Some(art) => zoomed_cover(art, side, inner, 1. + 0.06 * look.zoom),
-        None => cover(&song, side, inner, 400, cx),
-    };
-    let (kind, sub) = release(item);
-    // Every tile carries its kind: a playlist names none in its subtitle (D63).
-    let kind = kind.or_else(|| match item.kind {
-        "album" => Some(t("common.album_singular")),
-        "playlist" => Some(t("common.playlist_singular")),
-        "song" if item.is_video => Some(t("player.video")),
-        "song" => Some(t("common.song_singular")),
-        _ => None,
-    });
-    let label = kind.map(|k| {
-        // A chip sized to its word, not stretched across the column.
-        div().flex().child(
-            div()
-                .px_2()
-                .py_0p5()
-                .rounded(theme::radius_4xl())
-                .bg(white.opacity(0.16))
-                .text_size(px(10.5))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(white)
-                .child(k.to_uppercase()),
-        )
-    });
-    let open = item.clone();
-    div()
-        .id(id.clone())
-        .relative()
-        .w(px(w))
-        .h(px(h))
-        .flex_none()
-        .flex()
-        .items_center()
-        .rounded(radius)
-        // Opaque, so the hover layer's copy covers the card under it.
-        .bg(tint)
-        .when(live, |d| d.cursor_pointer().on_click(move |_, _, cx| open_item(&open, cx)))
-        // The light drifts closer with the cover under the pointer.
-        .children(aura.map(|aura| {
-            let grow = 1. + 0.06 * look.zoom;
-            canvas(
-                |_, _, _| {},
-                move |b, _, window, _| {
-                    let at = gpui::Bounds::centered_at(b.center(), b.size.map(|d| d * grow));
-                    room::stretch_round(window, b, at, aura.clone(), Corners::all(radius))
-                },
-            )
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-        }))
-        .child(
-            div()
-                .relative()
-                .ml(px(pad))
-                .size(px(side))
-                .flex_none()
-                .rounded(inner)
-                .shadow_lg()
-                .child(div().absolute().inset_0().child(picture))
-                .when(!live, |d| d.child(dim(inner, look.t)))
-                .child(hairline(inner, white))
-                .when(on, |d| d.child(now_badge(cx)))
-                .child(play_spot(item, id, live, look, cx)),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .pl(px(pad + 4.))
-                .flex()
-                .flex_col()
-                .gap_1()
-                // Clear of the ⋯: a tile's words sit level with it.
-                .when(big, |d| d.pr_6())
-                .when(!big, |d| d.pr_10())
-                .children(label)
-                .child(
-                    div()
-                        .mt_1()
-                        .font_family(theme::heading())
-                        .when(big, |d| d.text_xl())
-                        .when(!big, |d| d.text_base())
-                        .font_weight(FontWeight::BOLD)
-                        .line_clamp(2)
-                        .text_color(white)
-                        .child(item.title.clone()),
-                )
-                .children(sub_line(item, sub, white.opacity(0.7), cx).map(|d| {
-                    if big {
-                        d.text_sm()
-                    } else {
-                        d.text_xs()
-                    }
-                })),
-        )
-        .child(more_spot(id, live, look.t, 8., 8., bg.opacity(0.9), fg))
-        .child(if on { ring(radius, theme.primary) } else { hairline(radius, white) })
-}
 
 /// A subtitle over a cover's colour, after YouTube's explicit mark when the item has one, as a
 /// card's caption shows it; the line shows for the mark alone.
@@ -1291,25 +1110,6 @@ fn sub_line(item: &BrowseItem, sub: Option<String>, ink: Hsla, cx: &App) -> Opti
 fn owner(item: &BrowseItem, cx: &App) -> Option<AnyElement> {
     let song = SongItem { thumbnail: item.avatar.clone(), ..Default::default() };
     item.avatar.is_some().then(|| cover(&song, 16., px(8.), 64, cx))
-}
-
-/// A release's kind and the rest of its subtitle: "Single • Foo" is ("Single", "Foo"). YouTube
-/// leads a release's subtitle with its kind and links its artists after it, so the first part is
-/// the kind only when the item links an artist and that part is none of them. An artist's own
-/// shelves link nobody and follow the kind with the year alone ("Single • 2026").
-fn release(item: &BrowseItem) -> (Option<String>, Option<String>) {
-    let sub = item.subtitle.clone().filter(|s| !s.is_empty());
-    let named = |part: &str| item.artist_runs.iter().any(|r| r.text == part);
-    let year = |part: &str| part.len() == 4 && part.bytes().all(|b| b.is_ascii_digit());
-    match sub.as_deref().and_then(|s| s.split_once(" • ")) {
-        Some((kind, rest))
-            if (!item.artist_runs.is_empty() && !named(kind))
-                || (item.artist_runs.is_empty() && year(rest)) =>
-        {
-            (Some(kind.to_owned()), Some(rest.to_owned()))
-        }
-        _ => (None, sub),
-    }
 }
 
 thread_local! {
@@ -1429,7 +1229,7 @@ fn aura_pixel(c: [f32; 3], u: f32) -> [f32; 3] {
 /// A card's title and subtitle under its picture. `mark` puts YouTube's explicit mark in front of
 /// the subtitle (MediaCard.svelte's; PortraitCard and StackCard have none), and the line shows for
 /// the mark alone.
-fn caption(item: &BrowseItem, round: bool, mark: bool, on: bool, cx: &App) -> Div {
+fn caption(item: &BrowseItem, mark: bool, on: bool, cx: &App) -> Div {
     let (muted, primary) = (cx.theme().muted_foreground, cx.theme().primary);
     let sub = item.subtitle.clone().filter(|s| !s.is_empty());
     let ai = super::ai::card_is(item, cx);
@@ -2076,27 +1876,6 @@ mod tests {
         scroll.set_offset(gpui::point(px(-1000.), px(0.)));
         assert_eq!(on_screen(&scroll, 40, slot, 2560.), 4..22);
         assert_eq!(on_screen(&scroll, 3, slot, 2560.), 3..3);
-    }
-
-    #[test]
-    fn a_lead_names_the_release_kind_only_before_a_linked_artist() {
-        let run = |text: &str| innertube::models::metadata::ArtistRun {
-            text: text.into(),
-            id: Some("UC".into()),
-        };
-        let mut single = item("album");
-        single.subtitle = Some("Single • Foo".into());
-        single.artist_runs = vec![run("Foo")];
-        assert_eq!(release(&single), (Some("Single".into()), Some("Foo".into())));
-        // The artist first, or nobody linked: no kind to name.
-        single.subtitle = Some("Foo • 2024".into());
-        assert_eq!(release(&single), (None, Some("Foo • 2024".into())));
-        single.artist_runs.clear();
-        single.subtitle = Some("Album • Bar".into());
-        assert_eq!(release(&single), (None, Some("Album • Bar".into())));
-        // An artist's own shelf: the kind, then the year.
-        single.subtitle = Some("Single • 2026".into());
-        assert_eq!(release(&single), (Some("Single".into()), Some("2026".into())));
     }
 
     #[test]
