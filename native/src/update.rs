@@ -20,7 +20,7 @@ use base64::Engine as _;
 /// the Latest release's own `latest.json`: that one is the classic app's (D142).
 const MANIFEST: &str = "https://github.com/kreskon/Topify/releases/download/native/latest.json";
 /// The Tauri app's updater key: every Topify build is signed with it.
-const PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk0MENDMzA1NUFGMDI0NTQKUldSVUpQQmFCY01NbENPbW9XOTRvVU9YQ2lCQytOU2RyeDhHNFhkWHlNc1dITkFmbkd1ZTBlM1gK";
+const PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNFQ0REOEMwNjkxN0QzRDYKUldUVzB4ZHB3TmpOUHRMem1Ca2NFcTZsM1c4ZWtDUGRvcDlrdHhFRDFGb2pZNUlaNTk3NUhYS0cK";
 /// Beside the AppImage or the `.app`, what the update is written or unpacked into before the swap.
 #[cfg_attr(windows, allow(dead_code))]
 const NEW: &str = ".topify-new";
@@ -134,8 +134,8 @@ pub struct Notes {
     pub body: String,
 }
 
-/// Every native release's notes, newest first, read from GitHub's releases API so the release
-/// description stays the changelog's only source. Kept for the process once read: they change only
+/// Every release's notes, newest first: the list the release workflow writes from the release
+/// descriptions, which no request limit applies to, and GitHub's releases API where it is missing. Kept for the process once read: they change only
 /// when a release is cut, and GitHub allows 60 requests an hour without a token. Read again when
 /// `need` names a version the kept list lacks (an update published since).
 pub async fn release_notes(need: Option<String>) -> Result<Vec<Notes>, String> {
@@ -145,12 +145,26 @@ pub async fn release_notes(need: Option<String>) -> Result<Vec<Notes>, String> {
             return Ok(kept.clone());
         }
     }
-    // shortcut: one page, GitHub's largest (100), shared with the Tauri app's releases and RCs; the
-    // oldest previews drop off it in time. Page through if older notes are ever missed.
+    let notes = match written_notes().await {
+        Ok(notes) if need.as_ref().is_none_or(|v| notes.iter().any(|n| &n.version == v)) => notes,
+        other => {
+            if let Err(e) = other {
+                tracing::warn!("release notes: {e}; asking GitHub's API");
+            }
+            api_notes().await?
+        }
+    };
+    *KEPT.lock().unwrap_or_else(|e| e.into_inner()) = Some(notes.clone());
+    Ok(notes)
+}
+
+/// The workflow's list (`.github/workflows/release-notes.yml`).
+const NOTES: &str = "https://github.com/kreskon/Topify/releases/download/beta/release-notes.json";
+
+async fn json(url: &str) -> Result<serde_json::Value, String> {
     let body = topify_core::http::client()
-        .get("https://api.github.com/repos/kreskon/Topify/releases?per_page=100")
+        .get(url)
         .header("User-Agent", user_agent())
-        .header("Accept", "application/vnd.github+json")
         .timeout(Duration::from_secs(20))
         .send()
         .await
@@ -159,11 +173,31 @@ pub async fn release_notes(need: Option<String>) -> Result<Vec<Notes>, String> {
         .bytes()
         .await
         .map_err(|e| e.to_string())?;
-    let list: serde_json::Value =
-        serde_json::from_slice(&body).map_err(|e| format!("the releases: {e}"))?;
-    let notes = native_notes(&list);
-    *KEPT.lock().unwrap_or_else(|e| e.into_inner()) = Some(notes.clone());
-    Ok(notes)
+    serde_json::from_slice(&body).map_err(|e| format!("the releases: {e}"))
+}
+
+async fn written_notes() -> Result<Vec<Notes>, String> {
+    Ok(listed_notes(&json(NOTES).await?))
+}
+
+/// The workflow's rows, `{version, date, body}`, newest first. One with no version drops out.
+fn listed_notes(list: &serde_json::Value) -> Vec<Notes> {
+    let text = |r: &serde_json::Value, key: &str| r[key].as_str().unwrap_or_default().to_owned();
+    let list = list.as_array().map(Vec::as_slice).unwrap_or_default();
+    list.iter()
+        .map(|r| Notes {
+            version: text(r, "version"),
+            date: text(r, "date"),
+            body: text(r, "body"),
+        })
+        .filter(|n| !n.version.is_empty())
+        .collect()
+}
+
+/// shortcut: one page, GitHub's largest (100). Page through if older notes are ever missed.
+async fn api_notes() -> Result<Vec<Notes>, String> {
+    let list = json("https://api.github.com/repos/kreskon/Topify/releases?per_page=100").await?;
+    Ok(native_notes(&list))
 }
 
 /// This app's releases in GitHub's list, drafts left out. The permanent `native` prerelease (the
@@ -688,6 +722,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_written_list_reads_and_drops_a_row_without_a_version() {
+        let list = serde_json::json!([
+            { "version": "2.0.0", "date": "2026-12-25", "body": "- New" },
+            { "date": "2026-12-24", "body": "" },
+        ]);
+        let new =
+            Notes { version: "2.0.0".into(), date: "2026-12-25".into(), body: "- New".into() };
+        assert_eq!(listed_notes(&list), [new]);
+        assert_eq!(listed_notes(&serde_json::Value::Null), []);
+    }
+
+    #[test]
     fn notes_keep_only_native_releases() {
         assert!(release_page("2.0.0-beta.4").ends_with("/tag/native-v2.0.0-beta.4"));
         assert!(release_page("2.0.0").ends_with("/tag/v2.0.0"));
@@ -760,8 +806,7 @@ mod tests {
     }
 
     fn scratch(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("topify-update-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("topify-update-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir

@@ -7,10 +7,10 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use topify_core::state::AppState;
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::process::Command;
 use tokio::sync::{MutexGuard, Notify};
+use topify_core::state::AppState;
 
 /// The helper's exit codes (crates/login/src/main.rs).
 const CANCELLED: i32 = 2;

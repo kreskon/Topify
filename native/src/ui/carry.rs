@@ -11,9 +11,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use innertube::BrowseItem;
+use serde_json::{json, Map, Value};
 use topify_core::db::Db;
 use topify_core::{backup, home_layout, saved, shortcuts};
-use serde_json::{json, Map, Value};
 
 use super::{
     columns, detail, effects, lyrics, now, playlists, sidebar, sort, theater, together, zoom,
@@ -222,9 +222,15 @@ impl Plan {
     }
 
     fn preset(&mut self, raw: &str) {
-        match raw {
-            _ if theme::PRESETS.iter().any(|(id, _)| *id == raw) => self.put(theme::THEME_KEY, raw),
-            _ => self.skip(format!("theme {raw:?}")),
+        // Two kept their palette under a new name.
+        let id = match raw {
+            "catppuccin" => "lofi",
+            "tokyonight" => "citypop",
+            id => id,
+        };
+        match theme::known(id) {
+            Some((id, _)) => self.put(theme::THEME_KEY, *id),
+            None => self.skip(format!("theme {raw:?}")),
         }
     }
 
@@ -558,7 +564,7 @@ mod tests {
     #[test]
     fn the_theme_and_its_custom_layer_read_back() {
         let p = plan();
-        assert_eq!(row(&p, theme::THEME_KEY).as_deref(), Some("catppuccin"));
+        assert_eq!(row(&p, theme::THEME_KEY).as_deref(), Some("lofi"));
         let custom = theme::Custom::load(&db_with(&p));
         assert_eq!(custom.accent.as_deref(), Some("#d68bf9"));
         assert_eq!(custom.radius, Some(0.75));

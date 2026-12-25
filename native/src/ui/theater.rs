@@ -1232,7 +1232,7 @@ impl Render for Chrome {
                 t("player.previous"),
                 fg.opacity(0.9),
                 cx,
-                call(|st| Box::pin(async move { st.prev_in_queue().await })),
+                call(|st| Box::pin(async move { st.user_skip(false, "theater").await })),
             ))
             .children(back)
             .child(
@@ -1246,7 +1246,7 @@ impl Render for Chrome {
                     cx,
                     call(|st| Box::pin(async move { st.resume_or_toggle().await })),
                 )
-                .primary()
+                .success()
                 .squeeze(Some((px(motion::lerp(32., 18., m3_playing)), px(14.))))
                 .mx_1(),
             )
@@ -1259,7 +1259,7 @@ impl Render for Chrome {
                 t("player.next"),
                 fg.opacity(0.9),
                 cx,
-                call(|st| Box::pin(async move { st.next_in_queue().await })),
+                call(|st| Box::pin(async move { st.user_skip(true, "theater").await })),
             ))
             .child(round(
                 "theater-repeat",
@@ -1436,7 +1436,9 @@ impl Render for Chrome {
                 .when(live_card, |d| {
                     let st = self.state.clone();
                     d.hover(move |s| s.bg(bg)).cursor_pointer().on_click(move |_, _, _| {
-                        engine(&st, |st| Box::pin(async move { st.next_in_queue().await }))
+                        engine(&st, |st| {
+                            Box::pin(async move { st.user_skip(true, "theater").await })
+                        })
                     })
                 })
                 .child(cover(&n, 48., theme::radius_lg(), 120, cx))

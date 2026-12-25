@@ -18,8 +18,6 @@ use crate::theme;
 /// it is (`PARTIAL_BELOW`).
 const PARTIAL_BELOW: f32 = 0.9;
 
-const WEBLATE: &str = "https://hosted.weblate.org/engage/limusic/";
-
 impl Settings {
     pub(super) fn general(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<Section> {
         let language = Row::new("settings.general.language")
@@ -173,7 +171,7 @@ impl Settings {
         .into_any_element()
     }
 
-    /// Two columns of languages under a filter, then the Weblate link.
+    /// Two columns of languages under a filter.
     fn language_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let current = i18n::current(self.state.db.get_setting("locale").as_deref());
         let q = self.lang_query.read(cx).value().trim().to_lowercase();
@@ -307,30 +305,6 @@ impl Settings {
                 .child(div().flex().flex_col().gap(px(6.)).pr_1().children(rows))
                 .into_any_element()
         };
-        let contribute = motion::hovered("settings-weblate", move |h, _, cx| {
-            let theme = cx.theme();
-            let (fg, muted, wash) = (theme.foreground, theme.muted_foreground, theme.muted);
-            let c = motion::mix(muted, fg, h.t);
-            let el = div()
-                .id("settings-weblate")
-                .mt_2()
-                .w_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .gap(px(6.))
-                .px_2()
-                .py(px(6.))
-                .rounded(theme::radius_lg())
-                .bg(wash.opacity(h.t))
-                .cursor_pointer()
-                .text_size(px(11.))
-                .text_color(c)
-                .child(widgets::icon("TranslateIcon").size(px(14.)).flex_none().text_color(c))
-                .child(div().min_w_0().child(t("settings.general.language_contribute")))
-                .on_click(|_, _, cx| cx.open_url(WEBLATE));
-            h.track(el).into_any_element()
-        });
         div()
             .opacity(shown)
             .rounded(theme::radius_xl())
@@ -344,7 +318,6 @@ impl Settings {
                     .rounded(theme::radius_lg()),
             )
             .child(grid)
-            .child(contribute)
             .into_any_element()
     }
 

@@ -144,6 +144,8 @@ pub struct AppState {
     /// Bumped on every explicit `play`/jump so superseded async resolves discard their result
     /// (cancellation without JoinHandle bookkeeping). context/06 §6.
     generation: AtomicU64,
+    /// Drops the second copy of a Next/Previous press (see [`crate::skipguard`]).
+    skip_guard: crate::skipguard::SkipGuard,
     /// Bumped by the `rate` command. [`Self::refresh_from_next`] samples it before its round trip
     /// and throws the answer away if it moved: a like landing in that ~400 ms window is newer
     /// than what YouTube was asked, and applying the stale reply would flip the heart back.
@@ -197,6 +199,9 @@ pub struct AppState {
     /// Latest mpv position (f64 bits) + wall-clock secs of the last DB write, for throttled
     /// resume-position persistence.
     latest_position: AtomicU64,
+    /// The video the player was last handed, at a load or a gapless advance: the one on air. A
+    /// load of it again (a second click, the song/video switch) cuts instead of fading (#920).
+    on_air: std::sync::Mutex<Option<String>>,
     last_pos_persist: AtomicU64,
     /// Wall-clock secs of the last position push to the OS media controls (throttled ~1s).
     last_media_push: AtomicU64,
@@ -997,11 +1002,13 @@ impl AppState {
             remote_sent: std::sync::Mutex::default(),
             remote_hold: std::sync::Mutex::default(),
             generation: AtomicU64::new(0),
+            skip_guard: crate::skipguard::SkipGuard::new(),
             rate_epoch: AtomicU64::new(0),
             comments: std::sync::Mutex::new(innertube::CommentsSession::default()),
             pending_seek: std::sync::Mutex::new(None),
             video_urls: std::sync::Mutex::new(std::collections::HashMap::new()),
             latest_position: AtomicU64::new(0),
+            on_air: std::sync::Mutex::new(None),
             last_pos_persist: AtomicU64::new(0),
             last_media_push: AtomicU64::new(0),
             last_media_state: std::sync::Mutex::new(None),
@@ -2074,6 +2081,42 @@ impl AppState {
         }
     }
 
+    /// Play a personal mix (`source_id` is its `VLRDTMAK…` page) the way YouTube Music's own Play
+    /// button does (and Metrolist's home card): a new run dealt by `/next`, in the order YouTube
+    /// deals it. The page itself kept opening on the songs just played from it, for days, so every
+    /// Play that queued the page started on the same few tracks (seen 2026-12-05).
+    /// Otherwise an ordinary queue from that page: same header, same autoplay past its end.
+    pub async fn play_mix(
+        self: &std::sync::Arc<Self>,
+        source_id: String,
+        name: Option<String>,
+    ) -> Result<(), String> {
+        if self.lt.is_guest().await {
+            self.emit_guest_hint();
+            return Ok(());
+        }
+        let mix = personal_mix_id(&source_id).ok_or("This is not a mix.")?;
+        let client = self.clients.get(innertube::METADATA_CLIENT).ok_or("no metadata client")?;
+        let params = Some(innertube::endpoints::MIX_PLAY_PARAMS);
+        let epoch = self.queue.lock().await.epoch;
+        let items = self
+            .it
+            .next_with_params(client, None, Some(mix), params)
+            .await
+            .map_err(|e| e.to_string())?
+            .items;
+        if items.is_empty() {
+            return Err("YouTube sent this mix back empty.".into());
+        }
+        // Another queue started while YouTube dealt (a row, Shuffle, this Play pressed twice):
+        // leave it playing rather than replace it with this one.
+        if self.queue.lock().await.epoch != epoch {
+            return Ok(());
+        }
+        self.play_tracks(items, None, Some(source_id), name, false, None, None).await;
+        Ok(())
+    }
+
     /// Start a radio (context/08): an endless YouTube-generated queue seeded on a song, artist,
     /// album or playlist. `kind` is one of `song` / `artist` / `album` / `playlist` and `id` the
     /// matching videoId or browseId; `name` is what the queue header calls it.
@@ -2795,6 +2838,8 @@ impl AppState {
             tracing::info!("track failed while the next one loads, ignored");
             return true;
         }
+        // A dead track is not on air: its retry fades in over whatever is still heard, if anything.
+        *self.on_air.lock().unwrap() = None;
         let (video_id, client, already_retried) = {
             let q = self.queue.lock().await;
             let vid = q.items.get(q.current).map(|i| i.video_id.clone());
@@ -3098,7 +3143,15 @@ impl AppState {
         // does the sleep timer's, on whatever was on its way.
         let slept = self.slept.load(Ordering::SeqCst) == gen;
         let resume = !((in_place || slept) && self.player.is_paused());
-        let faded = match if in_place {
+        // A load of the track on air (a second click on it, the song/video switch) cuts too, or the
+        // song fades into itself (#920).
+        let reload = in_place
+            || reloads_on_air(
+                self.on_air.lock().unwrap().as_deref(),
+                &item,
+                self.player.change_opening(),
+            );
+        let faded = match if reload {
             self.player.load(&play_u, &data.headers, gain, seek, data.live).map(|()| false)
         } else {
             self.player.load_fading(&play_u, &data.headers, gain, seek, data.live)
@@ -3109,6 +3162,9 @@ impl AppState {
                 return false;
             }
         };
+        // Under `load_guard`, so a second click that resolves fast sees this track as on air
+        // (`change_opening` tells that apart from a track already heard).
+        *self.on_air.lock().unwrap() = Some(item.video_id.clone());
         self.queue.lock().await.loaded(req);
         drop(pending);
         drop(load_guard);
@@ -4315,6 +4371,7 @@ impl AppState {
     }
 
     fn emit_now_playing(&self, item: &SongItem, stream_client: &str, live: bool) {
+        *self.on_air.lock().unwrap() = Some(item.video_id.clone());
         self.emit_own("now-playing", Self::now_playing_json(item, stream_client, live));
         self.emit_own("playback-state", "playing");
         // Push the same metadata to the OS media widget (context/16) and Discord. The widget keeps
@@ -4708,31 +4765,57 @@ impl AppState {
         }
     }
 
-    /// The position of the audio being heard, read from mpv this instant, with the wall-clock time
-    /// of the read (Unix ms): what the lyric editor stamps a tap with. The UI holds a position
-    /// that is up to 250 ms old and arrived an unknown time ago; with this pair it works out where
-    /// the song was at the keypress, `position - (atMs - keypress) × speed`, however long the
-    /// command took to get here. `None` with nothing loaded, or while the bar shows another device.
-    pub fn playback_clock(&self) -> Option<serde_json::Value> {
-        if self.showing_remote() {
-            return None;
-        }
-        let before = std::time::SystemTime::now();
-        let position = self.player.clock()?;
-        // The middle of the read, which takes microseconds unless mpv's core is busy.
-        let at = before + before.elapsed().unwrap_or_default() / 2;
-        let at_ms = at.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs_f64() * 1000.0;
-        Some(serde_json::json!({
-            "position": position,
-            "atMs": at_ms,
-            "speed": self.player.speed(),
-            "paused": !self.is_playing.load(Ordering::Relaxed),
-        }))
+    /// Look up the picture for Discord's "artist" badge and hand it to the presence thread, which
+    /// asked for it. The artist page's round avatar when it has one, its banner otherwise (the
+    /// same pick as the app's own artist circles). A failure is answered too, as none, so the
+    /// thread keeps the Topify badge and stops asking for a while.
+    pub async fn discord_artist_avatar(&self, artist_id: String) {
+        let Some(d) = &self.discord else { return };
+        let url = match self.clients.get(innertube::METADATA_CLIENT) {
+            Some(client) => match self.it.artist(client, &artist_id).await {
+                Ok(page) => page.avatar.or(page.thumbnail),
+                Err(e) => {
+                    tracing::debug!(error = %e, "discord artist badge lookup failed");
+                    None
+                }
+            },
+            None => None,
+        };
+        d.set_avatar(artist_id, url);
     }
 
     /// Latest mpv position (secs) — for OS scrubber updates + relative media-key seeks.
     pub fn current_position(&self) -> f64 {
         f64::from_bits(self.latest_position.load(Ordering::SeqCst))
+    }
+
+    /// Next or Previous as the user pressed it, from a button, a key, the tray or the taskbar. A
+    /// copy landing within [`crate::skipguard::WINDOW_MS`] of the last press is dropped: a bouncing
+    /// mouse button skipped the track after the one asked for. `source` goes to the log.
+    ///
+    /// A Previous that only restarts the track neither passes the guard nor arms it: pressing
+    /// Previous twice quickly is how people step back past the song playing, and a second press
+    /// inside the window has to reach the earlier track.
+    pub async fn user_skip(self: &std::sync::Arc<Self>, forward: bool, source: &'static str) {
+        let rewinds = !forward && self.prev_rewinds().await;
+        if !crate::skipguard::guarded(forward, rewinds) {
+            self.prev_in_queue().await;
+            return;
+        }
+        if !self.skip_guard.allow() {
+            tracing::info!(
+                source,
+                forward,
+                "skip ignored: a second press within {} ms",
+                crate::skipguard::WINDOW_MS
+            );
+            return;
+        }
+        if forward {
+            self.next_in_queue().await;
+        } else {
+            self.prev_in_queue().await;
+        }
     }
 
     /// Advance/rewind the queue (OS "next"/"previous" keys + the UI's skip buttons). `play_index`
@@ -4796,6 +4879,11 @@ impl AppState {
         }
         let i = self.queue.lock().await.current.saturating_sub(1);
         self.play_index(i).await;
+    }
+
+    /// Whether Previous would only restart the playing track rather than step back.
+    async fn prev_rewinds(&self) -> bool {
+        self.current_position() > PREV_REWIND_SECS && !self.lt.is_guest().await
     }
 
     /// Previous at the head of a queue that replaced another one: put that one back, at the track
@@ -5672,7 +5760,7 @@ impl AppState {
     }
 
     /// A new track starts: settle the play before it and count this one from zero.
-    fn end_listen(&self) {
+    pub(crate) fn end_listen(&self) {
         let mut l = self.listen.lock().unwrap();
         self.save_listen(&mut l);
         *l = Listen::default();
@@ -7957,6 +8045,14 @@ pub fn is_mix(source_id: Option<&str>) -> bool {
     source_id.is_some_and(|id| id.strip_prefix("VL").unwrap_or(id).starts_with("RD"))
 }
 
+/// The `RDTMAK…` id of a mix YouTube builds for this account ("My Supermix", "My Mix 1"…), from
+/// its page's `VL…` browseId or bare. Not every `RD…` list: an editorial `RDCLAK…` one is a fixed
+/// playlist, and asking `/next` for it would deal a radio instead of its tracks.
+pub fn personal_mix_id(source_id: &str) -> Option<&str> {
+    let id = source_id.strip_prefix("VL").unwrap_or(source_id);
+    id.starts_with("RDTMAK").then_some(id)
+}
+
 /// The YouTube playlist a queue's `source_id` names, to ask `/next` about (#542). Not a playlist
 /// on this machine, nor a mix (YouTube generated its rows), nor an album, whose page already
 /// pairs its rows (`InnerTube::album`).
@@ -8010,6 +8106,15 @@ fn format_duration(ms: i64) -> String {
         0 => format!("{}:{:02}", total / 60, total % 60),
         h => format!("{}:{:02}:{:02}", h, (total % 3600) / 60, total % 60),
     }
+}
+
+/// Whether loading `item` reloads the track on air: the same video, or its other version (the
+/// song/video switch has already swapped the row, so the one playing is its `counterpart`).
+/// Never while a manual change is still opening (`change_opening`): `on_air` names that change,
+/// and the track heard is still the one before it, so a second click on it fades in again.
+fn reloads_on_air(on_air: Option<&str>, item: &SongItem, change_opening: bool) -> bool {
+    !change_opening
+        && on_air.is_some_and(|id| id == item.video_id || item.counterpart.as_deref() == Some(id))
 }
 
 /// Trade a row's id for its `counterpart` (#442), keeping the old one as the way back. False when
@@ -8411,7 +8516,8 @@ fn unix_ms() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::{
-        adopt_details, adopt_playlist_twins, adopt_twin, append_page, backfill_metadata,
+        personal_mix_id,
+        reloads_on_air, adopt_details, adopt_playlist_twins, adopt_twin, append_page, backfill_metadata,
         cache_horizon, decide_transport, drop_duplicates, drop_manual_copies, enqueue_at,
         format_duration, freshen, get_url, guest_insert_index, guest_row, history_threshold,
         interleave_suggestions, is_mix, karaoke_prepare_request, link_status, loading_current,
@@ -10121,6 +10227,37 @@ mod tests {
         assert_eq!(radio_seed_for(None), None);
         // A playlist on this machine has no YouTube radio: autoplay seeds off the last track.
         assert_eq!(radio_seed_for(Some(format!("{LOCAL_PLAYLIST_PREFIX}7"))), None);
+    }
+
+    /// #920: a second click on the song playing, or its song/video switch, reloads what is on air
+    /// and cuts; only another track fades in over it (#488).
+    #[test]
+    fn only_another_track_fades_in() {
+        let song = innertube::SongItem {
+            video_id: "audio".into(),
+            counterpart: Some("video".into()),
+            ..Default::default()
+        };
+        assert!(reloads_on_air(Some("audio"), &song, false), "the song playing, clicked again");
+        assert!(reloads_on_air(Some("video"), &song, false), "its other version, from the switch");
+        assert!(!reloads_on_air(Some("other"), &song, false), "another track");
+        assert!(!reloads_on_air(None, &song, false), "nothing on air");
+        assert!(
+            !reloads_on_air(Some("audio"), &song, true),
+            "clicked again while it still opens: the track heard is the one before it"
+        );
+    }
+
+    #[test]
+    fn personal_mix_id_is_only_the_account_built_mixes() {
+        // "My Supermix", "My Mix 1"…: reached as the VL browseId or bare.
+        assert_eq!(personal_mix_id("VLRDTMAK5uy_x"), Some("RDTMAK5uy_x"));
+        assert_eq!(personal_mix_id("RDTMAK5uy_x"), Some("RDTMAK5uy_x"));
+        // An editorial RDCLAK list is a fixed playlist: /next would turn it into a radio.
+        assert_eq!(personal_mix_id("VLRDCLAK5uy_x"), None);
+        assert_eq!(personal_mix_id("VLPL123"), None);
+        assert_eq!(personal_mix_id("VLLM"), None);
+        assert_eq!(personal_mix_id(&format!("{LOCAL_PLAYLIST_PREFIX}7")), None);
     }
 
     #[test]

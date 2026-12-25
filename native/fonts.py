@@ -2,10 +2,11 @@
 # script, which GPUI's text system cannot load, so this pins each weight the app uses to a static
 # TTF and merges the script subsets back into one file per weight. Run from the repo root after
 # `cd native && pnpm install`, with fontTools and brotli available:
-#   python3 native/fonts.py
+#   python3 native/fonts.py [package ...]
 # Writes native/assets/fonts/<Family>-<weight>.ttf and each family's OFL. Commit what it writes.
 import pathlib
 import shutil
+import sys
 import tempfile
 
 from fontTools.merge import Merger
@@ -15,42 +16,40 @@ from fontTools.varLib.instancer import instantiateVariableFont
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / 'native' / 'assets' / 'fonts'
 
-# (package, file prefix, family name in the TTF, subsets, weights). Oxanium is the default UI face
-# (`--font-sans`), IBM Plex Sans the heading one (`--font-heading`: titles, lyrics, panel headers).
+CYRILLIC = ['latin', 'latin-ext', 'cyrillic', 'cyrillic-ext']
+GREEK = [*CYRILLIC, 'greek', 'vietnamese']
+UI = [400, 500, 600, 700]
+
+# (package, family name in the TTF, subsets, weights). Onest is the default face, of the interface
+# and of headings; the rest are the choices in Settings > Appearance, one per style, each with
+# Cyrillic. Google Sans is Material You's. Syne draws the wordmark only and is not offered.
 FONTS = [
-    ('oxanium', 'oxanium', 'Oxanium', ['latin', 'latin-ext'], [400, 500, 600, 700]),
-    (
-        'ibm-plex-sans',
-        'ibm-plex-sans',
-        'IBM Plex Sans',
-        ['latin', 'latin-ext', 'cyrillic', 'cyrillic-ext', 'greek', 'vietnamese'],
-        [400, 500, 600, 700],
-    ),
-    # The preset themes' faces (theme.css `.theme-*`), each both body and heading there.
-    (
-        'montserrat',
-        'montserrat',
-        'Montserrat',
-        ['latin', 'latin-ext', 'cyrillic', 'cyrillic-ext', 'vietnamese'],
-        [400, 500, 600, 700],
-    ),
-    ('outfit', 'outfit', 'Outfit', ['latin', 'latin-ext'], [400, 500, 600, 700]),
-    ('dm-sans', 'dm-sans', 'DM Sans', ['latin', 'latin-ext'], [400, 500, 600, 700]),
-    # Material You's face, and a choice in Settings > Appearance > Typography.
-    ('google-sans', 'google-sans', 'Google Sans', ['latin', 'latin-ext'], [400, 500, 600, 700]),
+    ('onest', 'Onest', CYRILLIC, UI),
+    ('inter', 'Inter', GREEK, UI),
+    ('open-sans', 'Open Sans', GREEK, UI),
+    ('montserrat', 'Montserrat', [*CYRILLIC, 'vietnamese'], UI),
+    ('nunito', 'Nunito', [*CYRILLIC, 'vietnamese'], UI),
+    ('ibm-plex-sans', 'IBM Plex Sans', GREEK, UI),
+    ('roboto-condensed', 'Roboto Condensed', GREEK, UI),
+    ('exo-2', 'Exo 2', [*CYRILLIC, 'vietnamese'], UI),
+    ('jetbrains-mono', 'JetBrains Mono', GREEK, UI),
+    ('google-sans', 'Google Sans', CYRILLIC, UI),
+    ('syne', 'Syne', ['latin'], [800]),
 ]
 
 OUT.mkdir(parents=True, exist_ok=True)
-for package, prefix, family, subsets, weights in FONTS:
+for package, family, subsets, weights in FONTS:
     files = ROOT / 'native' / 'node_modules' / '@fontsource-variable' / package / 'files'
     # The OFL travels with the font.
     shutil.copy(files.parent / 'LICENSE', OUT / f'OFL-{family.replace(" ", "")}.txt')
     for weight in weights:
+        if sys.argv[1:] and package not in sys.argv[1:]:
+            continue
         with tempfile.TemporaryDirectory() as tmp:
             parts = []
             mapped = set()
             for subset in subsets:
-                path = files / f'{prefix}-{subset}-wght-normal.woff2'
+                path = files / f'{package}-{subset}-wght-normal.woff2'
                 try:
                     static = instantiateVariableFont(
                         TTFont(path), {'wght': weight}, updateFontNames=True

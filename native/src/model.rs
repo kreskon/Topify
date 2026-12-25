@@ -7,9 +7,9 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use innertube::SongItem;
+use serde_json::Value;
 use topify_core::lyrics::Lyrics;
 use topify_core::state::{is_local_playlist as is_local, ON_REPEAT_ID};
-use serde_json::Value;
 
 use crate::i18n::{t, tf};
 
@@ -352,9 +352,10 @@ impl NowLyrics {
         let req = Self::request(song);
         let id = req.video_id.clone();
         let st = state.clone();
-        let job = topify_core::rt::spawn(async move {
-            topify_core::lyrics::get_lyrics(&st, req, None).await
-        });
+        let job =
+            topify_core::rt::spawn(
+                async move { topify_core::lyrics::get_lyrics(&st, req, None).await },
+            );
         cx.spawn(async move |this, cx| {
             let got = job.await.ok().and_then(Result::ok).flatten();
             let _ = this.update(cx, |this, cx| {

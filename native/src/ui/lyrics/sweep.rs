@@ -1220,19 +1220,11 @@ mod tests {
         assert!(matches!(one[0].show, Show::Sweep(p) if p > 0. && p < 1.), "{:?}", one[0].show);
     }
 
-    /// Every heading a theme can pick must give an outline for a Cyrillic letter: four of the
-    /// bundled faces carry no Cyrillic, and a letter left clear with no outline to paint over it
-    /// vanished (the line read "лы" alone under it).
+    /// Every heading a theme can pick must give an outline for a Cyrillic letter: one left clear
+    /// with no outline to paint over it vanishes.
     #[test]
     fn every_bundled_heading_can_cut_a_cyrillic_letter() {
-        // The reported heading: Google Sans has no Cyrillic, so its crest comes from the face the
-        // text itself falls back to, IBM Plex Sans.
-        assert_eq!(
-            theme::outline_face("Google Sans", FontWeight::BOLD, 'о').as_ptr(),
-            theme::outline_face("IBM Plex Sans", FontWeight::BOLD, 'о').as_ptr()
-        );
-        for family in ["Oxanium", "IBM Plex Sans", "Montserrat", "Outfit", "DM Sans", "Google Sans"]
-        {
+        for family in theme::bundled_faces() {
             for letter in ['о', 'б', 'л', 'ы', 'Я'] {
                 let face = theme::outline_face(family, FontWeight::BOLD, letter);
                 assert!(outline(face, 20., letter, 5., 2.).is_some(), "{family}: {letter}");

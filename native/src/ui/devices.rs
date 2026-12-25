@@ -25,8 +25,8 @@ use gpui_component::spinner::Spinner;
 use gpui_component::switch::Switch;
 use gpui_component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, WindowExt as _};
 use innertube::SongItem;
-use topify_core::state::AppState;
 use serde_json::Value;
+use topify_core::state::AppState;
 
 use super::motion;
 use super::nav;

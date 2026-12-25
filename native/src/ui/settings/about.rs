@@ -6,21 +6,16 @@ use gpui::{
     FontWeight, Window,
 };
 use gpui_component::button::ButtonVariants as _;
-use gpui_component::{ActiveTheme as _, Disableable as _, Icon};
+use gpui_component::{ActiveTheme as _, Disableable as _};
 use topify_core::db::Db;
 use topify_core::diagnostics;
 
-use super::super::tracks::Hi;
 use super::super::widgets;
 use super::super::{nav, toast, updates};
 use super::rows::{Row, Section};
 use super::Settings;
 use crate::i18n::{t, tf};
 use crate::theme;
-
-/// The sidebar's Discord button opens it too.
-pub(in crate::ui) const DISCORD_URL: &str = "https://discord.gg/jWWydPV3FF";
-const KOFI_URL: &str = "https://ko-fi.com/simohypers";
 
 impl Settings {
     pub(super) fn about(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Vec<Section> {
@@ -71,14 +66,6 @@ impl Settings {
                     .text_color(muted)
                     .child(t("settings.about.description_native")),
             );
-        let link = |id: &'static str, icon: &'static str, label: String, url: &'static str| {
-            widgets::button(id)
-                .secondary()
-                .px_3()
-                .icon(Icon::new(Hi(icon)))
-                .label(label)
-                .on_click(move |_, _, cx| cx.open_url(url))
-        };
         let report = widgets::button("report-issue")
             .primary()
             .px_3()
@@ -103,29 +90,6 @@ impl Settings {
             .on_click(|_, _, cx| save_diagnostics(cx));
         vec![
             Section::bare(hero),
-            Section::new(
-                "settings.sections.support",
-                vec![
-                    Row::new("settings.about.discord")
-                        .hint("settings.about.discord_hint")
-                        .tall()
-                        .control(link(
-                            "about-discord",
-                            "DiscordIcon",
-                            t("settings.about.discord_button"),
-                            DISCORD_URL,
-                        )),
-                    Row::new("settings.about.kofi")
-                        .hint("settings.about.kofi_hint")
-                        .tall()
-                        .control(link(
-                            "about-kofi",
-                            "Coffee02Icon",
-                            t("settings.about.kofi_button"),
-                            KOFI_URL,
-                        )),
-                ],
-            ),
             Section::new(
                 "settings.sections.whats_new",
                 vec![Row::new("settings.about.changelog")

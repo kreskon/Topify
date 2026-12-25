@@ -19,9 +19,9 @@ use gpui_component::popover::Popover;
 use gpui_component::switch::Switch;
 use gpui_component::tooltip::Tooltip;
 use gpui_component::{ActiveTheme as _, Disableable as _, WindowExt as _};
+use serde_json::Value;
 use topify_core::karaoke_ctl::{self, DevicePref, ModelId};
 use topify_core::state::AppState;
-use serde_json::Value;
 
 use super::widgets::{self, button, icon};
 use super::{motion, nav, toast};

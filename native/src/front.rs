@@ -10,8 +10,8 @@ use std::sync::Mutex;
 
 use gpui::{AssetSource, SharedString};
 use http_client::{http::HeaderValue, AsyncBody, HttpClient, Request, Response, Url};
-use topify_core::host::{self, Frontend};
 use tokio::sync::mpsc::UnboundedSender;
+use topify_core::host::{self, Frontend};
 
 /// What the engine tells the window.
 pub enum Msg {
@@ -85,10 +85,7 @@ impl Frontend for NativeFront {
         crate::tray::set_playing(playing);
     }
 
-    fn heal_session(
-        &self,
-        state: std::sync::Arc<topify_core::state::AppState>,
-    ) -> host::BoxFuture {
+    fn heal_session(&self, state: std::sync::Arc<topify_core::state::AppState>) -> host::BoxFuture {
         Box::pin(crate::signin::heal(state))
     }
 
@@ -181,7 +178,8 @@ macro_rules! icons {
     };
 }
 
-// HugeIcons, exported by `icons.mjs`. Add the name here and run the script. `LogoMark` is the app's
+// Lucide, exported by `icons.mjs` under the names upstream's HugeIcons have, so its changes still
+// apply. Add the name here and there, and run the script. `LogoMark` is the app's
 // own logo (`LogoMark.svelte`), the cover placeholder.
 icons!(
     Add01Icon,
@@ -213,20 +211,16 @@ icons!(
     Calendar03Icon,
     CameraVideoIcon,
     Cancel01Icon,
-    CdIcon,
     CharacterPhoneticIcon,
     Chart02Icon,
     CheckmarkBadge01Icon,
     CheckmarkCircle02Icon,
     CheckmarkCircle03Icon,
-    ClipboardIcon,
-    ClipboardPasteIcon,
     Clock01Icon,
     ColorsIcon,
     Comment01Icon,
     CloudIcon,
     CloudUploadIcon,
-    Coffee02Icon,
     ComputerIcon,
     ComputerPhoneSyncIcon,
     ComputerSettingsIcon,
@@ -246,10 +240,8 @@ icons!(
     DriveIcon,
     DynamicShuffleIcon,
     EarIcon,
-    Eraser01Icon,
     Exchange01Icon,
     ExplicitIcon,
-    EyeIcon,
     FavouriteIcon,
     File01Icon,
     FavouriteIconFill,
@@ -257,7 +249,6 @@ icons!(
     FileImportIcon,
     FilterHorizontalIcon,
     FireIcon,
-    Flag02Icon,
     Folder01Icon,
     FolderAddIcon,
     FolderEditIcon,
@@ -289,7 +280,6 @@ icons!(
     ImageAdd02Icon,
     InfinityIcon,
     InformationCircleIcon,
-    IterationCcwIcon,
     Key01Icon,
     KeyboardIcon,
     LastFmIcon,
@@ -301,7 +291,6 @@ icons!(
     ListRestartIcon,
     ListViewIcon,
     Loading03Icon,
-    LockIcon,
     LogoMark,
     Logout01Icon,
     Logout03Icon,
@@ -320,7 +309,6 @@ icons!(
     MoreVerticalIcon,
     Motion01Icon,
     MusicNote01Icon,
-    MusicNote03Icon,
     MusicNoteSquare02Icon,
     NextIcon,
     NoInternetIcon,
@@ -346,14 +334,10 @@ icons!(
     Redo02Icon,
     Refresh01Icon,
     Refresh03Icon,
-    Remove01Icon,
     RepeatIcon,
     RepeatOne01Icon,
-    RowInsertIcon,
-    ScissorIcon,
     Search01Icon,
     SearchList01Icon,
-    SentIcon,
     ServerStack01Icon,
     Settings01Icon,
     Settings02Icon,
@@ -370,14 +354,11 @@ icons!(
     SquareLock02Icon,
     SquareStackIcon,
     StarAward02Icon,
-    StarIcon,
     SuggestedIcon,
     Sun01Icon,
     Sun03Icon,
     SunriseIcon,
     SunsetIcon,
-    Tap01Icon,
-    TaskDone01Icon,
     TextFontIcon,
     TheaterIcon,
     ThumbsUpIcon,
@@ -399,7 +380,6 @@ icons!(
     UserIcon,
     UserListIcon,
     UserMinus01Icon,
-    UserMultiple02Icon,
     UserMultipleIcon,
     UserRemove01Icon,
     UserSharingIcon,

@@ -3008,67 +3008,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "topify-core"
-version = "2.0.0-beta.6"
-dependencies = [
- "any_ascii",
- "base64",
- "csv",
- "deno_core",
- "discord-rich-presence",
- "flate2",
- "futures-util",
- "gethostname",
- "http",
- "http-body-util",
- "hyper",
- "hyper-util",
- "innertube",
- "karaoke",
- "lindera",
- "listen-protocol",
- "lofty",
- "md-5",
- "pinyin",
- "player",
- "rand 0.8.6",
- "regex",
- "reqwest",
- "rusqlite",
- "rustls",
- "rustypipe-botguard",
- "serde",
- "serde_json",
- "sha2",
- "souvlaki",
- "strsim",
- "tempfile",
- "thiserror 2.0.18",
- "tokio",
- "tokio-tungstenite",
- "tracing",
- "unicode-normalization",
- "urlencoding",
- "wana_kana",
- "windows 0.61.3",
- "zbus 5.18.0",
- "zip",
-]
-
-[[package]]
-name = "topify-login"
-version = "2.0.0-beta.6"
-dependencies = [
- "dirs",
- "innertube",
- "muda",
- "png 0.17.16",
- "tao",
- "webkit2gtk",
- "wry",
-]
-
-[[package]]
 name = "lindera"
 version = "0.30.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6103,6 +6042,67 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2abe9b86193656635d2411dc43050282ca48aa31c2451210f4202550afb7526"
 dependencies = [
  "winnow 1.0.3",
+]
+
+[[package]]
+name = "topify-core"
+version = "2.0.0-beta.6"
+dependencies = [
+ "any_ascii",
+ "base64",
+ "csv",
+ "deno_core",
+ "discord-rich-presence",
+ "flate2",
+ "futures-util",
+ "gethostname",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "innertube",
+ "karaoke",
+ "lindera",
+ "listen-protocol",
+ "lofty",
+ "md-5",
+ "pinyin",
+ "player",
+ "rand 0.8.6",
+ "regex",
+ "reqwest",
+ "rusqlite",
+ "rustls",
+ "rustypipe-botguard",
+ "serde",
+ "serde_json",
+ "sha2",
+ "souvlaki",
+ "strsim",
+ "tempfile",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-tungstenite",
+ "tracing",
+ "unicode-normalization",
+ "urlencoding",
+ "wana_kana",
+ "windows 0.61.3",
+ "zbus 5.18.0",
+ "zip",
+]
+
+[[package]]
+name = "topify-login"
+version = "2.0.0-beta.6"
+dependencies = [
+ "dirs",
+ "innertube",
+ "muda",
+ "png 0.17.16",
+ "tao",
+ "webkit2gtk",
+ "wry",
 ]
 
 [[package]]

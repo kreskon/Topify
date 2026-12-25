@@ -14,9 +14,9 @@ use gpui_component::button::{ButtonCustomVariant, ButtonVariants as _};
 use gpui_component::input::Input;
 use gpui_component::popover::Popover;
 use gpui_component::{ActiveTheme as _, Disableable as _, Icon};
+use serde_json::Value;
 use topify_core::discord::RpcConfig;
 use topify_core::state::AppState;
-use serde_json::Value;
 
 use super::super::tracks::Hi;
 use super::super::{motion, nav::Ui, widgets};
@@ -31,6 +31,7 @@ const ENABLED_KEY: &str = "discord_rpc";
 const LINE1: &[&str] = &["title", "artist", "album"];
 const LINE2: &[&str] = &["artist", "artist_album", "album", "title", "off"];
 const LINE3: &[&str] = &["album", "artist", "title", "off"];
+const BADGES: &[&str] = &["topify", "artist", "off"];
 const BUTTONS: &[&str] = &["listen", "album", "artist", "app", "off"];
 
 /// The saved layout with every field filled, as core reads it.
@@ -100,6 +101,16 @@ impl Settings {
 
     fn rpc_str(&self, key: &str) -> String {
         self.rpc[key].as_str().unwrap_or("").to_owned()
+    }
+
+    /// The corner badge, one of [`BADGES`]: the kind when the config has one, else what the switch
+    /// builds before kinds stored means.
+    fn badge_kind(&self) -> String {
+        match self.rpc["badge_kind"].as_str() {
+            Some(kind) => kind.to_owned(),
+            None if self.rpc_on("badge") => "topify".into(),
+            None => "off".into(),
+        }
     }
 
     /// Change one field: the preview at once, the presence once the edits settle (Discord drops
@@ -211,7 +222,17 @@ impl Settings {
         ];
         let cover = self.rpc_on("cover");
         if cover {
-            card.push(hinted("badge").control(self.rpc_switch("badge", cx)));
+            let kinds =
+                BADGES.iter().map(|id| (*id, t(&format!("settings.discord.badge_{id}")))).collect();
+            let kind = self.badge_kind();
+            let pick = |this: &mut Self, id: &str, cx: &mut Context<Self>| {
+                // An older build reads the switch alone.
+                this.rpc["badge"] = Value::Bool(id != "off");
+                this.set_rpc("badge_kind", Value::String(id.into()), cx)
+            };
+            card.push(
+                hinted("badge").control(self.select("badge", kinds, &kind, pick, window, cx)),
+            );
             card.push(hinted("line3").control(self.rpc_pick(
                 "line3",
                 LINE3,
@@ -515,6 +536,7 @@ impl Settings {
             card_text(&line1_slot, track).or_else(|| track.title.clone()).unwrap_or_default();
         let line2 = card_text(&self.rpc_str("line2"), track);
         let cover = self.rpc_on("cover");
+        let badge = self.badge_kind();
         let line3 = cover.then(|| card_text(&self.rpc_str("line3"), track)).flatten();
         let link1_slot =
             if card_text(&line1_slot, track).is_none() { "title".into() } else { line1_slot };
@@ -618,7 +640,7 @@ impl Settings {
                                         d.border_1().border_color(c(0xb5bac1).opacity(0.5))
                                     })
                                     .child(art)
-                                    .when(self.rpc_on("badge"), |d| {
+                                    .when(badge != "off", |d| {
                                         // `small_image`: a circle clipped to the artwork's corner.
                                         d.child(
                                             div()
@@ -629,11 +651,22 @@ impl Settings {
                                                 .rounded_full()
                                                 .bg(c(0x232428))
                                                 .p(px(2.))
-                                                .child(
+                                                .flex()
+                                                .items_center()
+                                                .justify_center()
+                                                // The artist's picture is looked up when it is
+                                                // sent; a figure stands for it here.
+                                                .child(if badge == "artist" {
+                                                    widgets::icon("UserIcon")
+                                                        .size(px(16.))
+                                                        .text_color(c(0xb5bac1))
+                                                        .into_any_element()
+                                                } else {
                                                     img(ImageSource::Image(ICON.clone()))
                                                         .size_full()
-                                                        .rounded_full(),
-                                                ),
+                                                        .rounded_full()
+                                                        .into_any_element()
+                                                }),
                                         )
                                     }),
                             )

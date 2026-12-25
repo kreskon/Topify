@@ -15,8 +15,8 @@ use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::popover::Popover;
 use gpui_component::spinner::Spinner;
 use gpui_component::{ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _};
-use topify_core::state::SignInOutcome;
 use serde_json::Value;
+use topify_core::state::SignInOutcome;
 
 use super::widgets::{button, ghost, icon, thumb};
 use super::{motion, nav, toast};
@@ -205,8 +205,7 @@ fn switch(id: String, name: String, window: &mut Window, cx: &mut App) {
     window
         .spawn(cx, async move |cx| {
             let got =
-                topify_core::rt::spawn(async move { state.switch_google_account(&id).await })
-                    .await;
+                topify_core::rt::spawn(async move { state.switch_google_account(&id).await }).await;
             let _ = cx.update(|window, cx| {
                 acc.update(cx, |a, cx| {
                     a.set(Busy::No, cx);

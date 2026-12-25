@@ -385,7 +385,6 @@
 			"language": "ภาษาของอินเทอร์เฟซ",
 			"language_hint": "เลือกภาษาที่ใช้แสดงอินเทอร์เฟซ",
 			"language_search": "ค้นหาภาษา",
-			"language_contribute": "ช่วยแปล Topify",
 			"shortcuts_hint": "เปิดปุ่มลัดคีย์บอร์ดด้วย {key}",
 			"autostart": "เปิดเมื่อเริ่มระบบ",
 			"autostart_hint": "เริ่ม Topify โดยอัตโนมัติเมื่อระบบของคุณบูต",
@@ -576,10 +575,7 @@
 			"diagnostics_saved": "บันทึกแล้ว",
 			"report_issue": "เปิดแบบฟอร์มรายงานข้อบกพร่อง",
 			"report_issue_hint": "เปิด GitHub ในเบราว์เซอร์ของคุณ พร้อมกรอกเวอร์ชันและระบบให้",
-			"report_issue_button": "รายงาน",
-			"kofi": "เลี้ยงกาแฟฉัน",
-			"kofi_hint": "Topify ใช้ฟรีและจะฟรีตลอดไป Ko-fi มีไว้หากคุณอยากร่วมสนับสนุน",
-			"kofi_button": "เปิด Ko-fi"
+			"report_issue_button": "รายงาน"
 		},
 		"discord": {
 			"enable": "Rich Presence",

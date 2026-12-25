@@ -174,9 +174,20 @@ pub fn build(
     }
 
     // Discord rich presence: off unless the user opted in; parks on its channel until then.
+    // The "artist" badge's lookups run on the async runtime, never on its thread.
     let discord = discord::spawn(
         db.get_setting("discord_rpc").as_deref() == Some("true"),
         discord::RpcConfig::parse(db.get_setting("discord_rpc_config").as_deref()),
+        {
+            let front = front.clone();
+            move |artist_id| {
+                let front = front.clone();
+                crate::rt::spawn(async move {
+                    let Some(state) = front.try_state() else { return };
+                    state.discord_artist_avatar(artist_id).await;
+                });
+            }
+        },
     );
 
     // Scrobbler: one task, one clock for Last.fm + ListenBrainz. Each half parks until its own

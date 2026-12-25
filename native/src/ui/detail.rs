@@ -1249,7 +1249,23 @@ impl DetailPage {
         }
         let (src, start) = self.in_order(start, !shuffle && self.sorting());
         super::queue::remember_art(&src.2, self.art(), cx);
-        play_source(src, start, shuffle, dynamic, cx)
+        // A sort picked here is an order asked for, so that one still plays the rows.
+        let mix = match &src.1 {
+            Some(id) if start.is_none() && !shuffle && !self.sorting() => {
+                topify_core::state::personal_mix_id(id).map(|_| id.clone())
+            }
+            _ => None,
+        };
+        let Some(id) = mix else { return play_source(src, start, shuffle, dynamic, cx) };
+        nav::open_player(cx);
+        nav::run(cx, move |st| {
+            Box::pin(async move {
+                let (items, source, name, more) = src;
+                if !cards::play_mix(&st, id, name.clone()).await && !items.is_empty() {
+                    st.play_tracks(items, None, source, Some(name), false, more, dynamic).await
+                }
+            })
+        });
     }
 
     /// The page's songs to play or queue, `sorted` as they are on screen, and where the one at

@@ -716,18 +716,10 @@ impl Footer {
 
         for (ix, p) in self.providers.iter().enumerate() {
             let answer = self.answers.get(p.id).cloned().unwrap_or(Answer::Idle);
-            let hit = match &answer {
-                Answer::Done(l) => l.clone(),
-                _ => None,
-            };
             let showing = lyrics.as_ref().is_some_and(|l| l.provider == p.id);
             // A search's answer from the same provider is another lyric: it can still be kept.
             let chosen = showing && pinned && self.query.is_none();
             let dead = matches!(answer, Answer::Done(None));
-            let via = hit
-                .as_ref()
-                .and_then(|l| l.via.clone())
-                .or_else(|| lyrics.as_ref().filter(|_| showing).and_then(|l| l.via.clone()));
             let (id, name, on) = (p.id, p.name, p.on);
             let busy = busy_on(id);
             let this = cx.entity().downgrade();
@@ -872,16 +864,7 @@ impl Footer {
                             .text_sm()
                             .when(dead || !on, |d| d.text_color(muted))
                             .when(showing, |d| d.font_weight(FontWeight::MEDIUM))
-                            .child(div().flex_none().child(name))
-                            .children(via.clone().map(|v| {
-                                div()
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_xs()
-                                    .font_weight(FontWeight::NORMAL)
-                                    .text_color(muted)
-                                    .child(format!("· {}", tf("lyrics.via", &[("source", &v)])))
-                            })),
+                            .child(div().flex_none().child(name)),
                     )
                     .children(busy.map(|at| loader(16., at)))
                     .child(status);
@@ -1031,80 +1014,8 @@ impl Footer {
             .child(list)
             .children(timing)
             .children(site)
-            .children(self.editor_row(cx))
             .child(search)
             .into_any_element()
-    }
-
-    /// The way into the lyric editor: the one row here with a filled icon and a second line, so it
-    /// does not pass for another setting. It knows about a draft of the song. Not for a local file,
-    /// a broadcast, or while the bar controls another device.
-    fn editor_row(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let song = crate::ui::editor::Song::playing(self.playback.read(cx))?;
-        if self.state.showing_remote() {
-            return None;
-        }
-        let theme = cx.theme().clone();
-        let draft = crate::ui::editor::draft_of(&self.state, &song.video_id);
-        let improving = self.shown(cx).is_some_and(|l| {
-            l.lines.iter().any(|l| l.words.as_ref().is_some_and(|w| !w.is_empty()))
-        });
-        let (glyph, title, hint) = match &draft {
-            Some(d) if d.ready => ("PencilEdit02Icon", t("lyrics.draft"), t("lyrics.draft_ready")),
-            Some(d) => (
-                "PencilEdit02Icon",
-                t("lyrics.draft"),
-                tf(
-                    "lyrics.draft_hint",
-                    &[("done", &d.done.to_string()), ("total", &d.total.to_string())],
-                ),
-            ),
-            None if improving => {
-                ("PencilEdit02Icon", t("lyrics.improve"), t("lyrics.improve_hint"))
-            }
-            None => ("Tap01Icon", t("lyrics.sync"), t("lyrics.sync_hint")),
-        };
-        Some(
-            div()
-                .id("lyrics-editor-row")
-                .flex()
-                .items_center()
-                .gap_3()
-                .px(px(14.))
-                .py_3()
-                .border_t_1()
-                .border_color(theme.border)
-                .cursor_pointer()
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.set_open(false, window, cx);
-                    crate::ui::editor::open(song.clone(), cx);
-                }))
-                .child(
-                    div()
-                        .size(px(36.))
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(10.))
-                        .bg(theme.primary)
-                        .child(icon(glyph).size(px(18.)).text_color(theme.primary_foreground)),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child(title))
-                        .child(
-                            div()
-                                .text_size(px(12.5))
-                                .text_color(theme.muted_foreground)
-                                .child(hint),
-                        ),
-                )
-                .child(icon("ArrowRight01Icon").size(px(14.)).text_color(theme.muted_foreground))
-                .into_any_element(),
-        )
     }
 }
 
@@ -1116,23 +1027,12 @@ impl Render for Footer {
         let lyrics = self.shown(cx);
         let offset = lyrics.as_ref().map_or(0, |l| l.offset_ms);
         let pinned = lyrics.as_ref().is_some_and(|l| l.pinned);
-        // A community lyric is credited to the people who synced it; anything else to its source.
-        // shortcut: names joined with commas, not the language's "A, B and C" list.
         let attribution = match &lyrics {
             None => t("lyrics.find"),
-            Some(l) if !l.authors.is_empty() => {
-                tf("lyrics.synced_by", &[("names", &l.authors.join(", "))])
-            }
             Some(l) if l.source.starts_with("Source:") => l.source.clone(),
             Some(l) => tf("lyrics.source", &[("source", &l.source)]),
         };
-        let tip: Option<SharedString> = if pinned {
-            Some(t("lyrics.chosen").into())
-        } else if lyrics.as_ref().is_some_and(|l| !l.authors.is_empty()) {
-            Some(attribution.clone().into())
-        } else {
-            None
-        };
+        let tip: Option<SharedString> = pinned.then(|| t("lyrics.chosen").into());
         let open = self.open;
         // The pill holds its width elsewhere; this one gives way, its name truncating.
         let trigger = pill("lyrics-source", false, open, cx)

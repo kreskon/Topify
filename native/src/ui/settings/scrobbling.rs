@@ -17,10 +17,10 @@ use gpui_component::tab::{Tab as KitTab, TabBar};
 use gpui_component::tooltip::Tooltip;
 use gpui_component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _};
 use innertube::SongItem;
+use serde_json::{json, Value};
 use topify_core::lastfm::{self, Resolved, ScrobbleConfig};
 use topify_core::listenbrainz;
 use topify_core::state::AppState;
-use serde_json::{json, Value};
 
 use super::super::tracks::Hi;
 use super::super::{covers, motion, nav, toast, widgets};

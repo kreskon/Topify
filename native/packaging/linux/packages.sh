@@ -70,7 +70,7 @@ Conflicts: topify-native
 Replaces: topify-native
 Section: sound
 Priority: optional
-Homepage: https://limusic.app
+Homepage: https://topify.kreskon.com
 Description: $SUMMARY
 $(printf '%s\n' "$ABOUT" | sed 's/^/ /')
 EOF
@@ -85,7 +85,7 @@ Version: $PV
 Release: 1
 Summary: $SUMMARY
 License: GPL-3.0-or-later
-URL: https://limusic.app
+URL: https://topify.kreskon.com
 Recommends: libvulkan.so.1()(64bit)
 Provides: topify-native = %{version}-%{release}
 Obsoletes: topify-native <= %{version}

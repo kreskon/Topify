@@ -100,17 +100,19 @@ impl Status {
 /// the settings field seeds empty, `snapshot_of` reports it empty, and an invite minted on it is a
 /// bare room code, so nobody has to see (or retype) somebody else's hostname to listen together.
 /// An empty `server_url` means "this one", resolved at connect time in [`LtSession::run`], so
-/// clearing the field is how a self-hoster comes back to the default.
-pub(crate) const DEFAULT_SERVER: &str = "wss://sync.limusic.app/ws";
+/// clearing the field is how a self-hoster comes back to the default. Topify runs its own relay
+/// (`crates/sync-server`), which Topify for Android defaults to as well.
+pub(crate) const DEFAULT_SERVER: &str = "wss://sync.topify.kreskon.com/ws";
 
 /// The previous default, a Tailscale Funnel address some ISP filters reset (#627). Builds that
 /// pre-filled the server field saved it into the setting and minted it into invites, so it still
 /// arrives from both. It means the default, so it is stored as empty and moves with
-/// [`DEFAULT_SERVER`].
+/// [`DEFAULT_SERVER`]. The default itself, typed into the field, is stored as empty too, so its
+/// invites stay bare codes.
 const OLD_DEFAULT_SERVER: &str = "wss://fedora-1.tail9c4985.ts.net/ws";
 
 pub(crate) fn stored_url(url: String) -> String {
-    if url.trim() == OLD_DEFAULT_SERVER {
+    if [OLD_DEFAULT_SERVER, DEFAULT_SERVER].contains(&url.trim()) {
         String::new()
     } else {
         url
@@ -1122,6 +1124,7 @@ mod tests {
     #[test]
     fn the_old_default_server_means_the_default() {
         assert_eq!(stored_url(OLD_DEFAULT_SERVER.into()), "");
+        assert_eq!(stored_url(DEFAULT_SERVER.into()), "");
         assert_eq!(stored_url("wss://my.host/ws".into()), "wss://my.host/ws");
     }
 

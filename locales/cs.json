@@ -470,7 +470,6 @@
 			"language": "Jazyk rozhraní",
 			"language_hint": "Vyberte zobrazovaný jazyk rozhraní.",
 			"language_search": "Hledat jazyky",
-			"language_contribute": "Pomozte přeložit Topify",
 			"shortcuts_hint": "Otevřete klávesové zkratky pomocí {key}",
 			"autostart": "Spustit při startu systému",
 			"autostart_hint": "Automaticky spustit Topify při startu operačního systému.",
@@ -675,10 +674,7 @@
 			"diagnostics_saved": "Uloženo",
 			"report_issue": "Otevřít formulář hlášení chyb",
 			"report_issue_hint": "Otevře GitHub ve vašem prohlížeči s předvyplněnou verzí a informacemi o systému.",
-			"report_issue_button": "Nahlásit",
-			"kofi": "Koupit mi kávu",
-			"kofi_hint": "Topify je a zůstane zdarma. Pokud chcete projekt podpořit, můžete využít Ko-fi.",
-			"kofi_button": "Otevřít Ko-fi"
+			"report_issue_button": "Nahlásit"
 		},
 		"discord": {
 			"enable": "Rich Presence",

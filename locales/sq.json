@@ -470,7 +470,6 @@
 			"language": "Gjuha e ndërfaqes",
 			"language_hint": "Zgjidh gjuhën e shfaqjes së ndërfaqes.",
 			"language_search": "Kërko gjuhë",
-			"language_contribute": "Ndihmo në përkthimin e Topify",
 			"shortcuts_hint": "Hap shkurtoret e tastierës me {key}",
 			"autostart": "Nis me ndezjen e sistemit",
 			"autostart_hint": "Nis Topify automatikisht kur niset kompjuteri yt.",
@@ -675,10 +674,7 @@
 			"diagnostics_saved": "U ruajt",
 			"report_issue": "Hap formularin e raportimit",
 			"report_issue_hint": "Hap GitHub në shfletues, me versionin dhe sistemin të plotësuar automatikisht.",
-			"report_issue_button": "Raporto",
-			"kofi": "Më qeras me një kafe",
-			"kofi_hint": "Topify është dhe do të mbetet falas. Ko-fi është aty nëse dëshiron të japësh një ndihmë.",
-			"kofi_button": "Hap Ko-fi"
+			"report_issue_button": "Raporto"
 		},
 		"discord": {
 			"enable": "Rich Presence",

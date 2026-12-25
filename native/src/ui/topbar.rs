@@ -18,8 +18,8 @@ use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::popover::Popover;
 use gpui_component::{ActiveTheme as _, TitleBar};
 use innertube::BrowseItem;
-use topify_core::state::AppState;
 use serde_json::Value;
+use topify_core::state::AppState;
 
 use super::home::Search;
 use super::nav::Page;

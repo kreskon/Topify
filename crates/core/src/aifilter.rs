@@ -4,9 +4,10 @@
 //! The native app's feature only (its keys are `native_`): the classic app shares this engine's
 //! startup, so nothing here runs until the native app calls [`apply`] and [`spawn`].
 //!
-//! The lists come from the Topify lyrics server (`/v1/ai/channels.bin`, `/v1/ai/names.bin`, wire
-//! format in its README), which rebuilds them daily from AiSList and SoundProof. The matching
-//! lives in the innertube crate (`AiList`); this only stores, downloads and rebuilds the predicate.
+//! The lists (`channels.bin`, `names.bin`) are rebuilt daily from AiSList and SoundProof by a
+//! server. Topify has none yet ([`LISTS`]), so the switch is not offered and nothing here runs. The
+//! matching lives in the innertube crate (`AiList`); this only stores, downloads and rebuilds the
+//! predicate.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -26,6 +27,15 @@ const CHECKED: &str = "native_ai_checked_at";
 const EVERY: i64 = 12 * 3600;
 /// Sent to the UI after anything here changes: the setting, a download, a mark.
 pub const CHANGED: &str = "ai-filter-changed";
+
+/// Where the lists are served. `None`: Topify's server does not build them yet, and the original
+/// app's is not ours to use.
+const LISTS: Option<&str> = None;
+
+/// Whether the filter can be offered at all.
+pub fn available() -> bool {
+    LISTS.is_some()
+}
 
 #[derive(Clone, Copy)]
 enum Kind {
@@ -133,7 +143,7 @@ fn etag(body: &[u8]) -> String {
 async fn fetch(dir: &Path, kind: Kind) -> Result<bool, String> {
     let path = dir.join(kind.file());
     let have = std::fs::read(&path).ok();
-    let url = format!("{}/v1/ai/{}", crate::lyrics::topify_root(), kind.file());
+    let url = format!("{}/{}", LISTS.ok_or("no server has the lists")?, kind.file());
     let mut req = crate::http::client()
         .get(&url)
         .header(reqwest::header::USER_AGENT, concat!("Topify/", env!("CARGO_PKG_VERSION")))
@@ -162,7 +172,7 @@ async fn fetch(dir: &Path, kind: Kind) -> Result<bool, String> {
 /// Bring both lists up to date when they are due (or `force`), then rebuild the predicate.
 /// Nothing happens while the filter is off.
 pub async fn refresh(st: &AppState, force: bool) {
-    if !enabled(&st.db) {
+    if !available() || !enabled(&st.db) {
         return;
     }
     let now = crate::db::now_secs();

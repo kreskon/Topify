@@ -3,8 +3,8 @@
 
 use std::rc::Rc;
 
-use topify_core::equalizer::{response, Shape, CENTRES, MAX_POINTS, RANGE};
 use player::{Band, BandKind};
+use topify_core::equalizer::{response, Shape, CENTRES, MAX_POINTS, RANGE};
 
 /// The graph's ends, in Hz.
 const LO: f64 = 20.;

@@ -11,10 +11,10 @@ use std::sync::Arc;
 
 use gpui::{div, prelude::*, px, AnyElement, App, ElementId, Entity, FontWeight, Global};
 use gpui_component::ActiveTheme as _;
-use topify_core::rt;
-use topify_core::state::AppState;
 use player::AudioDevice;
 use serde_json::{json, Value};
+use topify_core::rt;
+use topify_core::state::AppState;
 
 use super::widgets::icon;
 use super::{motion, nav};

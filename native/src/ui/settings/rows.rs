@@ -1,5 +1,5 @@
 //! The shapes every Settings tab is built from, as `SettingsDialog.svelte` keeps them in `GROUP`,
-//! `LABEL`, `CARD` and its `row` snippet: an uppercase label over a bordered card of rows, each row
+//! `LABEL`, `CARD` and its `row` snippet: a heading over a flat plate of rows, each row
 //! a title and hint on the left, its control on the right, an optional block under both.
 
 use std::cell::RefCell;
@@ -177,50 +177,48 @@ impl Row {
     }
 }
 
-/// The web's Experimental pill: `bg-primary/12`, primary text, 10px uppercase.
+/// A small neutral pill beside a title (Experimental).
 pub(in crate::ui) fn badge(text: String, cx: &App) -> Div {
-    let primary = cx.theme().primary;
+    let fg = cx.theme().foreground;
     div()
         .flex_none()
         .rounded(theme::radius_4xl())
-        .bg(primary.opacity(0.12))
-        .px(px(6.))
+        .bg(fg.opacity(0.08))
+        .px(px(7.))
         .py(px(2.))
-        .text_size(px(10.))
-        .line_height(px(12.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(primary)
-        .child(text.to_uppercase())
+        .text_size(px(11.))
+        .line_height(px(14.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(fg.opacity(0.75))
+        .child(text)
 }
 
-/// The uppercase label over a card (`LABEL`).
+/// The heading over a group of rows.
 pub(super) fn label(text: String, cx: &App) -> Div {
     div()
-        .mb_2()
-        .px_1()
-        .text_size(px(11.))
+        .mb(px(10.))
+        .text_size(px(15.))
+        .line_height(px(20.))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(cx.theme().muted_foreground)
-        .child(text.to_uppercase())
+        .text_color(cx.theme().foreground)
+        .child(text)
 }
 
-/// A bordered card of `children` with a hairline between each (`CARD`).
+/// A flat plate of `children`, a hairline inset to the text between each.
 pub(super) fn card(children: Vec<AnyElement>, cx: &App) -> Div {
     let theme = cx.theme();
-    // Material You's (`[data-settings-card]`, D130): 22px round, no border, fainter rules.
+    // Material You's (`[data-settings-card]`, D130): rounder, in its own container colour.
     let material = theme::extra(cx).material;
-    let rule = theme.border.opacity(if material { 0.4 } else { 0.6 });
+    let rule = theme.foreground.opacity(0.06);
     let n = children.len();
     div()
         .flex()
         .flex_col()
         .overflow_hidden()
-        .rounded(if material { px(22.) } else { theme::radius_xl() })
-        .border_1()
-        .border_color(if material { theme.transparent } else { theme.border })
-        .bg(theme::extra(cx).card)
+        .rounded(if material { px(22.) } else { theme::radius_2xl() })
+        .bg(if material { theme::extra(cx).card } else { theme.foreground.opacity(0.04) })
         .children(children.into_iter().enumerate().map(move |(i, c)| {
-            div().when(i + 1 < n, |d| d.border_b_1().border_color(rule)).child(c)
+            div().child(c).when(i + 1 < n, |d| d.child(div().mx_4().h(px(1.)).bg(rule)))
         }))
 }
 
@@ -283,7 +281,7 @@ pub(super) fn sections(
     scroll: &ScrollHandle,
     cx: &App,
 ) -> Div {
-    div().flex().flex_col().gap_7().children(list.into_iter().map(|s| {
+    div().flex().flex_col().gap_8().children(list.into_iter().map(|s| {
         let body = match s.bare {
             Some(el) => el,
             None => card(

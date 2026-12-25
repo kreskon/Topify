@@ -29,12 +29,6 @@ pub enum Page {
     },
     /// One of the listener's folders (D123), by its id.
     Folder(String),
-    /// The lyric editor (`/lyrics-editor`), for one song by its video id.
-    Editor(String),
-    /// The lyrics team (`/team`): admins and review leads choose who reviews.
-    Team,
-    /// Review lyrics (`/review`): what waits for a reviewer, and one submission at a time.
-    Review,
 }
 
 /// One search on the way back (`/search?q=..&cat=..` in the web UI's URL): the query and the tab

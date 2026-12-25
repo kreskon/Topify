@@ -222,13 +222,13 @@
 			"quick_picks": "Scelte rapide",
 			"from_library": "Dalla tua libreria",
 			"community": "Dalla community",
-			"fresh_finds": "Nuove scoperte, vecchi preferiti",
+			"fresh_finds": "Novità e vecchi preferiti",
 			"albums_for_you": "Album per te",
 			"trending": "Brani di tendenza per te",
 			"featured_playlists": "Playlist in evidenza per te",
 			"new_releases": "Nuove uscite",
 			"mixed_for_you": "Mix per te",
-			"daily_discover": "Le tue scoperte quotidiane",
+			"daily_discover": "La tua scoperta quotidiana",
 			"music_videos": "Video musicali per te"
 		}
 	},
@@ -389,7 +389,6 @@
 			"stream_clients": "Client di streaming",
 			"stream_clients_hint": "Disattiva un client per ignorarlo durante la risoluzione degli stream. Sovrascritto dalla variabile d'ambiente {var}.",
 			"language_search": "Cerca lingue",
-			"language_contribute": "Aiuta a tradurre Topify",
 			"track_notifications": "Notifiche dei brani",
 			"track_notifications_hint": "Mostra una notifica quando inizia un nuovo brano mentre Topify è in background.",
 			"start_minimized": "Avvia ridotto nell'area di notifica",
@@ -625,9 +624,6 @@
 			"rollback_available": "Viene eseguito il ripristino alla versione {version}, l'ultima release sicuramente funzionante.",
 			"beta": "Versioni beta",
 			"beta_hint": "Ricevi le nuove versioni con qualche giorno di anticipo rispetto a tutti gli altri. Sono testate meno a fondo. Se disattivato, manterrai la versione corrente fino al rilascio di un aggiornamento stabile successivo.",
-			"kofi": "Offrimi un caffè",
-			"kofi_hint": "Topify è gratuito e rimarrà sempre tale. Ko-fi è a disposizione se desideri sostenere il progetto.",
-			"kofi_button": "Apri Ko-fi",
 			"discord": "Entra nel Discord",
 			"discord_hint": "Ricevi aiuto, condividi idee e scopri per primo le nuove versioni e le beta.",
 			"discord_button": "Apri Discord"
@@ -1221,7 +1217,8 @@
 		"improve_hint": "Correggi una parola o un tempo sbagliato.",
 		"draft": "Continua la bozza",
 		"draft_hint": "{done} righe su {total} sincronizzate.",
-		"lrcred_view": "Testi da Lrc.Red"
+		"lrcred_view": "Testi da Lrc.Red",
+		"text_size_hint": "Ingrandisci o riduci i testi"
 	},
 	"queue": {
 		"title": "Coda"
@@ -1669,7 +1666,7 @@
 			"year": "rispetto ai 12 mesi precedenti"
 		},
 		"plays": "Riproduzioni",
-		"new_songs": "{count} novità",
+		"new_songs": "{count} nuovi",
 		"streak": "Serie giornaliera",
 		"best_streak": "Migliore: {count}",
 		"activity": "Attività di ascolto",

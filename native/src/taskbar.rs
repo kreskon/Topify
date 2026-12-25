@@ -15,9 +15,9 @@ use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
 use std::sync::Arc;
 
 use gpui::Window;
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use topify_core::rt;
 use topify_core::state::AppState;
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::core::w;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
@@ -202,9 +202,9 @@ unsafe extern "system" fn subclass_proc(
         let id = (wparam.0 & 0xffff) as u32;
         if let Some(st) = BAR.with(|b| b.borrow().as_ref().map(|x| x.state.clone())) {
             match id {
-                ID_PREV => drop(rt::spawn(async move { st.prev_in_queue().await })),
+                ID_PREV => drop(rt::spawn(async move { st.user_skip(false, "taskbar").await })),
                 ID_PLAY_PAUSE => drop(rt::spawn(async move { st.resume_or_toggle().await })),
-                ID_NEXT => drop(rt::spawn(async move { st.next_in_queue().await })),
+                ID_NEXT => drop(rt::spawn(async move { st.user_skip(true, "taskbar").await })),
                 _ => {}
             }
         }

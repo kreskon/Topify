@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 
 use chrono::{Datelike as _, Timelike as _};
 use gpui::{
-    div, img, list, prelude::*, px, AnyElement, Context, Div, Entity, EventEmitter, FontWeight,
-    ListAlignment, ListOffset, ListState, ScrollHandle, SharedString, Window,
+    div, list, prelude::*, px, AnyElement, Context, Div, Entity, EventEmitter, ListAlignment,
+    ListOffset, ListState, ScrollHandle, SharedString, Window,
 };
 use gpui_base::Easing;
 use gpui_component::button::ButtonVariants as _;
@@ -29,7 +29,7 @@ use super::nav::{self, fetch, Page};
 use super::sky::Sky;
 use super::suggest::{self, Host, Typeahead};
 use super::tracks::Hi;
-use super::widgets::{button, error_state, icon, thumb};
+use super::widgets::{button, error_state, icon};
 use super::{cards, motion};
 use crate::i18n::{t, tf};
 use crate::model::{hidden, Playback, Queue};
@@ -48,9 +48,6 @@ pub struct Search(pub String);
 
 pub struct HomePage {
     state: Arc<AppState>,
-    greeting: String,
-    /// The account's picture, signed in only (`HomeHero.svelte`).
-    avatar: Option<String>,
     input: Entity<InputState>,
     typeahead: Typeahead,
     chips: Vec<HomeChip>,
@@ -206,25 +203,6 @@ impl HomePage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        // Fixed when the page is made: a greeting that flips mid-session is uncanny.
-        let hour = chrono::Local::now().hour();
-        let key = match hour {
-            0..5 => "home.good_night",
-            5..12 => "home.good_morning",
-            12..18 => "home.good_afternoon",
-            _ => "home.good_evening",
-        };
-        let account = state.account_snapshot();
-        let first =
-            account["name"].as_str().and_then(|n| n.split(' ').next()).filter(|n| !n.is_empty());
-        let greeting = match first {
-            Some(name) => format!("{}, {name}", t(key)),
-            None => t(key),
-        };
-        let avatar = account["thumbnail"]
-            .as_str()
-            .filter(|u| !u.is_empty() && account["signedIn"].as_bool() != Some(false))
-            .map(|u| thumb(u, 128));
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(t("common.search")));
         cx.subscribe_in(&input, window, |this, input, ev: &InputEvent, _, cx| match ev {
             InputEvent::PressEnter { .. } => this.submit(cx),
@@ -285,8 +263,6 @@ impl HomePage {
         let kept = kept_shelves(&feed_key(&state));
         let mut page = HomePage {
             state,
-            greeting,
-            avatar,
             input,
             typeahead: Typeahead::default(),
             chips: Vec::new(),
@@ -879,19 +855,16 @@ impl HomePage {
         }
     }
 
-    /// The header (`HomeHero.svelte`): the avatar and the greeting, the bell, Edit Home and the
-    /// search box at the right. History lives in Library's header. Refresh is in the titlebar,
-    /// beside back and forward (D65).
+    /// Whether the mood chips share the header's line, or have one of their own under it.
+    fn chips_in_header(&self, window: &Window) -> bool {
+        self.layout.chips && window.viewport_size().width >= px(1080.)
+    }
+
+    /// The header: the mood chips, then the bell, Edit Home and the search box. History lives in
+    /// Library's header. Refresh is in the titlebar, beside back and forward (D65).
     fn header(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let muted = cx.theme().muted_foreground;
-        let avatar = self.avatar.clone().map(|url| {
-            img(super::covers::net(url))
-                .size_12()
-                .flex_none()
-                .rounded_full()
-                .shadow_md()
-                .into_any_element()
-        });
+        let chips = self.chips_in_header(window).then(|| self.chips(cx));
         div()
             .w_full()
             .flex()
@@ -899,20 +872,9 @@ impl HomePage {
             .justify_between()
             .gap_6()
             .px_6()
-            .pt_10()
-            .pb_4()
-            .child(
-                div().flex().min_w_0().items_center().gap_4().children(avatar).child(
-                    div()
-                        .min_w_0()
-                        .truncate()
-                        .font_family(theme::heading())
-                        .text_size(px(36.))
-                        .line_height(px(40.))
-                        .font_weight(FontWeight::BOLD)
-                        .child(self.greeting.clone()),
-                ),
-            )
+            .pt_5()
+            .pb_3()
+            .child(div().flex_1().min_w_0().children(chips))
             .child(
                 div()
                     .flex()
@@ -1171,7 +1133,9 @@ impl HomePage {
             Row::Header => self.header(window, cx).into_any_element(),
             // Scrolls away with the page (D57): pinned, it was a band of chrome over every shelf.
             // Switched off in Edit Home: the row stays in the list, drawing nothing.
-            Row::Chips if !self.layout.chips => div().into_any_element(),
+            Row::Chips if !self.layout.chips || self.chips_in_header(window) => {
+                div().into_any_element()
+            }
             Row::Chips => div().px_6().py(px(10.)).child(self.chips(cx)).into_any_element(),
             Row::Own(own) if !self.shows_own(own) => div().into_any_element(),
             Row::Own(own) => {

@@ -375,7 +375,7 @@ impl GridPage {
         let songs = !self.shown.is_empty() && self.shown.iter().all(|i| i.kind == "song");
         let pill = |id: &'static str, icon_name: &'static str, label: String, shuffle: bool| {
             button(id)
-                .map(|b| if shuffle { b.primary() } else { b.outline() })
+                .map(|b| if shuffle { b.outline() } else { super::widgets::play(b) })
                 .icon(Icon::new(Hi(icon_name)))
                 .label(label)
                 .h(px(36.))

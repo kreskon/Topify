@@ -24,8 +24,8 @@ use gpui::{
 };
 use gpui_component::ActiveTheme as _;
 use innertube::SongItem;
-use topify_core::state::AppState;
 use player::{GlDisplay, VideoFrame, VideoFrames};
+use topify_core::state::AppState;
 
 use super::nav::Ui;
 use super::widgets::*;

@@ -774,10 +774,7 @@ mod tests {
 
     #[test]
     fn a_room_link_is_told_from_a_youtube_one() {
-        assert!(matches!(
-            link_of("https://limusic.app/listen/#ABC123"),
-            Some(super::Link::Room(_))
-        ));
+        assert!(matches!(link_of("topify://listen?room=ABC123"), Some(super::Link::Room(_))));
         assert!(matches!(link_of("youtu.be/dQw4w9WgXcQ"), Some(super::Link::Yt(_))));
         assert!(matches!(
             link_of("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=x"),
@@ -800,7 +797,7 @@ mod tests {
         let list = "music.youtube.com/playlist?list=PLabc";
         assert_eq!(launch(&argv(&["open", list])), opens(list, "playlist", "VLPLabc", None));
         assert!(matches!(
-            launch(&argv(&["https://limusic.app/listen/#ABC123"])),
+            launch(&argv(&["topify://listen?room=ABC123"])),
             Launch::Open(_, super::Link::Room(_))
         ));
         assert_eq!(launch(&argv(&["--autostart", "-psn_0_12345"])), Launch::Nothing);

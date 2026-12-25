@@ -349,7 +349,7 @@ fn toggle_dislike(song: &SongItem, cx: &mut App) {
                 st.remove_from_queue(i).await;
             }
             if playing {
-                st.next_in_queue().await;
+                st.user_skip(true, "mini player").await;
             }
         });
     };
@@ -1078,7 +1078,9 @@ impl Render for MiniPlayer {
                             28.,
                             card_btn,
                             None,
-                            call(&st, |st| Box::pin(async move { st.prev_in_queue().await })),
+                            call(&st, |st| {
+                                Box::pin(async move { st.user_skip(false, "mini player").await })
+                            }),
                         ))
                         .child(play_button("mini-play", 32., playing, st.clone()))
                         .child(square(
@@ -1087,7 +1089,9 @@ impl Render for MiniPlayer {
                             28.,
                             card_btn,
                             None,
-                            call(&st, |st| Box::pin(async move { st.next_in_queue().await })),
+                            call(&st, |st| {
+                                Box::pin(async move { st.user_skip(true, "mini player").await })
+                            }),
                         ))
                         .when(likeable, |d| {
                             d.child(div().flex_1()).children(rate_buttons(28., rate_tint))
@@ -1248,7 +1252,9 @@ impl Render for MiniPlayer {
                     24.,
                     art_tint,
                     None,
-                    call(&st, |st| Box::pin(async move { st.prev_in_queue().await })),
+                    call(&st, |st| {
+                        Box::pin(async move { st.user_skip(false, "mini player").await })
+                    }),
                 ))
                 .child(if live {
                     live_badge(cx).into_any_element()
@@ -1273,7 +1279,9 @@ impl Render for MiniPlayer {
                     24.,
                     art_tint,
                     None,
-                    call(&st, |st| Box::pin(async move { st.next_in_queue().await })),
+                    call(&st, |st| {
+                        Box::pin(async move { st.user_skip(true, "mini player").await })
+                    }),
                 ));
             let left = div()
                 .relative()

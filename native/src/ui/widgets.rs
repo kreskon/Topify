@@ -659,7 +659,14 @@ pub(super) fn button(id: impl Into<gpui::ElementId>) -> Button {
     Button::new(id).cursor_pointer().rounded(theme::radius_4xl()).squeeze(Some((px(20.), px(10.))))
 }
 
-/// A filter chip (`chipClass` on Home and Search): tinted at rest, the primary when on.
+/// A Play button's fill, the one button in the accent. `.primary()` is the text's colour here: the
+/// accent marks Play, progress, the playing track and likes. The kit's success slot carries it
+/// (`theme::apply`), as nothing else draws one.
+pub(super) fn play(b: Button) -> Button {
+    b.success()
+}
+
+/// A filter chip (`chipClass` on Home and Search): tinted at rest, filled when on.
 pub(super) fn chip(id: impl Into<gpui::ElementId>, label: String, on: bool, cx: &App) -> Button {
     let fg = cx.theme().foreground;
     // The kit draws a custom colour at a fifth of itself: the resting fill is set on the button.

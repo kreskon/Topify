@@ -1032,15 +1032,14 @@ impl Render for PlayerBar {
                 20.,
                 fg,
                 cx,
-                call(|st| Box::pin(async move { st.prev_in_queue().await })),
+                call(|st| Box::pin(async move { st.user_skip(false, "player bar").await })),
             ),
         );
         let toggle = hint(
             "toggle",
             t(if playing { "player.pause" } else { "player.play" }),
             Some("space"),
-            button("toggle")
-                .primary()
+            super::widgets::play(button("toggle"))
                 .size(px(PLAY))
                 .when_some(round, |b, r| b.rounded(r))
                 .squeeze(round.map(|r| (r, px(PLAY * 10. / 42.))))
@@ -1071,7 +1070,7 @@ impl Render for PlayerBar {
                 20.,
                 fg,
                 cx,
-                call(|st| Box::pin(async move { st.next_in_queue().await })),
+                call(|st| Box::pin(async move { st.user_skip(true, "player bar").await })),
             ),
         );
         let repeat = mode(

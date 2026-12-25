@@ -61,6 +61,11 @@ pub const APP_ID: &str = "topify-native";
 
 /// The Tauri app's `app_data_dir()`: `<data dir>/<identifier>` on every platform.
 pub fn data_dir() -> std::path::PathBuf {
+    // A debug build can run on a profile of its own, beside the installed app.
+    #[cfg(debug_assertions)]
+    if let Some(dir) = std::env::var_os("TOPIFY_DATA_DIR") {
+        return dir.into();
+    }
     dirs::data_dir().unwrap_or_else(std::env::temp_dir).join("com.kreskon.topify")
 }
 
@@ -540,8 +545,7 @@ mod tests {
     #[test]
     fn a_hand_off_carries_the_arguments_its_launch_was_given() {
         // The macOS socket: the folder, a NUL of its own, then argv (main.rs's `hand_off`).
-        let socket =
-            "/Users/mac\0\0/Applications/topify-native\0https://youtu.be/dQw4w9WgXcQ?si=x";
+        let socket = "/Users/mac\0\0/Applications/topify-native\0https://youtu.be/dQw4w9WgXcQ?si=x";
         assert_eq!(
             handoff_args(socket, '\0'),
             vec!["https://youtu.be/dQw4w9WgXcQ?si=x".to_owned()]

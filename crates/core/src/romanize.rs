@@ -101,7 +101,7 @@ fn alike(a: &[[char; 2]], b: &[[char; 2]]) -> f32 {
 }
 
 /// A word-synced line's reading, timed by its words so it sweeps with them the way Apple's does.
-/// Each word's own reading (the lyric editor's) says where that word ends in the line's. A reading
+/// Each word's own reading (`word_readings_in`) says where that word ends in the line's. A reading
 /// that is not the engine's, spelled differently, stays untimed.
 fn time_readings(lyrics: &mut Lyrics) {
     let todo: Vec<usize> = (0..lyrics.lines.len())
@@ -420,16 +420,11 @@ fn japanese_run(run: &str) -> String {
     words.iter().map(|w| w.to_romaji()).collect::<Vec<_>>().join(" ")
 }
 
-// --- The lyric editor's words (#676) ------------------------------------------------------------
+// --- Each word's reading (#676) -----------------------------------------------------------------
 
-/// Each word's reading, one list per line as the lyric editor split it, `None` where a word needs
-/// none. A Japanese line is read whole and each word gets its share of the reading: a kanji reads
-/// by its neighbours, 並 alone is "nami" and in 並べた "nara".
-pub fn word_readings(lines: &[Vec<String>]) -> Vec<Vec<Option<String>>> {
-    let all: String = lines.iter().flatten().map(String::as_str).collect();
-    word_readings_in(lines, is_japanese(&all))
-}
-
+/// Each word's reading, one list per line of words, `None` where a word needs none. A Japanese
+/// line is read whole and each word gets its share of the reading: a kanji reads by its
+/// neighbours, 並 alone is "nami" and in 並べた "nara".
 fn word_readings_in(lines: &[Vec<String>], song_japanese: bool) -> Vec<Vec<Option<String>>> {
     lines
         .iter()
@@ -471,7 +466,7 @@ enum Piece {
     Text(String),
 }
 
-/// A Japanese line's reading, cut at the editor's word edges.
+/// A Japanese line's reading, cut at its words' edges.
 fn japanese_pieces(words: &[String]) -> Vec<Vec<Piece>> {
     let owner: Vec<usize> = words
         .iter()
@@ -762,6 +757,12 @@ fn korean(run: &str) -> String {
 mod tests {
     use super::*;
 
+    /// `word_readings_in` with the words themselves deciding Japanese.
+    fn word_readings(lines: &[Vec<String>]) -> Vec<Vec<Option<String>>> {
+        let all: String = lines.iter().flatten().map(String::as_str).collect();
+        word_readings_in(lines, is_japanese(&all))
+    }
+
     #[test]
     fn korean_applies_the_sound_changes() {
         for (hangul, want) in [
@@ -870,7 +871,7 @@ mod tests {
     }
 
     #[test]
-    fn editor_words_share_the_line_reading() {
+    fn words_share_the_line_reading() {
         let words = |ws: &[&str]| ws.iter().map(|w| w.to_string()).collect::<Vec<_>>();
         let r = word_readings(&[
             words(&["月明かり ", "流れ", "込", "んで ", "影 ", "を ", "並", "べた"]),

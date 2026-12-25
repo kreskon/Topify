@@ -37,7 +37,7 @@ pub(super) use look::Look;
 pub use moves::Anim;
 use moves::Clock;
 use sweep::Ink;
-use voices::{guess, guess_line, scroll_ms, turns, voices};
+use voices::{guess, guess_line, scroll_ms, voices};
 
 /// Romanization and translations: one switch each, on across every song until turned off
 /// (`prefs` in LyricsView.svelte). Translations start on, the way they always showed.
@@ -832,7 +832,6 @@ impl Render for LyricsView {
                 let line_curve = motion::line_curve();
                 let voice = voices(&ly.lines);
                 let duet = voice.as_ref().is_some_and(|v| v.iter().any(|v| v.far));
-                let turn = turns(&ly.lines, &ly.singers);
                 // A line before the one sung whose background vocals still run stays lit, so an
                 // answer sung over the next line's start keeps sweeping.
                 // shortcut: the nearest such line only, as the web; two at once would need a set.
@@ -922,17 +921,6 @@ impl Render for LyricsView {
                             .line_height(px(full * leading))
                     };
                     let mut col = div().flex().flex_col();
-                    if let Some(name) = turn.as_ref().and_then(|t| t.get(ix).cloned().flatten()) {
-                        // Whose turn it is, part of the line: on its side, dimmed and scaled with it.
-                        let s = (fs * 0.5).max(10.);
-                        col = col.child(
-                            block(s, 1.375)
-                                .mb(px(s * 0.15))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .opacity(0.75)
-                                .child(name),
-                        );
-                    }
                     if !words.is_empty() {
                         let run = self.run(
                             (ix, 0),

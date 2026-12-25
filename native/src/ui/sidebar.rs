@@ -1208,9 +1208,9 @@ impl Sidebar {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .font_family(crate::theme::heading())
+                    .font_family(crate::theme::WORDMARK)
                     .text_lg()
-                    .font_weight(FontWeight::BOLD)
+                    .font_weight(FontWeight::EXTRA_BOLD)
                     .child("Topify"),
             )
             .children(on("customize").then(|| {
@@ -1222,17 +1222,6 @@ impl Sidebar {
                     muted,
                     cx,
                     |_, window, cx| customize::open(cx.entity(), window, cx),
-                )
-            }))
-            .children(on("discord").then(|| {
-                Self::tool(
-                    "sb-discord",
-                    "DiscordIcon",
-                    t("nav.discord"),
-                    None,
-                    muted,
-                    cx,
-                    |_, _, cx| cx.open_url(super::settings::DISCORD_URL),
                 )
             }))
             .children(on("theme").then(|| {

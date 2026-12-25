@@ -157,33 +157,6 @@ pub(super) fn init(shell: WeakEntity<Shell>, cx: &mut App) -> gpui::Subscription
             .0
             .is_empty();
         let playing = shell.read(cx).models.playback.read(cx).now.is_some();
-        // The lyric editor's keys come first while it is the page (F/J, ↑/↓, Ctrl+Z ...), unless
-        // a dialog is over it or the player view covers it.
-        let editor = shell.read(cx).editor.clone().filter(|_| {
-            let p = shell.read(cx).panels.read(cx);
-            !p.player && !p.theater
-        });
-        if let Some(e) = editor.filter(|_| !owned && !window.has_active_dialog(cx)) {
-            if e.update(cx, |e, cx| e.key(&ev.keystroke, typing, window, cx)) {
-                // An armed tap goes on to the shell root's key-down, which taps it.
-                if e.read(cx).armed.is_none() {
-                    cx.stop_propagation();
-                }
-                return;
-            }
-        }
-        // The review page's keys (A, R, E, the arrows, Ctrl+Z) the same way, while it is the page.
-        let review = shell.read(cx).review.clone().filter(|_| {
-            let s = shell.read(cx);
-            let p = s.panels.read(cx);
-            !p.player && !p.theater && s.nav.read(cx).page == super::nav::Page::Review
-        });
-        if let Some(r) = review.filter(|_| !owned && !window.has_active_dialog(cx)) {
-            if r.update(cx, |r, cx| r.key(&ev.keystroke, typing, window, cx)) {
-                cx.stop_propagation();
-                return;
-            }
-        }
         let Some(s) = shortcut(&ev.keystroke, typing, owned, playing) else { return };
         // The mini player keeps the transport keys; what changes the main window is not its own.
         if super::mini::is(window, cx)
@@ -254,8 +227,8 @@ fn run(shell: &mut Shell, s: Shortcut, window: &mut Window, cx: &mut gpui::Conte
     let st = shell.state.clone();
     match s {
         PlayPause => engine(&st, |st| Box::pin(async move { st.resume_or_toggle().await })),
-        Next => engine(&st, |st| Box::pin(async move { st.next_in_queue().await })),
-        Prev => engine(&st, |st| Box::pin(async move { st.prev_in_queue().await })),
+        Next => engine(&st, |st| Box::pin(async move { st.user_skip(true, "keyboard").await })),
+        Prev => engine(&st, |st| Box::pin(async move { st.user_skip(false, "keyboard").await })),
         Shuffle => engine(&st, |st| Box::pin(async move { st.toggle_shuffle().await })),
         Repeat => engine(&st, |st| Box::pin(async move { st.cycle_repeat().await })),
         Seek(by) => seek(&st, &shell.models.playback, by, cx),
@@ -497,18 +470,6 @@ impl Shell {
             }
             // A folder lists the library's cards: the library is read again.
             Page::Folder(_) => self.library.update(cx, |l, cx| l.refresh(cx)),
-            // A draft is not something to fetch again.
-            Page::Editor(_) => {}
-            Page::Team => {
-                if let Some(p) = &self.team {
-                    p.update(cx, |p, cx| p.refresh(cx));
-                }
-            }
-            Page::Review => {
-                if let Some(p) = &self.review {
-                    p.update(cx, |p, cx| p.start(cx));
-                }
-            }
         }
     }
 }

@@ -15,8 +15,8 @@ use gpui_component::switch::Switch;
 use gpui_component::tab::{Tab, TabBar};
 use gpui_component::tooltip::Tooltip;
 use gpui_component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, WindowExt as _};
-use topify_core::listentogether::invite;
 use serde_json::Value;
+use topify_core::listentogether::invite;
 
 use super::tracks::Hi;
 use super::widgets::{button, ghost, icon, icon_button, thumb};

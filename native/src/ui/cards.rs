@@ -111,6 +111,19 @@ pub fn play_song(song: SongItem, cx: &mut App) {
     nav::run(cx, move |st| Box::pin(async move { st.play_song(song).await }));
 }
 
+/// Play on a personal mix deals a new run of it (`AppState::play_mix`): its page's rows top down
+/// open on the songs just played from it. False when YouTube would not deal one, for the caller to
+/// play the page instead.
+pub(super) async fn play_mix(st: &Arc<AppState>, id: String, name: String) -> bool {
+    match st.play_mix(id, Some(name)).await {
+        Ok(()) => true,
+        Err(e) => {
+            tracing::warn!("mix play failed, playing its page instead: {e}");
+            false
+        }
+    }
+}
+
 /// Play the whole thing without opening it (`playItem`): an album or playlist is fetched first and
 /// becomes the queue, its radio seeding autoplay; the player opens once it is in hand. From a
 /// card's play button (`card`), that button shows the loader until the first song has started.
@@ -125,9 +138,13 @@ pub fn play_item(item: &BrowseItem, shuffle: bool, card: Option<ElementId>, cx: 
     let art = item.thumbnail.clone();
     let st = nav::state(cx);
     let source = item.clone();
+    let mix = !shuffle && topify_core::state::personal_mix_id(&id).is_some();
     let fetch = {
-        let st = st.clone();
+        let (st, title) = (st.clone(), title.clone());
         topify_core::rt::spawn(async move {
+            if mix && play_mix(&st, id.clone(), title).await {
+                return Ok(None);
+            }
             let got = if kind == "album" {
                 topify_core::pages::album(&st, id.clone())
                     .await
@@ -139,7 +156,7 @@ pub fn play_item(item: &BrowseItem, shuffle: bool, card: Option<ElementId>, cx: 
                     .await
                     .map(|p| (p.items, source, p.continuation))
             };
-            got.map_err(|e| {
+            got.map(Some).map_err(|e| {
                 tracing::warn!("could not play {id}: {e}");
                 t("toasts.could_not_play")
             })
@@ -147,17 +164,21 @@ pub fn play_item(item: &BrowseItem, shuffle: bool, card: Option<ElementId>, cx: 
     };
     cx.spawn(async move |cx| {
         let failed = match fetch.await.unwrap_or_else(|e| Err(e.to_string())) {
-            Ok((items, from, more)) => {
+            Ok(rows) => {
                 // Only a play that started goes to Jump back in.
                 super::home::note_recent(&st, &source);
                 cx.update(|cx| {
                     super::queue::remember_art(&title, art, cx);
                     nav::open_player(cx)
                 });
-                let _ = topify_core::rt::spawn(async move {
-                    st.play_tracks(items, None, from, Some(title), shuffle, more, None).await
-                })
-                .await;
+                // A mix is playing already.
+                let (items, from, more) = rows.unwrap_or_default();
+                if !items.is_empty() {
+                    let _ = topify_core::rt::spawn(async move {
+                        st.play_tracks(items, None, from, Some(title), shuffle, more, None).await
+                    })
+                    .await;
+                }
                 None
             }
             Err(e) => Some(e),

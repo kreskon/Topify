@@ -23,7 +23,6 @@ mod comments;
 mod covers;
 mod detail;
 mod devices;
-mod editor;
 mod effects;
 mod episode;
 mod equalizer;
@@ -49,7 +48,6 @@ mod picker;
 mod playlists;
 mod queue;
 mod rating;
-mod review;
 mod room;
 mod scrollbar;
 mod search;
@@ -64,7 +62,6 @@ mod sleep;
 mod sort;
 mod stats;
 mod suggest;
-mod team;
 mod theater;
 mod toast;
 mod together;
@@ -84,10 +81,10 @@ use gpui::{
     Subscription, TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions,
 };
 use gpui_component::{ActiveTheme as _, Root, TitleBar};
-use topify_core::rt;
-use topify_core::state::AppState;
 use serde_json::Value;
 use tokio::sync::mpsc::UnboundedReceiver;
+use topify_core::rt;
+use topify_core::state::AppState;
 
 use crate::front::Msg;
 use crate::i18n::t;
@@ -596,18 +593,6 @@ pub(super) fn open_settings(window: &mut Window, cx: &mut App) {
     open_settings_at(settings::Tab::General, window, cx)
 }
 
-/// Settings on Contributing, from a bell notice about the user's lyrics. Deferred: the click that
-/// asks is still inside the window's own update.
-pub(super) fn open_contributing(cx: &mut App) {
-    cx.defer(|cx| {
-        if let Some(w) = cx.active_window() {
-            let _ = w.update(cx, |_, window, cx| {
-                open_settings_at(settings::Tab::Contributing, window, cx)
-            });
-        }
-    });
-}
-
 /// Settings on Devices, from the player bar's devices button. Deferred, as above.
 pub(super) fn open_devices(cx: &mut App) {
     cx.defer(|cx| {
@@ -619,7 +604,7 @@ pub(super) fn open_devices(cx: &mut App) {
 }
 
 /// Settings on Data and storage at the automatic backups, from the bell's failing-backup notice.
-/// Deferred, as `open_contributing`.
+/// Deferred, as above.
 pub(super) fn open_backup_settings(cx: &mut App) {
     cx.defer(|cx| {
         if let Some(w) = cx.active_window() {
@@ -905,15 +890,6 @@ pub struct Shell {
     grid: Option<Entity<GridPage>>,
     /// The folder page on screen, or the last one shown.
     folder: Option<Entity<folders::FolderPage>>,
-    /// The lyric editor while it is the page; dropped (its draft saved) when it is left.
-    editor: Option<Entity<editor::Editor>>,
-    /// The lyrics team, made the first time it is opened.
-    team: Option<Entity<team::TeamPage>>,
-    /// The review page, made the first time it is opened; it keeps its queue between visits.
-    review: Option<Entity<review::ReviewPage>>,
-    /// The editor's word-track playhead, drawn above the page (D23).
-    playhead: Entity<editor::Playhead>,
-    edit_spot: std::rc::Rc<std::cell::Cell<Option<editor::Spot>>>,
     queue_list: Entity<QueueList>,
     lyrics_view: Entity<LyricsView>,
     now: Entity<NowPlaying>,
@@ -977,11 +953,6 @@ impl Shell {
             cx.new(|cx| LibraryPage::new(state.clone(), models.library.clone(), window, cx));
         let history = cx.new(|cx| HistoryPage::new(state.clone(), window, cx));
         let stats = cx.new(|cx| StatsPage::new(state.clone(), cx));
-        let edit_spot = std::rc::Rc::new(std::cell::Cell::new(None));
-        let playhead = {
-            let (pb, spot) = (models.playback.clone(), edit_spot.clone());
-            cx.new(|cx| editor::Playhead::new(pb, spot, cx))
-        };
         let queue_list =
             cx.new(|cx| QueueList::new(state.clone(), models.queue.clone(), panels.clone(), cx));
         let lyrics_view =
@@ -1167,11 +1138,6 @@ impl Shell {
             stats,
             grid: None,
             folder: None,
-            editor: None,
-            team: None,
-            review: None,
-            playhead,
-            edit_spot,
             queue_list,
             lyrics_view,
             now,
@@ -1239,48 +1205,7 @@ impl Shell {
         hover::BACKDROP.take();
         hover::uncover();
         let page = self.nav.read(cx).page.clone();
-        // Left: a decision waiting out its undo window goes, the claim lets go.
-        if page != Page::Review {
-            if let Some(r) = self.review.clone() {
-                r.update(cx, |r, cx| r.leave(&page, cx));
-            }
-        }
-        // Left: the draft goes to disk and the player gets its tempo back.
-        if self
-            .editor
-            .as_ref()
-            .is_some_and(|e| page != Page::Editor(e.read(cx).video_id().to_string()))
-        {
-            if let Some(e) = self.editor.take() {
-                e.update(cx, |e, cx| e.leave(cx));
-            }
-        }
         match &page {
-            Page::Editor(id) => {
-                if self.editor.is_none() {
-                    let st = self.state.clone();
-                    match editor::song_for(id, &st, self.models.playback.read(cx)) {
-                        Some(song) => {
-                            let (spot, panels) = (self.edit_spot.clone(), self.panels.clone());
-                            let models = Models {
-                                playback: self.models.playback.clone(),
-                                queue: self.models.queue.clone(),
-                                lyrics: self.models.lyrics.clone(),
-                                library: self.models.library.clone(),
-                            };
-                            self.editor = Some(cx.new(|cx| {
-                                editor::Editor::new(st, &models, panels, song, spot, window, cx)
-                            }));
-                        }
-                        // Nothing to edit (a draft deleted meanwhile): back where it came from.
-                        None => {
-                            cx.defer(|cx| {
-                                nav::back(cx);
-                            });
-                        }
-                    }
-                }
-            }
             Page::Album(_) | Page::Artist(_) | Page::Playlist(_) => {
                 if self.detail.as_ref().is_none_or(|d| *d.read(cx).page() != page) {
                     let (state, pb) = (self.state.clone(), self.models.playback.clone());
@@ -1300,28 +1225,6 @@ impl Shell {
                     self.folder = Some(cx.new(|cx| folders::FolderPage::new(id, window, cx)));
                 }
             }
-            Page::Review => match &self.review {
-                Some(p) => p.update(cx, |p, cx| p.shown(cx)),
-                None => {
-                    let (st, panels) = (self.state.clone(), self.panels.clone());
-                    let models = Models {
-                        playback: self.models.playback.clone(),
-                        queue: self.models.queue.clone(),
-                        lyrics: self.models.lyrics.clone(),
-                        library: self.models.library.clone(),
-                    };
-                    self.review =
-                        Some(cx.new(|cx| review::ReviewPage::new(st, &models, panels, window, cx)));
-                }
-            },
-            Page::Team => match &self.team {
-                Some(p) => p.update(cx, |p, cx| p.refresh(cx)),
-                None => {
-                    let st = self.state.clone();
-                    self.team = Some(cx.new(|cx| team::TeamPage::new(st, window, cx)));
-                }
-            },
-
             Page::Library => self.library.update(cx, |l, cx| l.refresh(cx)),
             Page::History => self.history.update(cx, |h, cx| h.refresh(cx)),
             Page::Stats => self.stats.update(cx, |s, cx| s.refresh(cx)),
@@ -1446,15 +1349,6 @@ impl Shell {
                     import::dropped(paths, window, cx)
                 }
             })
-            // The editor's F/J, armed by the interceptor: tapped here, where `is_held` is known.
-            .capture_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
-                if let Some(e) = this.editor.clone() {
-                    let key = &ev.keystroke.key;
-                    if e.update(cx, |e, cx| e.tap_armed(key, ev.is_held, cx)) {
-                        cx.stop_propagation();
-                    }
-                }
-            }))
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
                 let key = ev.keystroke.key.as_str();
                 let alt = ev.keystroke.modifiers.alt;
@@ -1666,20 +1560,9 @@ impl Render for Shell {
             (Page::Folder(_), _) => {
                 self.folder.clone().map_or_else(|| AnyView::from(self.home.clone()), AnyView::from)
             }
-            (Page::Editor(_), _) => {
-                self.editor.clone().map_or_else(|| AnyView::from(self.home.clone()), AnyView::from)
-            }
-            (Page::Review, _) => {
-                self.review.clone().map_or_else(|| AnyView::from(self.home.clone()), AnyView::from)
-            }
-            (Page::Team, _) => {
-                self.team.clone().map_or_else(|| AnyView::from(self.home.clone()), AnyView::from)
-            }
-
             _ => AnyView::from(self.home.clone()),
         };
-        // The page's list for its scrollbar; the editor, the review and the team page have their own
-        // panes.
+        // The page's list for its scrollbar.
         let page_list = match &page {
             Page::Home => Some(self.home.read(cx).list.clone()),
             Page::Search => Some(self.search.read(cx).list.clone()),
@@ -1691,7 +1574,6 @@ impl Render for Shell {
             }
             Page::Grid { .. } => self.grid.as_ref().map(|g| g.read(cx).list.clone()),
             Page::Folder(_) => self.folder.as_ref().map(|f| f.read(cx).list.clone()),
-            Page::Editor(_) | Page::Review | Page::Team => None,
         };
         self.scrolled = page_list.map(|list| {
             let at = list.scroll_px_offset_for_scrollbar().y;
@@ -1835,9 +1717,6 @@ impl Render for Shell {
             .children(scrollbar)
             .when(np < 1. && page == Page::Home, |d| {
                 d.child(AnyView::from(self.home.read(cx).up.clone()))
-            })
-            .when(np < 1. && self.editor.is_some() && matches!(page, Page::Editor(_)), |d| {
-                d.child(div().absolute().size_0().child(AnyView::from(self.playhead.clone())))
             })
             .when_some(select_bar.filter(|_| np < 1.), |d, bar| d.child(AnyView::from(bar)))
             .when_some(now_pill.filter(|_| np < 1.), |d, pill| d.child(AnyView::from(pill)))

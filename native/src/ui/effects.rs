@@ -11,8 +11,8 @@ use gpui_component::input::{Escape, Input, InputEvent, InputState};
 use gpui_component::slider::{SliderEvent, SliderState};
 use gpui_component::switch::Switch;
 use gpui_component::{ActiveTheme as _, Disableable as _, WindowExt as _};
-use topify_core::rt;
 use player::Reverb;
+use topify_core::rt;
 
 use super::widgets::{self, button, icon};
 use super::{motion, nav, toast, together};

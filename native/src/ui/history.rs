@@ -9,7 +9,6 @@ use gpui::{
     div, list, prelude::*, px, AnyElement, App, Context, Div, Entity, FontWeight, ListAlignment,
     ListState, ScrollEvent, SharedString, Subscription, Window,
 };
-use gpui_component::button::ButtonVariants as _;
 use gpui_component::input::{InputEvent, InputState};
 use gpui_component::{ActiveTheme as _, Disableable as _, Icon};
 use innertube::SongItem;
@@ -206,10 +205,10 @@ impl HistoryPage {
             tf("history.matching", &[("count", &self.matched.to_string())])
         };
         let none = self.flat.is_empty();
-        // Shuffle all leads (primary), Play all follows.
+        // Play all wears the accent.
         let pill = |id: &'static str, icon_name: &'static str, label: String, shuffle: bool| {
             button(id)
-                .map(|b| if shuffle { b.primary() } else { b.outline() })
+                .map(|b| if shuffle { b.outline() } else { super::widgets::play(b) })
                 .icon(Icon::new(Hi(icon_name)))
                 .label(label)
                 .h(px(36.))

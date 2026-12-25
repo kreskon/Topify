@@ -33,7 +33,7 @@ const GRIP_W: f32 = 36.;
 
 /// The best a provider can give, its badge (`SOURCE_KIND` in lyricsSources.ts).
 fn word_synced(id: &str) -> bool {
-    matches!(id, "topify" | "unison" | "lyricsplus" | "lrcred")
+    matches!(id, "unison" | "lyricsplus" | "lrcred")
 }
 
 /// The list as saved: ids top to bottom, `-id` for one switched off.
@@ -591,11 +591,11 @@ mod tests {
 
     #[test]
     fn the_order_saves_as_the_setting_core_reads() {
-        let rows = vec![("lrclib", true), ("topify", false), ("qq", true)];
+        let rows = vec![("lrclib", true), ("netease", false), ("qq", true)];
         assert_eq!(encode(&rows), "lrclib,-topify,qq");
         assert_eq!(&provider_order(Some(&encode(&rows)))[..3], &rows[..]);
         assert_eq!(ranks(&rows), vec![Some(1), None, Some(2)]);
-        assert_eq!(moved(&rows, 0, 2), vec![("topify", false), ("qq", true), ("lrclib", true)]);
+        assert_eq!(moved(&rows, 0, 2), vec![("netease", false), ("qq", true), ("lrclib", true)]);
         assert_eq!(moved(&rows, 2, 0)[0], ("qq", true));
     }
 

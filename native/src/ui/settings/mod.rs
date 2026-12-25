@@ -5,9 +5,7 @@
 
 mod about;
 pub(super) mod appearance;
-mod contributing;
 
-pub(super) use contributing::compact as compact_count;
 mod data;
 mod discord;
 mod general;
@@ -18,8 +16,6 @@ mod scrobbling;
 mod search;
 mod sources;
 mod vocals;
-
-pub(super) use about::DISCORD_URL;
 
 /// The karaoke section's first row: where karaoke's own "Karaoke settings" lands.
 pub(super) const KARAOKE: &str = "karaoke.settings.model";
@@ -62,21 +58,19 @@ pub(super) enum Tab {
     Scrobbling,
     Hotkeys,
     Devices,
-    Contributing,
     Data,
     About,
 }
 
 impl Tab {
-    const ALL: [Tab; 10] = [
+    const ALL: [Tab; 9] = [
         Tab::General,
         Tab::Themes,
         Tab::Playback,
+        Tab::Hotkeys,
         Tab::Discord,
         Tab::Scrobbling,
-        Tab::Hotkeys,
         Tab::Devices,
-        Tab::Contributing,
         Tab::Data,
         Tab::About,
     ];
@@ -91,7 +85,6 @@ impl Tab {
             Tab::Scrobbling => "scrobbling",
             Tab::Hotkeys => "hotkeys",
             Tab::Devices => "devices",
-            Tab::Contributing => "contributing",
             Tab::Data => "data",
             Tab::About => "about",
         }
@@ -106,18 +99,17 @@ impl Tab {
             Tab::Scrobbling => "LastFmIcon",
             Tab::Hotkeys => "KeyboardIcon",
             Tab::Devices => "ComputerPhoneSyncIcon",
-            Tab::Contributing => "MicVocalIcon",
             Tab::Data => "Database02Icon",
             Tab::About => "InformationCircleIcon",
         }
     }
 
-    /// The dialog's width on this tab (`sm:max-w-3xl`, and `5xl` where a preview sits beside the
-    /// rows). Not animated: the rows would reflow on every frame of it.
-    fn width(self) -> Pixels {
+    /// Which group of the rail it is in: the app, its connections, its upkeep.
+    fn group(self) -> usize {
         match self {
-            Tab::Themes | Tab::Discord | Tab::Scrobbling => px(1024.),
-            _ => px(768.),
+            Tab::General | Tab::Themes | Tab::Playback | Tab::Hotkeys => 0,
+            Tab::Discord | Tab::Scrobbling | Tab::Devices => 1,
+            Tab::Data | Tab::About => 2,
         }
     }
 
@@ -129,6 +121,9 @@ impl Tab {
         t(&format!("settings.tabs.{}_hint", self.id()))
     }
 }
+
+/// The dialog's width; a narrower window narrows it.
+const WIDTH: Pixels = px(1040.);
 
 /// Settings over the window. A click outside, Esc or the close button shuts it.
 pub(super) fn open(
@@ -146,10 +141,10 @@ pub(super) fn open(
     });
     let focus = view.read(cx).focus.clone();
     window.open_dialog(cx, move |dialog, window, cx| {
-        let w = view.read(cx).tab.width();
+        // One size on every tab: it does not jump as they are gone through.
         // The rail's tint and the pane end at the surface's own corners.
         widgets::dialog(dialog, window, cx)
-            .w(w)
+            .w(WIDTH)
             .p_0()
             .close_button(false)
             .rounded(theme::radius_4xl())
@@ -208,7 +203,6 @@ pub(super) struct Settings {
     /// Scrobbling: the config being edited, its fields, the profiles, the track editor.
     scrob: scrobbling::Scrobbling,
     /// Contributing: the account and lists, kept while the dialog is open.
-    contrib: Option<Entity<contributing::Contributing>>,
     /// Devices: the link's page, kept while the dialog is open.
     devices: Option<Entity<super::devices::DevicesPage>>,
     _subs: Vec<Subscription>,
@@ -294,7 +288,6 @@ impl Settings {
             rpc_gen: 0,
             open_select: None,
             scrob,
-            contrib: None,
             devices: None,
             _subs: subs,
         };
@@ -423,10 +416,12 @@ impl Settings {
         let (muted, border) = (cx.theme().muted_foreground, cx.theme().border);
         // Gap 2px, row 36px: the lit pill glides between them rather than jumping.
         const STEP: f32 = 38.;
+        // Between two groups of tabs.
+        const BREAK: f32 = 16.;
         let ix = Tab::ALL.iter().position(|t| *t == self.tab).unwrap_or(0);
         let y = gpui_base::transition(
             gpui::ElementId::from("settings-pill-y"),
-            ix as f32 * STEP,
+            ix as f32 * STEP + self.tab.group() as f32 * BREAK,
             gpui_base::Transition::new(motion::normal(cx)).easing(motion::moving(cx)),
             window,
             cx,
@@ -448,12 +443,7 @@ impl Settings {
             div().absolute().top(px(y)).left_0().w_full().h(px(36.)).opacity(shown).map(|d| {
                 match material {
                     true => d.rounded(px(20.)).bg(theme.secondary),
-                    false => d
-                        .rounded(theme::radius_lg())
-                        .bg(theme.background)
-                        .border_1()
-                        .border_color(border.opacity(0.7))
-                        .shadow_xs(),
+                    false => d.rounded(theme::radius_lg()).bg(theme.foreground.opacity(0.08)),
                 }
             });
         let view = cx.entity().downgrade();
@@ -471,7 +461,7 @@ impl Settings {
                 let theme = cx.theme();
                 let (fg, muted, primary) = match material {
                     true => (theme.foreground, theme.muted_foreground, theme.secondary_foreground),
-                    false => (theme.foreground, theme.muted_foreground, theme.primary),
+                    false => (theme.foreground, theme.muted_foreground, theme.foreground),
                 };
                 let t = if active { 1. } else { h.t };
                 let ink = if material && active { primary } else { motion::mix(muted, fg, t) };
@@ -480,6 +470,7 @@ impl Settings {
                         .id(("settings-tab", i))
                         .h(px(36.))
                         .flex_none()
+                        .when(i > 0 && Tab::ALL[i - 1].group() != tab.group(), |d| d.mt(px(BREAK)))
                         .px_3()
                         .flex()
                         .items_center()
@@ -528,7 +519,7 @@ impl Settings {
             .text_size(px(13.));
         let version = crate::version();
         div()
-            .w(px(208.))
+            .w(px(224.))
             .flex_none()
             .flex()
             .flex_col()
@@ -537,8 +528,8 @@ impl Settings {
             .map(|d| match material {
                 true => d.border_color(theme.transparent).bg(theme.sidebar).rounded_l(px(28.)),
                 false => d
-                    .border_color(border)
-                    .bg(theme.muted.opacity(0.4))
+                    .border_color(theme.transparent)
+                    .bg(theme.foreground.opacity(0.03))
                     .rounded_l(theme::radius_4xl()),
             })
             .child(
@@ -596,21 +587,23 @@ impl Settings {
         );
         div()
             .relative()
-            .h(px(56.))
             .flex_none()
             .flex()
             .flex_col()
-            .justify_center()
-            .border_b_1()
-            .border_color(theme.border.opacity(if crate::theme::extra(cx).material {
-                0.4
-            } else {
-                1.
-            }))
-            .px_6()
-            .pr(px(56.))
-            .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child(title))
-            .child(div().truncate().text_xs().text_color(theme.muted_foreground).child(hint))
+            .gap_1()
+            .px_8()
+            .pt_6()
+            .pb_4()
+            .pr(px(64.))
+            .child(
+                div()
+                    .font_family(theme::heading())
+                    .text_size(px(22.))
+                    .line_height(px(28.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(title),
+            )
+            .child(div().truncate().text_sm().text_color(theme.muted_foreground).child(hint))
             .child(div().absolute().top(px(12.)).right(px(12.)).child(close))
             .into_any_element()
     }
@@ -623,13 +616,6 @@ impl Settings {
             Tab::Discord => self.discord(window, cx),
             Tab::Scrobbling => self.scrobbling(window, cx),
             Tab::Hotkeys => self.hotkeys(window, cx),
-            Tab::Contributing => {
-                let c = self.contrib.get_or_insert_with(|| {
-                    let st = self.state.clone();
-                    cx.new(|cx| contributing::Contributing::new(st, window, cx))
-                });
-                vec![Section::bare(gpui::AnyView::from(c.clone()))]
-            }
             Tab::Devices => {
                 let d = self.devices.get_or_insert_with(|| {
                     let st = self.state.clone();
@@ -683,7 +669,7 @@ fn redraw(view: &WeakEntity<Settings>, cx: &mut App) {
 impl Render for Settings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let searching = self.searching(cx);
-        let height = (window.viewport_size().height * 0.8).min(px(608.));
+        let height = (window.viewport_size().height * 0.86).min(px(720.));
         let rail = self.rail(searching, window, cx);
         let header = self.header(searching, cx);
         self.land(window);
@@ -729,7 +715,7 @@ impl Render for Settings {
                     .size_full()
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
-                    .child(div().px_6().py_5().opacity(arrive).child(body)),
+                    .child(div().px_8().pt_2().pb_8().opacity(arrive).child(body)),
             )
             .vertical_scrollbar(&self.scroll);
         let pane = div()

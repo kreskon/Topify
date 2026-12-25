@@ -38,11 +38,6 @@ const TABLE: &[(Tab, Option<&str>, &[R])] = &[
     (Tab::Hotkeys, None, &[("settings.tabs.hotkeys", Some("settings.tabs.hotkeys_hint"), None)]),
     (Tab::Devices, None, &[("settings.tabs.devices", Some("settings.tabs.devices_hint"), None)]),
     (Tab::Data, None, &[("settings.tabs.data", Some("settings.tabs.data_hint"), None)]),
-    (
-        Tab::Contributing,
-        None,
-        &[("settings.tabs.contributing", Some("settings.tabs.contributing_hint"), None)],
-    ),
     (Tab::About, None, &[("settings.tabs.about", Some("settings.tabs.about_hint"), None)]),
     (
         Tab::Hotkeys,
@@ -336,11 +331,6 @@ const TABLE: &[(Tab, Option<&str>, &[R])] = &[
     ),
     (
         Tab::Playback,
-        Some("settings.sections.ai_music"),
-        &[("settings.playback.hide_ai", Some("settings.playback.hide_ai_hint"), None)],
-    ),
-    (
-        Tab::Playback,
         Some("settings.sections.blocked"),
         &[(
             "settings.playback.blocked_artists",
@@ -521,14 +511,6 @@ const TABLE: &[(Tab, Option<&str>, &[R])] = &[
             ("settings.data.backup_export", Some("settings.data.backup_export_hint"), None),
             ("settings.data.backup_restore", Some("settings.data.backup_restore_hint"), None),
             ("settings.data.auto_backup", Some("settings.data.auto_backup_hint"), None),
-        ],
-    ),
-    (
-        Tab::About,
-        Some("settings.sections.support"),
-        &[
-            ("settings.about.discord", Some("settings.about.discord_hint"), None),
-            ("settings.about.kofi", Some("settings.about.kofi_hint"), None),
         ],
     ),
     (

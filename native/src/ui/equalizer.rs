@@ -19,10 +19,10 @@ use gpui_component::slider::{SliderEvent, SliderState};
 use gpui_component::switch::Switch;
 use gpui_component::tab::{Tab, TabBar};
 use gpui_component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, WindowExt as _};
+use player::{Band, BandKind};
 use topify_core::equalizer::{
     headroom, read_presets, Equalizer, Headphones, Preset, Shape, CENTRES, PRESETS_KEY, RANGE,
 };
-use player::{Band, BandKind};
 
 use super::tracks::Hi;
 use super::widgets::{self, button, ghost, icon, icon_button};

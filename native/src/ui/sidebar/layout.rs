@@ -77,9 +77,8 @@ impl Link {
 
 /// The sidebar's buttons: key, icon, and the translation key of the name. Folding is not one of
 /// them: folded, its button is the way back.
-pub(super) const TOOLS: [(&str, &str, &str); 7] = [
+pub(super) const TOOLS: [(&str, &str, &str); 6] = [
     ("customize", "DashboardSquareEditIcon", "sidebar.customize"),
-    ("discord", "DiscordIcon", "settings.tabs.discord"),
     ("theme", "Moon02Icon", "sidebar.light_dark"),
     ("find", "Search01Icon", "sidebar.find"),
     ("new_folder", "FolderAddIcon", "folders.new"),

@@ -11,8 +11,8 @@ use gpui::{
     Hsla, PathBuilder, Pixels, Task, Window,
 };
 use gpui_component::ActiveTheme as _;
-use topify_core::rt;
 use player::{spectrum_hz, SPECTRUM_BANDS};
+use topify_core::rt;
 
 use super::super::nav;
 use super::graph::x_of;

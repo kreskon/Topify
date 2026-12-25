@@ -407,7 +407,6 @@
 			"language": "Kasutajaliidese keel",
 			"language_hint": "Vali kasutajaliidese kuvamiskeel.",
 			"language_search": "Otsi keeli",
-			"language_contribute": "Aita Topifyut tõlkida",
 			"shortcuts_hint": "Ava kiirklahvide loend klahviga {key}",
 			"autostart": "Käivita süsteemi käivitumisel",
 			"autostart_hint": "Käivita Topify automaatselt, kui süsteem käivitub.",
@@ -610,10 +609,7 @@
 			"diagnostics_saved": "Salvestatud",
 			"report_issue": "Ava veateate vorm",
 			"report_issue_hint": "Avab GitHubi sinu brauseris, versioon ja süsteem on juba täidetud.",
-			"report_issue_button": "Teata",
-			"kofi": "Osta mulle kohvi",
-			"kofi_hint": "Topify on tasuta ja jääb tasuta. Ko-fi on olemas, kui soovid toetada.",
-			"kofi_button": "Ava Ko-fi"
+			"report_issue_button": "Teata"
 		},
 		"discord": {
 			"enable": "Rich Presence",

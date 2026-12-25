@@ -473,8 +473,12 @@ pub fn fire(a: Action, cx: &mut App) {
         Action::PlayPause => {
             nav::run(cx, |st| Box::pin(async move { st.resume_or_toggle().await }))
         }
-        Action::Next => nav::run(cx, |st| Box::pin(async move { st.next_in_queue().await })),
-        Action::Prev => nav::run(cx, |st| Box::pin(async move { st.prev_in_queue().await })),
+        Action::Next => {
+            nav::run(cx, |st| Box::pin(async move { st.user_skip(true, "hotkey").await }))
+        }
+        Action::Prev => {
+            nav::run(cx, |st| Box::pin(async move { st.user_skip(false, "hotkey").await }))
+        }
         Action::Shuffle => nav::run(cx, |st| Box::pin(async move { st.toggle_shuffle().await })),
         Action::Repeat => nav::run(cx, |st| Box::pin(async move { st.cycle_repeat().await })),
         Action::SeekForward => keys::seek(&st, &pb, keys::SEEK_SECS, cx),

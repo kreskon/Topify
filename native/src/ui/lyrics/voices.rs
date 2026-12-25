@@ -1,8 +1,6 @@
 //! Singers, background vocals, runs of words and held notes, as the lyrics view lays them out
 //! (`lyricvoices.ts`, `lyricmotion.ts`). Pure, worked out once per lyric or per word.
 
-use std::collections::BTreeMap;
-
 use topify_core::lyrics::{LyricLine, LyricWord};
 
 /// Where a line sits and how long its background vocals run.
@@ -43,40 +41,6 @@ pub fn voices(lines: &[LyricLine]) -> Option<Vec<Voice>> {
             let until = words.iter().filter(|w| w.bg).map(|w| w.end_ms).max().unwrap_or(0);
             any |= far || words.iter().any(|w| w.bg);
             Voice { far, until }
-        })
-        .collect();
-    any.then_some(out)
-}
-
-/// The singer's name over the first line of each turn, or none for a lyric that names nobody. A
-/// turn is the lines one singer sings in a row; an instrumental break doesn't end it.
-pub fn turns(
-    lines: &[LyricLine],
-    singers: &BTreeMap<String, String>,
-) -> Option<Vec<Option<String>>> {
-    if singers.is_empty() {
-        return None;
-    }
-    let mut prev: Option<&str> = None;
-    let mut any = false;
-    let out = lines
-        .iter()
-        .map(|l| {
-            // A break as the view draws one: no words, and no text or a lone note.
-            let text = l.text.trim();
-            if (text.is_empty() || text == "♪") && l.words.as_ref().is_none_or(|w| w.is_empty()) {
-                return None;
-            }
-            let agent = l.agent.as_deref();
-            let name = match agent {
-                Some(a) if agent != prev => {
-                    singers.get(a).map(|n| n.trim()).filter(|n| !n.is_empty()).map(str::to_owned)
-                }
-                _ => None,
-            };
-            prev = agent;
-            any |= name.is_some();
-            name
         })
         .collect();
     any.then_some(out)
@@ -255,7 +219,7 @@ mod tests {
     }
 
     #[test]
-    fn duets_turns_and_background() {
+    fn duets_and_background() {
         let plain = [line(Some("v1"), &[]), line(Some("v1"), &[])];
         assert_eq!(voices(&plain), None, "one singer moves nothing");
         let duet = [line(Some("v2"), &[]), line(Some("v5"), &[]), line(Some("v1000"), &[])];
@@ -263,16 +227,6 @@ mod tests {
         assert!(!v[0].far && v[1].far && !v[2].far);
         let bg = [line(None, &[("a ", false, 10), ("(yeah)", true, 900)])];
         assert_eq!(voices(&bg).unwrap()[0], Voice { far: false, until: 900 });
-
-        let names =
-            BTreeMap::from([("v1".to_owned(), "Ana".to_owned()), ("v2".into(), " ".into())]);
-        let note = LyricLine { text: "♪".into(), ..Default::default() };
-        let t = turns(
-            &[line(Some("v1"), &[]), note, line(Some("v1"), &[]), line(Some("v2"), &[])],
-            &names,
-        );
-        assert_eq!(t, Some(vec![Some("Ana".into()), None, None, None]), "a break keeps the turn");
-        assert_eq!(turns(&plain, &BTreeMap::new()), None);
     }
 
     #[test]

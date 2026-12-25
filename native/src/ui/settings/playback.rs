@@ -30,10 +30,9 @@ const BLOCKED_PREVIEW: usize = 5;
 
 impl Settings {
     pub(super) fn playback(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<Section> {
-        vec![
+        let mut sections = vec![
             Section::new("settings.sections.audio", self.audio(cx)),
             Section::new("settings.sections.video", self.video(cx)),
-            Section::new("settings.sections.ai_music", vec![self.ai_row(cx)]),
             Section::new(
                 "settings.sections.blocked",
                 vec![Row::new("settings.playback.blocked_artists")
@@ -59,7 +58,12 @@ impl Settings {
                 "settings.sections.advanced",
                 vec![Row::new("settings.general.stream_clients").below(self.clients(cx))],
             ),
-        ]
+        ];
+        // Offered once a server has the lists (`aifilter::available`).
+        if topify_core::aifilter::available() {
+            sections.insert(2, Section::new("settings.sections.ai_music", vec![self.ai_row(cx)]));
+        }
+        sections
     }
 
     /// How lyrics look: the panel behind the lyrics footer's button, here too because a button in a

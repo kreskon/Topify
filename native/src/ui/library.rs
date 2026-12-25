@@ -1552,10 +1552,10 @@ impl LibraryPage {
             tf(key, &[("count", &s.shown.len().to_string())])
         };
         let none = s.items.is_empty();
-        // Shuffle all leads (primary), Play all follows.
+        // Play all wears the accent.
         let pill = |id: &'static str, icon_name: &'static str, label: String, shuffle: bool| {
             button(id)
-                .map(|b| if shuffle { b.primary() } else { b.outline() })
+                .map(|b| if shuffle { b.outline() } else { super::widgets::play(b) })
                 .icon(Icon::new(Hi(icon_name)))
                 .label(label)
                 .h(px(36.))
@@ -1732,7 +1732,7 @@ impl LibraryPage {
             );
         let pill = |id: &'static str, icon_name: &'static str, label: String, shuffle: bool| {
             button(id)
-                .map(|b| if shuffle { b.outline() } else { b.primary() })
+                .map(|b| if shuffle { b.outline() } else { super::widgets::play(b) })
                 .px_3()
                 .icon(Icon::new(Hi(icon_name)))
                 .label(label)

@@ -53,9 +53,9 @@ mod imp {
 
     use ksni::menu::{MenuItem, StandardItem};
     use ksni::{Handle, Icon, OfflineReason, Tray, TrayMethods};
+    use tokio::sync::mpsc::UnboundedSender;
     use topify_core::rt;
     use topify_core::state::AppState;
-    use tokio::sync::mpsc::UnboundedSender;
 
     use super::{AVAILABLE, NO_WATCHER, PLAYING};
     use crate::front::Msg;
@@ -131,11 +131,11 @@ mod imp {
                 }),
                 item(t("player.next"), |tr| {
                     let st = tr.state.clone();
-                    rt::spawn(async move { st.next_in_queue().await });
+                    rt::spawn(async move { st.user_skip(true, "tray").await });
                 }),
                 item(t("player.previous"), |tr| {
                     let st = tr.state.clone();
-                    rt::spawn(async move { st.prev_in_queue().await });
+                    rt::spawn(async move { st.user_skip(false, "tray").await });
                 }),
                 MenuItem::Separator,
                 item(t("tray.restart"), |tr| tr.send(Msg::Restart)),
@@ -189,9 +189,9 @@ mod imp {
     use std::sync::atomic::Ordering;
     use std::sync::{Arc, OnceLock};
 
+    use tokio::sync::mpsc::UnboundedSender;
     use topify_core::rt;
     use topify_core::state::AppState;
-    use tokio::sync::mpsc::UnboundedSender;
     use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
     use tray_icon::{
         Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
@@ -297,10 +297,10 @@ mod imp {
                     rt::spawn(async move { st.resume_or_toggle().await });
                 }
                 Some(2) => {
-                    rt::spawn(async move { st.next_in_queue().await });
+                    rt::spawn(async move { st.user_skip(true, "tray").await });
                 }
                 Some(3) => {
-                    rt::spawn(async move { st.prev_in_queue().await });
+                    rt::spawn(async move { st.user_skip(false, "tray").await });
                 }
                 Some(4) => send(Msg::Restart),
                 Some(5) => send(Msg::Quit),
