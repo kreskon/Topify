@@ -9,7 +9,7 @@
 use gpui::{div, prelude::*, px, relative, Div};
 use gpui_component::skeleton::Skeleton;
 
-use super::cards::{columns, fill, CARD_W, PICK_TEXT, PICK_W};
+use super::cards::{columns, fill, CARD_W};
 use crate::theme;
 
 /// A card: the cover, a title line and a shorter subtitle.
@@ -58,19 +58,6 @@ pub fn wide(rows: usize, cols: usize, width: f32, words: bool) -> Div {
                     .child(Skeleton::new().h_3().w(relative(0.5)).rounded(theme::radius_md()))
             })
     }))
-}
-
-/// Home's Top picks: a heading over a row of tall cards.
-pub fn picks() -> Div {
-    div().child(Skeleton::new().mb_3().h_6().w(px(120.)).rounded(theme::radius_md())).child(
-        div().flex().gap_4().overflow_hidden().children((0..6).map(|_| {
-            Skeleton::new()
-                .w(px(PICK_W))
-                .h(px(PICK_W + PICK_TEXT))
-                .flex_none()
-                .rounded(theme::radius_xl())
-        })),
-    )
 }
 
 /// `n` shelves, each a heading over a row of six cards (Home's `shelfSkeletons`).

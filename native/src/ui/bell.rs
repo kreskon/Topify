@@ -484,17 +484,18 @@ pub(super) fn button_with_card(window: &mut Window, cx: &mut App) -> impl IntoEl
         cx,
     );
     let trigger = button("home-bell")
-        .outline()
+        .custom(super::widgets::ghost(cx.theme().muted_foreground, cx))
+        .rounded(px(20.))
         .icon(Icon::new(Hi("Notification01Icon")))
         .with_size(px(20. / 0.75))
-        .size(px(36.))
+        .size(px(40.))
         .tooltip(t("notifications.title"));
     let theme = cx.theme();
     let badge = (count > 0).then(|| {
         div()
             .absolute()
-            .top(px(-3.))
-            .right(px(-3.))
+            .top(px(2.))
+            .right(px(2.))
             .min_w(px(16.))
             .h(px(16.))
             .px(px(4.))

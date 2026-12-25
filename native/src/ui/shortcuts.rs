@@ -16,14 +16,13 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    div, img, linear_color_stop, linear_gradient, prelude::*, px, uniform_list, AnyElement, App,
+    div, img, prelude::*, px, uniform_list, AnyElement, App,
     Context, Div, DragMoveEvent, ElementId, Entity, FontWeight, Global, Hsla, MouseButton, Pixels,
     SharedString, Stateful, Subscription, Window,
 };
-use gpui_component::button::ButtonVariants as _;
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
-use gpui_component::{ActiveTheme as _, Icon, Sizable as _, WindowExt as _};
+use gpui_component::{ActiveTheme as _, Icon, WindowExt as _};
 use innertube::{BrowseItem, SongItem};
 use topify_core::shortcuts::{self as store, Added};
 use topify_core::state::{AppState, ON_REPEAT_ID};
@@ -31,18 +30,19 @@ use topify_core::writes::LIKED_MUSIC_ID;
 
 use super::hover::{self, Draw, Look};
 use super::tracks::Hi;
-use super::widgets::{button, cover, cover_src, icon};
+use super::widgets::{cover, cover_src, icon};
 use super::{cards, motion, nav, toast};
 use crate::i18n::t;
 use crate::model::{hidden, Library};
 use crate::theme;
 
 /// A tile's height; the cover fills it at the tile's left.
-const TILE_H: f32 = 64.;
-/// The narrowest a tile gets before the grid drops a column, and the most columns it draws.
-const MIN_W: f32 = 220.;
-const MOST_COLS: usize = 6;
-const GAP: f32 = 12.;
+const TILE_H: f32 = 56.;
+/// The grid is two tiles across, four on a page this wide.
+const FOUR: f32 = 1000.;
+const GAP: f32 = 8.;
+/// The tiles the grid shows: what the listener pinned, then what played lately.
+const TILES: usize = 8;
 /// The page's side margin (`cards::PAD`).
 const PAD: f32 = 24.;
 /// The picker's rows.
@@ -50,9 +50,6 @@ const ROW: f32 = 56.;
 
 pub struct Shortcuts {
     pub items: Vec<BrowseItem>,
-    /// Home opened on an empty grid this session: suggestions fill out its first row until that is
-    /// full, so pinning one does not take the rest away mid-choice.
-    suggesting: bool,
     /// The tile a drag holds, and the slot it would land in.
     drag: Option<(String, usize)>,
 }
@@ -63,8 +60,7 @@ impl Global for Model {}
 
 pub(super) fn init(state: &AppState, cx: &mut App) {
     let items = store::list(&state.db);
-    let suggesting = items.is_empty();
-    let model = cx.new(|_| Shortcuts { items, suggesting, drag: None });
+    let model = cx.new(|_| Shortcuts { items, drag: None });
     cx.set_global(Model(model));
 }
 
@@ -192,9 +188,13 @@ fn glide_now() {
     });
 }
 
-/// How many columns of tiles fit across `width`.
+/// How many columns of tiles go across `width`.
 fn columns(width: f32) -> usize {
-    (((width + GAP) / (MIN_W + GAP)).floor() as usize).clamp(1, MOST_COLS)
+    if width >= FOUR {
+        4
+    } else {
+        2
+    }
 }
 
 /// Where tile `i` of a grid `cols` across, tiles `w` wide, sits.
@@ -224,7 +224,7 @@ fn fresh(item: &BrowseItem, lib: &Library) -> BrowseItem {
     }
 }
 
-/// What an empty grid offers to pin, `n` at most: Liked Music, then what played lately (`pool`),
+/// What fills the grid after the pins, `n` at most: Liked Music, then what played lately (`pool`),
 /// On Repeat, and the library's other playlists; never what is pinned already.
 fn suggestions(
     pool: &[BrowseItem],
@@ -255,14 +255,6 @@ fn plays(item: &BrowseItem, from: Option<&str>) -> bool {
         || (item.kind == "playlist" && from.is_some_and(|f| bare(f) == bare(&item.id)))
 }
 
-/// The cover's colour, brought halfway to the page's lightness: deep on a dark theme, a pastel on
-/// a light one, so it tints the tile without darkening the words on it.
-fn seep_of(item: &BrowseItem, window: &mut Window, cx: &mut App) -> Hsla {
-    let tint = cards::tint_of(item, window, cx);
-    let bg = cx.theme().background;
-    Hsla { l: (tint.l + bg.l) / 2., a: 1., ..tint }
-}
-
 /// What a drag carries: the tile's id, and the song the ghost draws (`queue::Ghost`).
 #[derive(Clone)]
 struct Pin {
@@ -270,72 +262,41 @@ struct Pin {
     song: SongItem,
 }
 
-/// Home's Shortcuts row: the heading with Add, then the grid, its suggestions, or a line to start
-/// from. `pool` is what played lately (`recents`), `from` the playlist the queue plays from.
+/// The tiles at the top of Home: the pins, then what played lately (`pool`) up to [`TILES`]; none
+/// with nothing to show. `from`: the playlist the queue plays from.
 pub(super) fn section(
     pool: &[BrowseItem],
     from: Option<&str>,
     window: &mut Window,
     cx: &mut App,
-) -> Div {
-    let width = (super::detail::page_width(window, cx) - 2. * PAD).max(MIN_W);
+) -> Option<Div> {
+    let width = super::detail::page_width(window, cx) - 2. * PAD;
     let cols = columns(width);
     let w = ((width - GAP * (cols - 1) as f32) / cols as f32).floor();
     let model = model(cx);
     let lib = cx.global::<nav::Ui>().library.clone();
-    let (items, order, dragged, suggesting) = {
+    let (items, order, dragged) = {
         let s = model.read(cx);
         let lib = lib.read(cx);
         let items: Vec<BrowseItem> =
             s.items.iter().filter(|i| !hidden(&i.id)).map(|i| fresh(i, lib)).collect();
-        (items, s.order(), s.drag.as_ref().map(|d| d.0.clone()), s.suggesting)
+        (items, s.order(), s.drag.as_ref().map(|d| d.0.clone()))
     };
     let shown: Vec<BrowseItem> =
         order.iter().filter_map(|id| items.iter().find(|i| i.id == *id).cloned()).collect();
-    let offer = (suggesting || items.is_empty()) && items.len() < cols;
-    let extra = match offer {
-        true => suggestions(pool, &items, lib.read(cx), cols - items.len()),
-        false => Vec::new(),
+    let extra = {
+        let lib = lib.read(cx);
+        let more = suggestions(pool, &items, lib, TILES.saturating_sub(items.len()));
+        more.iter().map(|i| fresh(i, lib)).collect::<Vec<_>>()
     };
-    let full = items.len() >= store::MOST;
-    let muted = cx.theme().muted_foreground;
-    let add = button("shortcuts-add")
-        .ghost()
-        .small()
-        .flex_none()
-        .icon(Icon::new(Hi("Add01Icon")))
-        .label(t("common.add"))
-        .on_click(|_, window, cx| open_picker(window, cx));
-    let head = cards::heading(t("home.shortcuts"), Some("DashboardSquare02Icon"), None, cx)
-        .px_6()
-        .child(div().flex_1().min_w_6())
-        .when(!full, |d| d.child(add));
-    let body = if shown.is_empty() && extra.is_empty() {
-        empty_line(cx).into_any_element()
-    } else {
-        grid(&shown, &extra, dragged.as_deref(), from, (cols, w, width), model, window, cx)
-    };
-    div()
-        .w_full()
-        .flex()
-        .flex_col()
-        .child(head)
-        .when(!extra.is_empty(), |d| {
-            d.child(
-                div()
-                    .px_6()
-                    .mb_3()
-                    .mt(px(-6.))
-                    .min_w_0()
-                    .text_xs()
-                    .text_color(muted)
-                    .child(t("home.shortcuts_suggest")),
-            )
-        })
-        .child(div().px_6().child(body))
+    if shown.is_empty() && extra.is_empty() {
+        return None;
+    }
+    let body = grid(&shown, &extra, dragged.as_deref(), from, (cols, w, width), model, window, cx);
+    Some(div().w_full().px_6().child(body))
 }
 
-/// The tiles and the suggestions after them, each placed by hand so a change of order can glide.
+/// The pins and the rest after them, each placed by hand so a change of order can glide.
 #[allow(clippy::too_many_arguments)]
 fn grid(
     shown: &[BrowseItem],
@@ -378,17 +339,15 @@ fn grid(
         let fade = if since.is_some() && start.is_none() { arrive } else { 1. };
         let id = SharedString::from(format!("shortcut-{}", item.id));
         let el = if i >= n {
-            suggestion(item, w, id.into(), cx)
+            filler(item, w, plays(item, from), id.into(), cx)
         } else if dragged == Some(item.id.as_str()) {
             // Where the held tile would land: its shape, faint and inert, unseen by the hover layer.
-            let seep = seep_of(item, window, cx);
             div()
                 .opacity(0.35)
-                .child(face(item, seep, w, &id.into(), Look::REST, false, false, cx))
+                .child(face(item, w, &id.into(), Look::REST, false, false, cx))
                 .into_any_element()
         } else {
-            let seep = seep_of(item, window, cx);
-            tile(item, seep, w, i, plays(item, from), id.into(), model.clone(), cx)
+            tile(item, w, i, plays(item, from), id.into(), model.clone(), cx)
         };
         cells.push(
             div().absolute().left(px(x)).top(px(y)).opacity(fade).child(el).into_any_element(),
@@ -422,7 +381,6 @@ fn grid(
 #[allow(clippy::too_many_arguments)]
 fn tile(
     item: &BrowseItem,
-    seep: Hsla,
     w: f32,
     at: usize,
     on: bool,
@@ -432,7 +390,7 @@ fn tile(
 ) -> AnyElement {
     let (copy, key) = (item.clone(), id.clone());
     let draw: Draw = Rc::new(move |look, _, cx| {
-        face(&copy, seep, w, &key, look, false, on, cx).into_any_element()
+        face(&copy, w, &key, look, false, on, cx).into_any_element()
     });
     let menu = item.clone();
     let held = Pin {
@@ -444,7 +402,7 @@ fn tile(
         },
     };
     let el =
-        face(item, seep, w, &id, Look::REST, true, on, cx).on_drag(held, move |p, grab, _, cx| {
+        face(item, w, &id, Look::REST, true, on, cx).on_drag(held, move |p, grab, _, cx| {
             let id = p.id.clone();
             model.update(cx, |s, cx| {
                 s.drag = Some((id, at));
@@ -457,14 +415,22 @@ fn tile(
         .into_any_element()
 }
 
-/// A tile at `look`. `live` is the page's tile, taking the clicks; otherwise the hover layer's
-/// copy, opaque and inert. The cover fills the tile's left end (round and inset for an artist), its
-/// colour (`seep`) runs into the tile behind the words, and under the pointer that colour deepens,
-/// the cover dims under its play mark and the ⋯ fades in at the right end.
-#[allow(clippy::too_many_arguments)]
+/// A tile the listener did not pin: the same, but it does not drag; its menu pins it.
+fn filler(item: &BrowseItem, w: f32, on: bool, id: ElementId, cx: &App) -> AnyElement {
+    let (copy, key, menu) = (item.clone(), id.clone(), item.clone());
+    let draw: Draw = Rc::new(move |look, _, cx| {
+        face(&copy, w, &key, look, false, on, cx).into_any_element()
+    });
+    hover::report(face(item, w, &id, Look::REST, true, on, cx), id, draw)
+        .context_menu(move |m, window, cx| cards::item_menu(m, &menu, window, cx))
+        .into_any_element()
+}
+
+/// A tile at `look`: the cover at its left end, the name, and under the pointer its round Play at
+/// the right. `live` is the page's tile, taking the clicks; otherwise the hover layer's copy, opaque
+/// and inert.
 fn face(
     item: &BrowseItem,
-    seep: Hsla,
     w: f32,
     id: &ElementId,
     look: Look,
@@ -472,90 +438,56 @@ fn face(
     on: bool,
     cx: &App,
 ) -> Stateful<Div> {
+    const PLAY: f32 = 36.;
     let theme = cx.theme();
-    let (bg, fg, muted, primary) =
-        (theme.background, theme.foreground, theme.muted_foreground, theme.primary);
+    let (bg, fg, primary) = (theme.background, theme.foreground, theme.primary);
     // Material You's tile (`[data-pick-tile]`, D130): 16px round on the card, the popover under
     // the pointer.
     let material = theme::extra(cx).material;
-    let radius = if material { px(16.) } else { theme::radius_lg() };
+    let radius = if material { px(16.) } else { theme::radius_md() };
     let tint = if material {
         motion::mix(theme::extra(cx).card, theme.popover, look.t)
     } else {
-        fg.opacity(0.05 + 0.03 * look.t)
+        fg.opacity(0.08 + 0.08 * look.t)
     };
     let round = item.kind == "artist";
-    let side = if round { TILE_H - 16. } else { TILE_H };
-    let art_radius = if round { px(side / 2.) } else { radius };
-    let art = art(item, side, art_radius, round, cx);
-    let wash = linear_gradient(
-        90.,
-        linear_color_stop(seep.opacity(0.55 + 0.35 * look.t), 0.),
-        linear_color_stop(seep.opacity(0.), 0.75),
-    );
-    let (it, card) = (item.clone(), id.clone());
-    let cover_box = div()
-        .relative()
-        .size(px(side))
-        .flex_none()
-        .when(round, |d| d.ml_2())
-        .child(div().absolute().inset_0().child(art))
-        // The page's tile: the cover is the play button, a bare hit area (an artist opens, as its
-        // card does). The copy: a bare white mark on the dimmed cover, as Quick picks' tiles.
-        .when(live && !round, |d| {
-            d.child(
-                div()
-                    .id(SharedString::from(format!("{id}-play")))
-                    .absolute()
-                    .inset_0()
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(move |_, _, cx| {
-                        cx.stop_propagation();
-                        if !hover::held(cx, &card) {
-                            cards::play_item(&it, false, Some(card.clone()), cx)
-                        }
-                    }),
-            )
-        })
-        .when(!live && !round, |d| {
+    let side = if round { TILE_H - 12. } else { TILE_H };
+    let art = art(item, side, if round { px(side / 2.) } else { radius }, round, cx);
+    let spot = div()
+        .absolute()
+        .right_2()
+        .top(px((TILE_H - PLAY) / 2.))
+        .size(px(PLAY))
+        .rounded_full();
+    // An artist opens, as its card does.
+    let play = (!round).then(|| match live {
+        true => {
+            let (it, card) = (item.clone(), id.clone());
+            spot.id(SharedString::from(format!("{id}-play")))
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(move |_, _, cx| {
+                    cx.stop_propagation();
+                    if !hover::held(cx, &card) {
+                        cards::play_item(&it, false, Some(card.clone()), cx)
+                    }
+                })
+                .into_any_element()
+        }
+        false => {
+            let ink = theme.primary_foreground;
             let mark = match look.busy {
                 Some(since) => {
-                    motion::loader(since, 24., gpui::white(), motion::still(cx)).into_any_element()
+                    motion::loader(since, 24., ink, motion::still(cx)).into_any_element()
                 }
-                None => icon("PlayIcon").size(px(20.)).text_color(gpui::white()).into_any_element(),
+                None => icon("PlayIcon").size(px(16.)).text_color(ink).into_any_element(),
             };
-            d.child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .rounded_l(art_radius)
-                    .bg(gpui::black().opacity(0.45 * look.t)),
-            )
-            .child(motion::reveal(
-                div().absolute().inset_0().flex().items_center().justify_center().child(mark),
+            motion::reveal(
+                spot.bg(primary).shadow_lg().flex().items_center().justify_center().child(mark),
                 look.play.max(look.busy.map_or(0., |_| 1.)),
-            ))
-        });
-    let title = div()
-        .min_w_0()
-        .flex()
-        .items_center()
-        .gap_1p5()
-        .when(on, |d| d.child(icon("VolumeHighIcon").size(px(14.)).flex_none().text_color(primary)))
-        .child(
-            div()
-                .min_w_0()
-                .truncate()
-                .text_sm()
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(if on { primary } else { fg })
-                .child(item.title.clone()),
-        );
-    let sub = item
-        .subtitle
-        .clone()
-        .filter(|s| !s.is_empty())
-        .map(|s| div().min_w_0().truncate().text_xs().text_color(muted).child(s));
+            )
+            .into_any_element()
+        }
+    });
     let open = item.clone();
     div()
         .id(id.clone())
@@ -564,26 +496,28 @@ fn face(
         .h(px(TILE_H))
         .flex()
         .items_center()
+        .gap_3()
         .rounded(radius)
         // Opaque over the tile it covers; over Home's header light the layer paints the base (D24).
         .when(!live && !hover::under(), |d| d.bg(bg))
         .when(live, |d| d.cursor_pointer().on_click(move |_, _, cx| cards::open_item(&open, cx)))
         .child(div().absolute().inset_0().rounded(radius).bg(tint))
-        .child(div().absolute().inset_0().rounded(radius).bg(wash))
-        .child(cover_box)
-        // Clear of the ⋯, which fades in over the tile's end.
+        .child(div().relative().flex_none().when(round, |d| d.ml_1p5()).child(art))
         .child(
             div()
+                .relative()
                 .flex_1()
                 .min_w_0()
-                .pl_3()
-                .pr(px(44.))
-                .flex()
-                .flex_col()
-                .child(title)
-                .children(sub),
+                .pr(px(PLAY + 12.))
+                .text_sm()
+                .line_height(px(18.))
+                .line_clamp(2)
+                .text_ellipsis()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(if on { primary } else { fg })
+                .child(item.title.clone()),
         )
-        .child(cards::more_spot(id, live, look.t, 8., (TILE_H - 32.) / 2., bg.opacity(0.9), fg))
+        .children(play)
 }
 
 /// A tile's picture: flush with the tile's left corners, a circle for an artist, On Repeat's mark
@@ -631,177 +565,6 @@ fn placeholder(side: Pixels, radius: Pixels, bg: Hsla, fg: Hsla) -> Div {
         .items_center()
         .justify_center()
         .child(icon("LogoMark").size(side * 0.75).text_color(fg.opacity(0.2)))
-}
-
-/// One of an empty grid's suggestions: the tile's shape in a dashed outline, the cover faint, a
-/// + at its end. A click pins it, and it glides into the grid as a tile.
-fn suggestion(item: &BrowseItem, w: f32, id: ElementId, cx: &App) -> AnyElement {
-    let (copy, key) = (item.clone(), id.clone());
-    let draw: Draw = Rc::new(move |look, _, cx| {
-        suggestion_face(&copy, w, &key, look, false, cx).into_any_element()
-    });
-    let menu = item.clone();
-    hover::report(suggestion_face(item, w, &id, Look::REST, true, cx), id, draw)
-        .context_menu(move |m, window, cx| cards::item_menu(m, &menu, window, cx))
-        .into_any_element()
-}
-
-fn suggestion_face(
-    item: &BrowseItem,
-    w: f32,
-    id: &ElementId,
-    look: Look,
-    live: bool,
-    cx: &App,
-) -> Stateful<Div> {
-    let theme = cx.theme();
-    let (bg, fg, muted, primary) =
-        (theme.background, theme.foreground, theme.muted_foreground, theme.button_primary);
-    let radius = theme::radius_lg();
-    let round = item.kind == "artist";
-    let side = TILE_H - 16.;
-    let art_radius = if round { px(side / 2.) } else { theme::radius_md() };
-    let song = SongItem { thumbnail: item.thumbnail.clone(), ..Default::default() };
-    let art = if item.id == ON_REPEAT_ID {
-        div()
-            .size(px(side))
-            .rounded(art_radius)
-            .bg(bg.blend(primary.opacity(0.12)))
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(icon("ListRestartIcon").size(px(20.)).text_color(primary))
-            .into_any_element()
-    } else {
-        cover(&song, side, art_radius, 120, cx)
-    };
-    let pick = item.clone();
-    div()
-        .id(id.clone())
-        .relative()
-        .w(px(w))
-        .h(px(TILE_H))
-        .px_2()
-        .flex()
-        .items_center()
-        .gap_3()
-        .rounded(radius)
-        .when(!live && !hover::under(), |d| d.bg(bg))
-        .bg(theme.accent.opacity(look.t))
-        .when(live, |d| d.cursor_pointer().on_click(move |_, _, cx| pin(&pick, true, cx)))
-        .child(div().flex_none().opacity(0.7 + 0.3 * look.t).child(art))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .child(
-                    div()
-                        .min_w_0()
-                        .truncate()
-                        .text_sm()
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(motion::mix(muted, fg, look.t))
-                        .child(item.title.clone()),
-                )
-                .children(item.subtitle.clone().filter(|s| !s.is_empty()).map(|s| {
-                    div().min_w_0().truncate().text_xs().text_color(muted.opacity(0.8)).child(s)
-                })),
-        )
-        .child(
-            div()
-                .flex_none()
-                .size_7()
-                .rounded_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(primary.opacity(0.1 + 0.9 * look.t))
-                .child(icon("Add01Icon").size(px(16.)).text_color(motion::mix(
-                    primary,
-                    theme.button_primary_foreground,
-                    look.t,
-                ))),
-        )
-        // Drawn last, over the face: a border on the root would put the copy a pixel in (D71).
-        .child(
-            div()
-                .absolute()
-                .inset_0()
-                .rounded(radius)
-                .border_1()
-                .border_dashed()
-                .border_color(motion::mix(fg.opacity(0.18), primary.opacity(0.6), look.t)),
-        )
-}
-
-/// An empty grid with nothing to suggest (signed out, nothing played yet): one line that opens the
-/// picker, as the web's single drop target.
-fn empty_line(cx: &App) -> AnyElement {
-    let id: ElementId = "shortcuts-empty".into();
-    let draw: Draw = Rc::new(|look, _, cx| empty_face(look, false, cx).into_any_element());
-    hover::report(empty_face(Look::REST, true, cx), id, draw).into_any_element()
-}
-
-fn empty_face(look: Look, live: bool, cx: &App) -> Stateful<Div> {
-    let theme = cx.theme();
-    let (bg, fg, muted, primary) =
-        (theme.background, theme.foreground, theme.muted_foreground, theme.button_primary);
-    let radius = theme::radius_xl();
-    div()
-        .id("shortcuts-empty")
-        .relative()
-        .w_full()
-        .p_4()
-        .flex()
-        .items_center()
-        .gap_3()
-        .rounded(radius)
-        .when(!live && !hover::under(), |d| d.bg(bg))
-        .bg(theme.accent.opacity(0.5 * look.t))
-        .when(live, |d| d.cursor_pointer().on_click(|_, window, cx| open_picker(window, cx)))
-        .child(
-            div()
-                .relative()
-                .size_10()
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(
-                    icon("Add01Icon").size(px(20.)).text_color(motion::mix(muted, primary, look.t)),
-                )
-                .child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .rounded(theme::radius_lg())
-                        .border_1()
-                        .border_dashed()
-                        .border_color(fg.opacity(0.18)),
-                ),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .child(
-                    div().text_sm().font_weight(FontWeight::MEDIUM).child(t("home.add_shortcut")),
-                )
-                .child(div().text_xs().text_color(muted).child(t("home.shortcuts_empty"))),
-        )
-        .child(
-            div()
-                .absolute()
-                .inset_0()
-                .rounded(radius)
-                .border_1()
-                .border_dashed()
-                .border_color(motion::mix(fg.opacity(0.18), primary.opacity(0.6), look.t)),
-        )
 }
 
 /// The picker (`ShortcutPicker.svelte`): the library's playlists, what played lately, then its

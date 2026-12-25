@@ -24,7 +24,7 @@ use gpui::{
 use gpui_component::button::ButtonVariants as _;
 use gpui_component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
 use gpui_component::switch::Switch;
-use gpui_component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _};
+use gpui_component::{ActiveTheme as _, Disableable as _, Icon};
 use innertube::SongItem;
 
 use super::super::tracks::Hi;
@@ -474,7 +474,7 @@ impl HomePage {
                     } else {
                         "home.your_artists_week"
                     });
-                    let covers = thumbs(&mut self.lineup.iter().map(|p| &p.item));
+                    let covers = thumbs(&mut self.lineup.iter());
                     (title, "home.about_familiar", "UserStar01Icon", covers, true)
                 }
                 Own::Rotation => {
@@ -723,6 +723,7 @@ impl HomePage {
             return wrapped.into_any_element();
         }
         let (page, key) = (cx.entity().downgrade(), key.to_owned());
+        let pins = Own::of(&key) == Some(Own::Shortcuts);
         let (up, down) = (self.neighbour(&key, -1).is_some(), self.neighbour(&key, 1).is_some());
         wrapped
             .context_menu(move |menu: PopupMenu, _, _| {
@@ -746,6 +747,15 @@ impl HomePage {
                             }),
                     )
                     .separator()
+                    .when(pins, |m| {
+                        m.item(
+                            PopupMenuItem::new(t("home.add_shortcut"))
+                                .icon(Icon::new(Hi("Add01Icon")))
+                                .on_click(|_, window, cx| {
+                                    super::super::shortcuts::open_picker(window, cx)
+                                }),
+                        )
+                    })
                     .item(
                         PopupMenuItem::new(t("home.edit_home"))
                             .icon(Icon::new(Hi("DashboardSquareEditIcon")))
@@ -800,24 +810,6 @@ impl HomePage {
         self.relayout();
         toast::info(cx, tf("home.section_hidden", &[("title", &title)]));
         cx.notify();
-    }
-
-    /// Edit Home's button, leading the chips: a round icon beside them, a labelled pill alone
-    /// when the chips are switched off (`chipRow` in the web).
-    /// Edit Home in the header, beside the bell: filled while editing, when a click finishes.
-    pub(super) fn edit_button(&self, cx: &mut Context<Self>) -> AnyElement {
-        let editing = self.edit.is_some();
-        button("home-edit")
-            .map(|b| if editing { b.primary() } else { b.outline() })
-            .icon(Icon::new(Hi("DashboardSquareEditIcon")))
-            .with_size(px(20. / 0.75))
-            .size(px(36.))
-            .tooltip(t(if editing { "common.done" } else { "home.edit_home" }))
-            .on_click(cx.listener(move |this, _, _, cx| match editing {
-                true => this.end_edit(cx),
-                false => this.start_edit(cx),
-            }))
-            .into_any_element()
     }
 }
 

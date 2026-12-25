@@ -37,8 +37,6 @@ pub const CROSSFADE: Duration = Duration::from_millis(250);
 pub const SETTLE: Duration = Duration::from_millis(360);
 /// The heart's pop on a like (`heart-pop`, layout.css).
 pub const POP: Duration = Duration::from_millis(300);
-/// The player bar rising on the first play (`in:fly y: 64`, +layout.svelte).
-pub const RISE: Duration = Duration::from_millis(250);
 
 fn curve(x1: f32, y1: f32, x2: f32, y2: f32) -> Easing {
     Easing::cubic_bezier(x1, y1, x2, y2).expect("a valid curve")

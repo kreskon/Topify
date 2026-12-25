@@ -14,9 +14,8 @@ use gpui::{
     BoxShadow, ClickEvent, Context, Corners, Div, ElementId, Entity, FontWeight, Hsla, MouseButton,
     Pixels, RenderImage, Rgba, ScrollEvent, ScrollHandle, SharedString, Stateful, Window,
 };
-use gpui_component::button::{ButtonCustomVariant, ButtonVariants as _};
 use gpui_component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem, StripButton};
-use gpui_component::{ActiveTheme as _, Icon, Sizable as _};
+use gpui_component::{ActiveTheme as _, Icon};
 use image::imageops::FilterType;
 use innertube::{BrowseItem, SongItem};
 use topify_core::state::{AppState, ON_REPEAT_ID};
@@ -35,43 +34,14 @@ use crate::theme;
 
 mod spotlight;
 pub(super) use spotlight::{layer, picture_of as shot};
-pub use spotlight::{lineup, Poster};
 
 /// A card's slot (`w-40`, the web UI's medium card size).
 pub const CARD_W: f32 = 160.;
 /// A music video's card: its 16:9 picture.
 const WIDE_W: f32 = 256.;
 const WIDE_H: f32 = WIDE_W * 9. / 16.;
-/// Home's Top picks card: its square cover, and the panel under it.
-pub const PICK_W: f32 = 192.;
-pub const PICK_TEXT: f32 = 72.;
-/// A ranked shelf's number (D60): the room it takes before each cover, and its type size.
-const RANK_W: f32 = 88.;
-const RANK_PX: f32 = 72.;
 /// A lead card (D60): as tall as a card with its caption, its square cover beside a panel.
 pub const LEAD_H: f32 = 208.;
-const LEAD_W: f32 = 440.;
-/// A calm shelf's card (Listen again, D60): a bigger cover, fewer to a screen.
-const LARGE_W: f32 = 200.;
-/// A playlist tile (D60): two card slots wide, its cover inset at the left.
-const TILE_W: f32 = 2. * CARD_W + GAP;
-const TILE_H: f32 = 112.;
-/// A banner: a playlist's cover filling a 16:9 card (D62).
-const BANNER_W: f32 = 320.;
-/// A mix card (D63): its picture cropped to 16:9 over a panel this tall.
-const MIX_W: f32 = 288.;
-const MIX_TEXT: f32 = 76.;
-/// An editorial card (`Shape::Feature`): an artist's photograph with their newest release on it.
-const FEATURE_W: f32 = 440.;
-const FEATURE_H: f32 = 260.;
-/// How much a Home row too short for the page's width may grow its cards to reach its right edge.
-const GROW: f32 = 1.6;
-/// A song tile in Quick picks' grid (D61), and how many stand in a column. The play button is the
-/// cover's own, so the cover is the button with 8px round it.
-const GRID_W: f32 = 300.;
-const GRID_H: f32 = 64.;
-const GRID_ART: f32 = 48.;
-const GRID_ROWS: usize = 4;
 
 /// A song card as the queue takes it (`asSong`): the links, the album and the upload flag ride
 /// along, or the player bar's artist and the menu's "Go to album" have nothing to open.
@@ -595,21 +565,6 @@ where
         .into_any_element()
 }
 
-/// A tile (D62, D68): a small lead card, in its own cover's light. Wider and lower than a card; no
-/// sheets stacked behind it (D57).
-fn tile(
-    item: &BrowseItem,
-    tint: Hsla,
-    lit: Option<Lit>,
-    w: f32,
-    id: ElementId,
-    cx: &App,
-) -> AnyElement {
-    surface(item, id, cx, move |item, id, look, live, on, cx| {
-        lead_face(item, tint, lit.clone(), id, look, live, on, w, TILE_H, cx)
-    })
-}
-
 /// A banner (D62): the cover filling a 16:9 card, its own colour running down from the top where
 /// the title sits in the heading face; play and the ⋯ over the picture's foot.
 fn banner(item: &BrowseItem, tint: Hsla, w: f32, id: ElementId, cx: &App) -> AnyElement {
@@ -678,76 +633,6 @@ fn banner_face(
         .child(play_spot(item, id, live, look, cx))
         .child(more_spot(id, live, look.t, 8., h - 40., bg.opacity(0.9), fg))
         .child(if on { ring(radius, primary) } else { hairline(radius, white) })
-}
-
-/// A song in Quick picks' grid (D61): a small cover beside the title and artist, a hairline under
-/// it unless it ends its column. The cover dims and takes the play button as a card's does, and the
-/// ⋯ fades in at the right.
-fn song_tile(item: &BrowseItem, last: bool, id: ElementId, cx: &App) -> AnyElement {
-    surface(item, id, cx, move |item, id, look, live, on, cx| {
-        song_tile_face(item, id, look, live, on, last, cx)
-    })
-}
-
-fn song_tile_face(
-    item: &BrowseItem,
-    id: &ElementId,
-    look: Look,
-    live: bool,
-    on: bool,
-    last: bool,
-    cx: &App,
-) -> Stateful<Div> {
-    let theme = cx.theme();
-    let (bg, fg, primary) = (theme.background, theme.foreground, theme.primary);
-    let radius = theme::radius_md();
-    let song = SongItem { thumbnail: item.thumbnail.clone(), ..Default::default() };
-    let open = item.clone();
-    div()
-        .id(id.clone())
-        .relative()
-        .w(px(GRID_W))
-        .h(px(GRID_H))
-        .flex_none()
-        .flex()
-        .items_center()
-        .gap_3()
-        .when(!last, |d| d.border_b_1().border_color(fg.opacity(0.06)))
-        // Opaque over the tile it covers; over Home's header canvas the layer paints the base.
-        .when(!live && !hover::under(), |d| d.bg(bg))
-        .when(live, |d| d.cursor_pointer().on_click(move |_, _, cx| open_item(&open, cx)))
-        .child(
-            div()
-                .relative()
-                .size(px(GRID_ART))
-                .flex_none()
-                .child(div().absolute().inset_0().child(cover(&song, GRID_ART, radius, 120, cx)))
-                // A bare play mark on the dimmed cover, no disc (the maintainer's call): the
-                // whole tile plays, so the mark needs no hit area of its own.
-                .when(!live, |d| {
-                    d.child(
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .rounded(radius)
-                            .bg(gpui::black().opacity(0.45 * look.t)),
-                    )
-                    .child(motion::reveal(
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(icon("PlayIcon").size(px(20.)).text_color(gpui::white())),
-                        look.play,
-                    ))
-                })
-                .child(if on { ring(radius, primary) } else { hairline(radius, fg) }),
-        )
-        // Room at the right for the ⋯, so it never lands on the words.
-        .child(div().flex_1().min_w_0().pr_10().child(caption(item, false, true, on, cx)))
-        .child(more_spot(id, live, look.t, 0., (GRID_H - 32.) / 2., bg.opacity(0.9), fg))
 }
 
 /// The Library's list view: an album, artist or playlist as a row. The cover (round for an artist)
@@ -865,47 +750,6 @@ fn list_face(
         .child(more_spot(id, live, look.t, 8., (LIST_H - 32.) / 2., bg.opacity(0.9), fg))
 }
 
-/// A ranked shelf's card (Trending, D60): its place as big type before the cover, the type
-/// carrying the data, then the card. `rank` counts from 1.
-fn ranked(item: &BrowseItem, rank: usize, id: ElementId, cx: &App) -> AnyElement {
-    // Two digits at full size are wider than the slot and wrapped: smaller, on the same foot.
-    let size = match rank {
-        ..10 => RANK_PX,
-        ..100 => RANK_PX * 0.72,
-        _ => RANK_PX * 0.5,
-    };
-    surface(item, id, cx, move |item, id, look, live, on, cx| {
-        let theme = cx.theme();
-        let ink = if on { theme.primary } else { theme.muted_foreground.opacity(0.6) };
-        div()
-            .id(id.clone())
-            .relative()
-            .flex_none()
-            .pl(px(RANK_W))
-            // Opaque like the card's copy, or the page's number shows through the lit one.
-            .when(!live && !hover::under(), |d| d.bg(theme.background))
-            .child(
-                div()
-                    .absolute()
-                    // The digits' foot on the cover's: a line box puts the baseline about three
-                    // quarters down.
-                    .top(px(CARD_W - size * 0.78))
-                    .left_0()
-                    .w(px(RANK_W))
-                    .pr_2()
-                    .text_right()
-                    .whitespace_nowrap()
-                    .font_family(theme::heading())
-                    .text_size(px(size))
-                    .line_height(px(size))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(ink)
-                    .child(rank.to_string()),
-            )
-            .child(face(item, id, look, live, on, CARD_W, CARD_W, Tag::None, cx))
-    })
-}
-
 /// A card drawn at `look`, its picture `w` by `h`. `live` is the page's card: it takes the clicks
 /// and holds the real buttons, see-through. Otherwise it is the hover layer's copy: opaque, so it
 /// covers the card under it exactly, and inert, its buttons only drawn. `on`: what it holds is
@@ -954,8 +798,7 @@ fn face(
         .child(if on { ring(radius, primary) } else { hairline(radius, fg) })
         .when(on, |d| d.child(now_badge(cx)))
         .children(tag_on(tag, item, look.t, cx))
-        .children(play)
-        .child(more_spot(id, live, look.t, 8., h - 40., bg.opacity(0.9), fg));
+        .children(play);
     let open = item.clone();
     div()
         .id(id.clone())
@@ -1251,108 +1094,6 @@ fn portrait_face(
         )
 }
 
-/// Home's Top picks card (D57): the cover over a panel in its own colour, holding the shelf it came
-/// from, the title and the subtitle. The panel is the colour of the cover's foot, darkened until
-/// white reads on it, and the cover fades into it. `tint` is that colour (`tint_of`).
-pub fn pick(
-    item: &BrowseItem,
-    label: &str,
-    tint: Hsla,
-    side: f32,
-    id: impl Into<ElementId>,
-    cx: &App,
-) -> AnyElement {
-    let label = SharedString::from(label.to_owned());
-    surface(item, id.into(), cx, move |item, id, look, live, on, cx| {
-        pick_face(item, &label, tint, side, id, look, live, on, cx)
-    })
-}
-
-#[allow(clippy::too_many_arguments)]
-fn pick_face(
-    item: &BrowseItem,
-    label: &SharedString,
-    tint: Hsla,
-    side: f32,
-    id: &ElementId,
-    look: Look,
-    live: bool,
-    on: bool,
-    cx: &App,
-) -> Stateful<Div> {
-    let theme = cx.theme();
-    let (bg, fg) = (theme.background, theme.foreground);
-    let radius = theme::radius_xl();
-    let white = gpui::white();
-    let song = SongItem { thumbnail: item.thumbnail.clone(), ..Default::default() };
-    let foot =
-        linear_gradient(180., linear_color_stop(tint.opacity(0.), 0.), linear_color_stop(tint, 1.));
-    // The cover's shade thins out where it runs into the panel, or a line shows between them.
-    let shade = gpui::black().opacity(0.25 * look.t);
-    let dim = linear_gradient(
-        180.,
-        linear_color_stop(shade, 0.6),
-        linear_color_stop(shade.opacity(0.), 1.),
-    );
-    let sub = item.subtitle.clone().filter(|s| !s.is_empty());
-    let open = item.clone();
-    div()
-        .id(id.clone())
-        .relative()
-        .w(px(side))
-        .flex_none()
-        .flex()
-        .flex_col()
-        .rounded(radius)
-        // Opaque, so the hover layer's copy covers the card under it.
-        .bg(tint)
-        .when(live, |d| d.cursor_pointer().on_click(move |_, _, cx| open_item(&open, cx)))
-        .child(
-            div()
-                .relative()
-                .size(px(side))
-                .flex_none()
-                .child(div().absolute().inset_0().child(cover(&song, side, radius, 400, cx)))
-                .child(div().absolute().left_0().right_0().bottom_0().h(px(side * 0.35)).bg(foot))
-                .when(!live, |d| {
-                    d.child(
-                        div().absolute().inset_0().rounded_tl(radius).rounded_tr(radius).bg(dim),
-                    )
-                })
-                .when(on, |d| d.child(now_badge(cx)))
-                .child(play_spot(item, id, live, look, cx))
-                .child(more_spot(id, live, look.t, 8., side - 40., bg.opacity(0.9), fg)),
-        )
-        .child(
-            div()
-                .h(px(PICK_TEXT))
-                .min_w_0()
-                .px_3()
-                .pb_3()
-                .flex()
-                .flex_col()
-                .justify_end()
-                .child(
-                    div()
-                        .text_xs()
-                        .font_weight(FontWeight::MEDIUM)
-                        .truncate()
-                        .text_color(white.opacity(0.7))
-                        .child(label.clone()),
-                )
-                .child(
-                    div()
-                        .text_sm()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .truncate()
-                        .text_color(white)
-                        .child(item.title.clone()),
-                )
-                .children(sub_line(item, sub, white.opacity(0.65), cx).map(|d| d.text_xs())),
-        )
-        .child(if on { ring(radius, cx.theme().primary) } else { hairline(radius, white) })
-}
-
 /// A lead card (D60, D63, D68): a wide card in its cover's own light, the release kind over the
 /// title, or the item's own kind when YouTube names none.
 fn lead(
@@ -1527,99 +1268,6 @@ fn lead_face(
         .child(if on { ring(radius, theme.primary) } else { hairline(radius, white) })
 }
 
-/// A mix (D63): the picture's middle, 16:9, over a panel in its own colour with the mix's name in
-/// big type and the artists under it. YouTube draws a mix's name into the foot of its square art;
-/// the crop leaves that out, so the name is set once, by us, where it reads.
-fn mix(item: &BrowseItem, tint: Hsla, w: f32, id: ElementId, cx: &App) -> AnyElement {
-    surface(item, id, cx, move |item, id, look, live, on, cx| {
-        mix_face(item, tint, w, id, look, live, on, cx)
-    })
-}
-
-#[allow(clippy::too_many_arguments)]
-fn mix_face(
-    item: &BrowseItem,
-    tint: Hsla,
-    w: f32,
-    id: &ElementId,
-    look: Look,
-    live: bool,
-    on: bool,
-    cx: &App,
-) -> Stateful<Div> {
-    let theme = cx.theme();
-    let (bg, fg) = (theme.background, theme.foreground);
-    let (radius, white) = (theme::radius_xl(), gpui::white());
-    let h = (w * 9. / 16.).round();
-    let foot =
-        linear_gradient(180., linear_color_stop(tint.opacity(0.), 0.), linear_color_stop(tint, 1.));
-    let shade = gpui::black().opacity(0.25 * look.t);
-    let dim = linear_gradient(
-        180.,
-        linear_color_stop(shade, 0.6),
-        linear_color_stop(shade.opacity(0.), 1.),
-    );
-    let sub = item.subtitle.clone().filter(|s| !s.is_empty());
-    let open = item.clone();
-    div()
-        .id(id.clone())
-        .relative()
-        .w(px(w))
-        .flex_none()
-        .flex()
-        .flex_col()
-        .rounded(radius)
-        // Opaque, so the hover layer's copy covers the card under it.
-        .bg(tint)
-        .when(live, |d| d.cursor_pointer().on_click(move |_, _, cx| open_item(&open, cx)))
-        .child(
-            div()
-                .relative()
-                .w(px(w))
-                .h(px(h))
-                .flex_none()
-                .child(div().absolute().inset_0().child(photo(
-                    item,
-                    w,
-                    h,
-                    radius,
-                    "MusicNote01Icon",
-                    cx,
-                )))
-                .child(div().absolute().left_0().right_0().bottom_0().h(px(h * 0.4)).bg(foot))
-                .when(!live, |d| {
-                    d.child(
-                        div().absolute().inset_0().rounded_tl(radius).rounded_tr(radius).bg(dim),
-                    )
-                })
-                .when(on, |d| d.child(now_badge(cx)))
-                .child(play_spot(item, id, live, look, cx))
-                .child(more_spot(id, live, look.t, 8., h - 40., bg.opacity(0.9), fg)),
-        )
-        .child(
-            div()
-                .h(px(MIX_TEXT))
-                .min_w_0()
-                .px_4()
-                .flex()
-                .flex_col()
-                .gap_0p5()
-                .child(
-                    div()
-                        .font_family(theme::heading())
-                        .text_xl()
-                        .font_weight(FontWeight::BOLD)
-                        .truncate()
-                        .text_color(if on { theme.primary } else { white })
-                        .child(item.title.clone()),
-                )
-                .when_some(sub, |d, sub| {
-                    d.child(div().text_xs().line_clamp(2).text_color(white.opacity(0.7)).child(sub))
-                }),
-        )
-        .child(if on { ring(radius, theme.primary) } else { hairline(radius, white) })
-}
-
 /// A subtitle over a cover's colour, after YouTube's explicit mark when the item has one, as a
 /// card's caption shows it; the line shows for the mark alone.
 fn sub_line(item: &BrowseItem, sub: Option<String>, ink: Hsla, cx: &App) -> Option<Div> {
@@ -1787,7 +1435,6 @@ fn caption(item: &BrowseItem, round: bool, mark: bool, on: bool, cx: &App) -> Di
     let ai = super::ai::card_is(item, cx);
     div()
         .min_w_0()
-        .when(round, |d| d.text_center())
         .child(
             div()
                 .text_sm()
@@ -1861,8 +1508,8 @@ fn play_spot(item: &BrowseItem, id: &ElementId, live: bool, look: Look, cx: &App
             .id(SharedString::from(format!("{id}-play")))
             .absolute()
             .bottom_2()
-            .left_2()
-            .size_8()
+            .right_2()
+            .size(px(PLAY))
             .rounded_full()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(move |_, _, cx| {
@@ -1885,8 +1532,8 @@ fn play_spot(item: &BrowseItem, id: &ElementId, live: bool, look: Look, cx: &App
         div()
             .absolute()
             .bottom_2()
-            .left_2()
-            .size_8()
+            .right_2()
+            .size(px(PLAY))
             .map(|d| if material { d.rounded(px(14.)) } else { d.rounded_full() })
             .bg(primary)
             .shadow_lg()
@@ -1895,9 +1542,9 @@ fn play_spot(item: &BrowseItem, id: &ElementId, live: bool, look: Look, cx: &App
             .justify_center()
             .child(match look.busy {
                 Some(since) => {
-                    motion::loader(since, 24., on_primary, motion::still(cx)).into_any_element()
+                    motion::loader(since, 28., on_primary, motion::still(cx)).into_any_element()
                 }
-                None => icon("PlayIcon").size(px(16.)).text_color(on_primary).into_any_element(),
+                None => icon("PlayIcon").size(px(20.)).text_color(on_primary).into_any_element(),
             }),
         look.play,
     )
@@ -1967,7 +1614,7 @@ pub struct Seed<'a> {
 /// the way to its See all (D57). With a `seed`, the seed's picture leads and its line sits over the
 /// title ("More like [cover] X"). Its own hover: a heading is crossed once, not swept (D24).
 pub fn heading(title: String, mark: Option<&'static str>, more: Option<&More>, cx: &App) -> Div {
-    seeded_heading(title, mark, more, None, cx)
+    seeded_heading(title, mark, more, None, true, cx)
 }
 
 fn seeded_heading(
@@ -1975,6 +1622,7 @@ fn seeded_heading(
     mark: Option<&'static str>,
     more: Option<&More>,
     seed: Option<&Seed>,
+    chevron: bool,
     cx: &App,
 ) -> Div {
     let (muted, fg) = (cx.theme().muted_foreground, cx.theme().foreground);
@@ -1987,18 +1635,21 @@ fn seeded_heading(
         .items_center()
         .gap_1()
         .font_family(theme::heading())
-        .text_lg()
-        .font_weight(FontWeight::SEMIBOLD)
+        .text_size(px(22.))
+        .line_height(px(28.))
+        .font_weight(FontWeight::BOLD)
         .child(div().min_w_0().truncate().child(title))
         .when_some(more.cloned(), |d, more| {
             d.cursor_pointer()
-                .child(
-                    icon("ArrowRight01Icon")
-                        .size(px(18.))
-                        .flex_none()
-                        .text_color(muted)
-                        .group_hover(group, move |s| s.text_color(fg)),
-                )
+                .when(chevron, |d| {
+                    d.child(
+                        icon("ArrowRight01Icon")
+                            .size(px(18.))
+                            .flex_none()
+                            .text_color(muted)
+                            .group_hover(group, move |s| s.text_color(fg)),
+                    )
+                })
                 .on_click(move |_, w, cx| more(w, cx))
         });
     let line = seed.and_then(|s| s.strapline).map(|l| {
@@ -2043,59 +1694,22 @@ pub(super) fn mode(items: &[BrowseItem]) -> Option<&'static str> {
     most(best.1).then_some(best.0)
 }
 
-/// How a shelf draws what it holds. Home picks one by what YouTube calls the shelf, else by what it
-/// holds (D60, D61); every other page draws `Cards`.
+/// How a shelf draws what it holds.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Shape<'a> {
-    /// Each item as what it is: a card, an artist's poster, a music video's wide card (`mode`).
+pub enum Shape {
+    /// Square covers, round for artists, 16:9 for music videos (`mode`).
     Cards,
-    /// Home's Top picks: a tall card each, under the title of the shelf it came from (`pick`).
-    Picks(&'a [String]),
-    /// A chart: each card after its place as big type (`ranked`).
-    Ranked,
-    /// New things: wide cards in their covers' colours, the kind over the title (`lead`, D63).
-    Lead,
-    /// Cards with their play count on the cover's corner (`Tag::Plays`; Heavy rotation, D63).
-    Counts,
-    /// YouTube's stations, live streams: cards tagged STATION, no Play all (D63).
+    /// YouTube's stations, live streams: cards tagged STATION (D63).
     Stations,
-    /// The account's mixes: the picture's middle over a panel in its colour, the name in big type
-    /// and the artists under it (`mix`, D63).
-    Mixes,
-    /// Wide, low tiles, each in its cover's colour, the cover beside the words (`tile`, D62).
-    Tiles,
-    /// Covers filling 16:9 cards, the title on their colour at the top (`banner`, D62).
-    Banner,
-    /// Bigger cards, fewer to a screen: a calmer row (Listen again).
-    Large,
-    /// Songs as small tiles, `GRID_ROWS` to a column, the columns paged sideways (`song_tile`;
-    /// Quick picks, D61).
-    Grid,
-    /// Editorial cards: an artist's photograph with the cover of the release on its corner, each
-    /// item's photograph and line over the title by place (`spotlight::feature`, D68).
-    Feature(&'a [Story]),
-}
-
-/// What an editorial card (`Shape::Feature`) shows beside its release: the artist's photograph and
-/// the line over the title ("New release · 2025").
-#[derive(Clone, Debug, PartialEq)]
-pub struct Story {
-    pub photo: Option<String>,
-    pub kicker: String,
 }
 
 /// One shelf: its heading, then a row of cards that scrolls sideways. The page keeps scrolling up
 /// and down over it. Only what `scroll` shows is built (a spacer keeps the room of the rest), so a
 /// redraw of the page, which every scroll step is, costs a screenful of cards however long the
 /// shelf.
-/// What it holds picks the card: an artist's a poster with its name on the photo, a music video's
-/// a wide 16:9 card, everything else a square cover with a caption, songs included (they were
-/// columns of rows, D57); `shape` can draw it otherwise (Home's Top picks, its charts).
-/// Its heading carries a shelf of songs' Play all, and a row that runs past its width the arrows
-/// that page it with a line between them saying where the row is (always there, so nothing in the
-/// page appears on hover, D24), each only on the side it can page to.
-/// The row runs to the page's right edge, where the card it cuts says the row goes on; the heading
-/// and the first card keep the page's margin (D57). The caller gives it no side padding.
+/// Whole cards fill the page's width, the same number on every shelf, so the page reads as one grid.
+/// The heading carries the arrows of a row that runs past its width and "See all". The heading and
+/// the first card keep the page's margin (D57). The caller gives it no side padding.
 #[allow(clippy::too_many_arguments)]
 pub fn shelf(
     key: &str,
@@ -2123,89 +1737,20 @@ pub fn seeded_shelf(
     window: &mut Window,
     cx: &mut App,
 ) -> Div {
-    let mode = if matches!(shape, Shape::Picks(_)) { None } else { mode(items) };
+    let mode = mode(items);
     glide(key, scroll, window, cx);
     let page = window.current_view();
     // What the row may show: never more than the window's width. Its own width is last frame's,
     // which after the window grew left cards out until something redrew the page.
     let view = f32::from(window.viewport_size().width);
-    let mut head = seeded_heading(title.to_owned(), None, more.as_ref(), seed, cx).px_6();
-    // Stations are live streams, one at a time: nothing to play all of.
-    let songs: Vec<SongItem> = match (shape, mode) {
-        (Shape::Stations, _) => Vec::new(),
-        (_, Some("song" | "video")) => {
-            items.iter().filter(|i| i.kind == "song").map(as_song).collect()
-        }
-        _ => Vec::new(),
-    };
-    if !songs.is_empty() {
-        let name = title.to_owned();
-        let primary = cx.theme().primary;
-        // The kit draws a custom colour at a fifth of itself: the resting fill is set on the button.
-        let pill = ButtonCustomVariant::new(cx)
-            .color(cx.theme().transparent)
-            .foreground(primary)
-            .hover(primary.opacity(0.2))
-            .active(primary.opacity(0.2));
-        head = head.child(
-            button(SharedString::from(format!("{key}-all")))
-                .custom(pill)
-                .bg(primary.opacity(0.1))
-                .icon(Icon::new(Hi("PlayIcon")))
-                .label(t("common.play_all"))
-                .xsmall()
-                .px(px(10.))
-                .font_weight(FontWeight::MEDIUM)
-                .on_click(move |_, _, cx| {
-                    // The whole shelf, where a card's click plays that one song (#236).
-                    let (songs, name) = (songs.clone(), name.clone());
-                    nav::open_player(cx);
-                    nav::run(cx, move |st| {
-                        Box::pin(async move {
-                            st.play_tracks(songs, Some(0), None, Some(name), false, None, None)
-                                .await
-                        })
-                    });
-                }),
-        );
-    }
-    let slot = GAP
-        + match (shape, mode) {
-            (Shape::Picks(_), _) => PICK_W,
-            (Shape::Ranked, _) => RANK_W + CARD_W,
-            (Shape::Lead, _) => LEAD_W,
-            (Shape::Mixes, _) => MIX_W,
-            (Shape::Tiles, _) => TILE_W,
-            (Shape::Banner, _) => BANNER_W,
-            (Shape::Large, _) => LARGE_W,
-            (Shape::Grid, _) => GRID_W,
-            (Shape::Feature(_), _) => FEATURE_W,
-            (_, Some("video")) => WIDE_W,
-            _ => CARD_W,
-        };
-    // What the row runs in steps of: an item, or a grid's column of them.
-    let units = match shape {
-        Shape::Grid => items.len().div_ceil(GRID_ROWS),
-        _ => items.len(),
-    };
-    // Home's rows reach the page's right edge (D68): one too short for it grows its cards, all
-    // alike, until the last ends on the margin, up to `GROW`; it has nothing left to page then.
-    let grows = FILL.get()
-        && match shape {
-            Shape::Ranked | Shape::Grid => false,
-            Shape::Cards | Shape::Counts | Shape::Stations => {
-                !matches!(mode, Some("video" | "artist"))
-            }
-            _ => true,
-        };
-    let card = slot - GAP;
-    let w = match units {
-        0 => card,
-        n if grows => {
-            let room = super::detail::page_width(window, cx) - 2. * PAD;
-            ((room + GAP) / n as f32 - GAP).clamp(card, card * GROW).floor()
-        }
-        _ => card,
+    let mut head = seeded_heading(title.to_owned(), None, more.as_ref(), seed, false, cx)
+        .px_6()
+        .child(div().flex_1().min_w_6());
+    let units = items.len();
+    let room = super::detail::page_width(window, cx) - 2. * PAD;
+    let w = match mode {
+        Some("video") => WIDE_W,
+        _ => even(room),
     };
     let slot = w + GAP;
     // Where the row is and how far it runs; before it is laid out, as wide as the page would be.
@@ -2217,11 +1762,10 @@ pub fn seeded_shelf(
         (0., (content - (view - super::sidebar::width_in(view))).max(0.))
     };
     let (can_left, can_right) = (left > 4., left < end - 4.);
-    // A shelf that fits its width has nothing to page through: no arrows at all (the web hides
-    // them, `Shelf.svelte`), and no dimmed pair that only looks broken.
+    // A shelf that fits its width has nothing to page through: no arrows at all.
     if end > 0. {
         let theme = cx.theme();
-        let (fg, line, muted) = (theme.foreground, theme.border, theme.muted_foreground);
+        let (fg, muted) = (theme.foreground, theme.muted_foreground);
         let arrow = |dir: f32| {
             let (scroll, key) = (scroll.clone(), key.to_owned());
             let (id, name, label) = if dir < 0. {
@@ -2229,7 +1773,9 @@ pub fn seeded_shelf(
             } else {
                 ("right", "ArrowRight01Icon", "a11y.scroll_right")
             };
-            icon_button(format!("{key}-{id}"), name, 16., t(label), fg, cx, move |_, _, cx| {
+            let on = if dir < 0. { can_left } else { can_right };
+            let ink = if on { fg } else { muted.opacity(0.4) };
+            icon_button(format!("{key}-{id}"), name, 18., t(label), ink, cx, move |_, _, cx| {
                 // About a screen of it, as the web's `page` (90% of the row).
                 let from = -f32::from(scroll.offset().x);
                 let by = f32::from(scroll.bounds().size.width) * 0.9;
@@ -2237,135 +1783,44 @@ pub fn seeded_shelf(
                 GLIDES.with_borrow_mut(|g| g.insert(key.clone(), (from, to, Instant::now())));
                 cx.notify(page);
             })
-            .border_1()
-            .border_color(line)
-            .into_any_element()
         };
-        // The side it cannot page to is hidden, as the web hides it (`invisible`): its room stays,
-        // so the line between them never shifts.
-        let gap = || div().size(px(32.)).flex_none().into_any_element();
-        // The thumb is as long as the share of the row on screen, and runs its track as the row
-        // runs its length.
-        let shown = if laid > 0. { laid } else { view - super::sidebar::width_in(view) };
-        let thumb = (TRACK * shown / (shown + end)).max(6.);
-        let at = (TRACK - thumb) * (left / end).clamp(0., 1.);
-        let place = div()
-            .relative()
-            .w(px(TRACK))
-            .h(px(3.))
-            .flex_none()
-            .rounded_full()
-            .bg(muted.opacity(0.25))
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left(px(at))
-                    .w(px(thumb))
-                    .h_full()
-                    .rounded_full()
-                    .bg(muted),
-            );
-        head = head.child(div().flex_1().min_w_6()).child(
-            div()
+        head = head.child(div().flex_none().flex().child(arrow(-1.)).child(arrow(1.)));
+    }
+    if let Some(more) = more {
+        let muted = cx.theme().muted_foreground;
+        let id = format!("{key}-see-all");
+        head = head.child(motion::hovered(id.clone(), move |h, _, cx| {
+            let more = more.clone();
+            let el = div()
+                .id(SharedString::from(id.clone()))
                 .flex_none()
-                .flex()
-                .items_center()
-                .gap_2()
-                .child(if can_left { arrow(-1.) } else { gap() })
-                .child(place)
-                .child(if can_right { arrow(1.) } else { gap() }),
-        );
+                .text_sm()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(motion::mix(muted, cx.theme().foreground, h.t))
+                .cursor_pointer()
+                .on_click(move |_, window, cx| more(window, cx))
+                .child(t("common.see_all"));
+            h.track(el).into_any_element()
+        }));
     }
     let shown = on_screen(scroll, units, slot, view);
-    // Top picks' panels, in their covers' colours, read in the render that draws them (D51).
-    let tints: Vec<Hsla> = match shape {
-        Shape::Picks(_) | Shape::Lead | Shape::Mixes | Shape::Tiles | Shape::Banner => {
-            items[shown.clone()].iter().map(|i| tint_of(i, window, cx)).collect()
-        }
-        _ => Vec::new(),
-    };
-    // Aura cards' covers and lights, and editorial cards' photographs, read in the same render.
-    let lits: Vec<Option<Lit>> = match shape {
-        Shape::Lead | Shape::Tiles => {
-            let h = if matches!(shape, Shape::Lead) { LEAD_H } else { TILE_H };
-            items[shown.clone()]
-                .iter()
-                .map(|i| lit_of(i.thumbnail.as_deref(), w, h, window, cx))
-                .collect()
-        }
-        _ => Vec::new(),
-    };
-    let photos: Vec<spotlight::Shot> = match shape {
-        Shape::Feature(stories) => {
-            shown.clone().map(|i| spotlight::shot(&items[i], stories.get(i), window, cx)).collect()
-        }
-        _ => Vec::new(),
-    };
     let tag = match shape {
-        Shape::Counts => Tag::Plays,
         Shape::Stations => Tag::Station,
-        _ => Tag::None,
+        Shape::Cards => Tag::None,
     };
     // The flex gap sits after a spacer too, so each is a gap short of its room.
     let spacer = |w: f32| div().flex_none().w(px(w - GAP));
-    let cells: Vec<AnyElement> = match shape {
-        // A grid's run is in columns: each holds the next `GRID_ROWS` songs.
-        Shape::Grid => shown
-            .clone()
-            .map(|c| {
-                let rows = c * GRID_ROWS..((c + 1) * GRID_ROWS).min(items.len());
-                let last = rows.end - 1;
-                div()
-                    .w(px(GRID_W))
-                    .flex_none()
-                    .flex()
-                    .flex_col()
-                    .children(items[rows.clone()].iter().zip(rows).map(|(item, i)| {
-                        let id = SharedString::from(format!("{key}-{i}"));
-                        song_tile(item, i == last, id.into(), cx)
-                    }))
-                    .into_any_element()
-            })
-            .collect(),
-        _ => items[shown.clone()]
-            .iter()
-            .zip(shown.clone())
-            .map(|(item, i)| {
-                let id = SharedString::from(format!("{key}-{i}"));
-                // A shelf keeps its form even where one item does not fit it: a stray song in an
-                // artist shelf gets the plain card, not a poster it is not.
-                match (shape, mode, item.kind) {
-                    (Shape::Picks(labels), _, _) => {
-                        let label = labels.get(i).map_or("", String::as_str);
-                        pick(item, label, tints[i - shown.start], w, id, cx)
-                    }
-                    (Shape::Ranked, _, _) => ranked(item, i + 1, id.into(), cx),
-                    (Shape::Lead, _, _) => {
-                        let lit = lits[i - shown.start].clone();
-                        lead(item, tints[i - shown.start], lit, w, id.into(), cx)
-                    }
-                    (Shape::Mixes, _, _) => mix(item, tints[i - shown.start], w, id.into(), cx),
-                    (Shape::Tiles, _, _) => {
-                        let lit = lits[i - shown.start].clone();
-                        tile(item, tints[i - shown.start], lit, w, id.into(), cx)
-                    }
-                    (Shape::Banner, _, _) => banner(item, tints[i - shown.start], w, id.into(), cx),
-                    (Shape::Feature(stories), _, _) => {
-                        let kicker = stories.get(i).map(|s| s.kicker.clone()).unwrap_or_default();
-                        let shot = photos[i - shown.start].clone();
-                        spotlight::feature(item, kicker, shot, w, id.into(), cx)
-                    }
-                    (Shape::Large, _, _) => sized(item, id.into(), w, w, tag, cx),
-                    (_, Some("artist"), "artist") => portrait(item, CARD_W, id, cx),
-                    (_, Some("video"), _) => {
-                        sized(item, id.into(), WIDE_W, WIDE_H, Tag::Length, cx)
-                    }
-                    _ => sized(item, id.into(), w, w, tag, cx),
-                }
-            })
-            .collect(),
-    };
+    let cells: Vec<AnyElement> = items[shown.clone()]
+        .iter()
+        .zip(shown.clone())
+        .map(|(item, i)| {
+            let id = SharedString::from(format!("{key}-{i}"));
+            match mode {
+                Some("video") => sized(item, id.into(), WIDE_W, WIDE_H, Tag::Length, cx),
+                _ => sized(item, id.into(), w, w, tag, cx),
+            }
+        })
+        .collect();
     let row = div()
         .id(SharedString::from(format!("shelf-{key}")))
         .flex()
@@ -2403,10 +1858,17 @@ pub fn seeded_shelf(
     div().flex().flex_col().child(head).child(row)
 }
 
+/// A card's round Play.
+const PLAY: f32 = 44.;
 /// The page's side margin, which a shelf's heading and its first card keep.
 const PAD: f32 = 24.;
-/// The line between a shelf's arrows.
-const TRACK: f32 = 24.;
+
+/// How wide a shelf's card is across `room`: as many whole cards as fit, sharing what is left.
+fn even(room: f32) -> f32 {
+    let cols = ((room + GAP) / (CARD_W + GAP)).floor().max(2.);
+    ((room + GAP) / cols - GAP).floor()
+}
+
 /// How long an arrow's page of a shelf takes (the web's `scrollBy({ behavior: 'smooth' })`).
 const GLIDE: Duration = Duration::from_millis(450);
 

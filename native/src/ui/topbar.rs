@@ -549,6 +549,7 @@ impl Shell {
                             )
                         }),
                 )
+                .child(super::bell::button_with_card(window, cx))
                 .child(together::title_button(cx))
                 .child(div().flex_none().pl_0p5().child(account::control(cx))),
         )

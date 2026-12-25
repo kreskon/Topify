@@ -24,10 +24,6 @@ use super::{cards, motion, nav, toast};
 use crate::i18n::{t, tf};
 use crate::theme;
 
-pub fn open(song: &SongItem, window: &mut Window, cx: &mut App) {
-    open_many(vec![song.clone()], false, window, cx);
-}
-
 /// A page's "Save to playlist" (`openAddManyToPlaylist`): the whole album or list at once.
 /// `partial` says the list has more pages than the page holds, so only what loaded goes in.
 pub fn open_many(songs: Vec<SongItem>, partial: bool, window: &mut Window, cx: &mut App) {

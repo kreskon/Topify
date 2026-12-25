@@ -3,7 +3,6 @@
 //! this machine (`LocalMusic.svelte`). One `list`: the title and the tabs scroll away with what is
 //! under them, and a library of thousands of songs only draws the rows on screen.
 
-use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -379,7 +378,6 @@ pub struct LibraryPage {
     recents: Vec<BrowseItem>,
     /// Recently played's editorial lines, by place in `recents`: the artist's photograph and what
     /// the card is, as Home's Latest from your artists draws them (D68).
-    stories: Vec<cards::Story>,
     /// Quick access's cards (`pick_quick`), as last laid out.
     quick: Vec<BrowseItem>,
     /// Counts `read_heard`'s reads, so an older one finishing late leaves a newer one's answer.
@@ -500,7 +498,6 @@ impl LibraryPage {
                 songs: Vec::new(),
             },
             recents: super::home::recents(&state),
-            stories: Vec::new(),
             quick: Vec::new(),
             heard_read: 0,
             hiding: crate::model::hiding(),
@@ -548,43 +545,14 @@ impl LibraryPage {
                 let repeat =
                     topify_core::pages::on_repeat_songs(&st).into_iter().find_map(|s| s.thumbnail);
                 let recents = super::home::recents(&st);
-                // The first artist whose page is kept lends the card its photograph: by channel, or
-                // by name, as a played album often carries no channel.
-                let known = super::artists::load();
-                let by_name: HashMap<String, &super::artists::Known> =
-                    known.values().map(|k| (k.name.to_lowercase(), k)).collect();
-                let photos = recents
-                    .iter()
-                    .map(|i| {
-                        let names =
-                            i.artist_runs.iter().map(|a| a.text.as_str()).chain(
-                                i.subtitle.iter().flat_map(|s| s.split([',', '•', '·', '&'])),
-                            );
-                        let k =
-                            i.artist_runs.iter().find_map(|a| known.get(a.id.as_ref()?)).or_else(
-                                || {
-                                    names.clone().find_map(|n| {
-                                        by_name.get(&n.trim().to_lowercase()).copied()
-                                    })
-                                },
-                            )?;
-                        k.banner.clone().or_else(|| k.avatar.clone())
-                    })
-                    .collect::<Vec<_>>();
-                Ok::<_, String>((heard, recents, photos, repeat))
+                Ok::<_, String>((heard, recents, repeat))
             },
             move |this, got, cx| {
-                let Ok((heard, recents, photos, repeat)) = got else { return };
+                let Ok((heard, recents, repeat)) = got else { return };
                 if read != this.heard_read {
                     return;
                 }
                 (this.heard, this.recents, this.repeat_cover) = (Arc::new(heard), recents, repeat);
-                this.stories = this
-                    .recents
-                    .iter()
-                    .zip(photos)
-                    .map(|(i, photo)| cards::Story { photo, kicker: this.kicker(i) })
-                    .collect();
                 this.layout(false, cx);
                 cx.notify();
             },
@@ -1110,19 +1078,6 @@ impl LibraryPage {
     }
 
     fn row(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        // The overview's rows reach the page's right edge as Home's do (`cards::FILL`, D68).
-        cards::FILL.set(self.tab == Tab::All);
-        let el = self.row_content(ix, window, cx);
-        cards::FILL.set(false);
-        el
-    }
-
-    fn row_content(
-        &mut self,
-        ix: usize,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
         match self.rows.get(ix).copied().unwrap_or(Row::Foot) {
             Row::Head => self.head(cx),
             Row::Shelf(s) => self.shelf(s, window, cx),
@@ -1223,40 +1178,12 @@ impl LibraryPage {
     /// One of the overview's shelves; its heading opens the tab it summarizes.
     fn shelf(&mut self, shelf: Shelf, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let items = self.shelf_items(shelf, cx);
-        // Quick access is Home's Top picks' tall cards, each under why it is there.
-        let labels: Vec<String> = items
-            .iter()
-            .map(|i| match i.id.as_str() {
-                LIKED_MUSIC_ID => t("library.pick_liked"),
-                ON_REPEAT_ID => t("library.pick_repeat"),
-                _ => match heard_of(i, &self.heard, &[]) {
-                    Some((plays, _)) if plays > 0 => {
-                        tf("library.play_count", &[("count", &plays.to_string())])
-                    }
-                    _ => t("library.sort_added"),
-                },
-            })
-            .collect();
-        let (key, title, shape, tab) = match shelf {
-            Shelf::Lead => ("lib-lead", "library.quick_access", cards::Shape::Picks(&labels), None),
-            Shelf::Recent => (
-                "lib-recent",
-                "library.recently_played",
-                cards::Shape::Feature(&self.stories),
-                None,
-            ),
-            Shelf::Playlists => (
-                "lib-sh-playlists",
-                "library.playlists_tab",
-                cards::Shape::Cards,
-                Some(Tab::Playlists),
-            ),
-            Shelf::Albums => {
-                ("lib-sh-albums", "library.albums_tab", cards::Shape::Cards, Some(Tab::Albums))
-            }
-            Shelf::Artists => {
-                ("lib-sh-artists", "library.artists_tab", cards::Shape::Cards, Some(Tab::Artists))
-            }
+        let (key, title, tab) = match shelf {
+            Shelf::Lead => ("lib-lead", "library.quick_access", None),
+            Shelf::Recent => ("lib-recent", "library.recently_played", None),
+            Shelf::Playlists => ("lib-sh-playlists", "library.playlists_tab", Some(Tab::Playlists)),
+            Shelf::Albums => ("lib-sh-albums", "library.albums_tab", Some(Tab::Albums)),
+            Shelf::Artists => ("lib-sh-artists", "library.artists_tab", Some(Tab::Artists)),
         };
         let more = tab.map(|tab| {
             let page = cx.entity().downgrade();
@@ -1268,7 +1195,7 @@ impl LibraryPage {
         div()
             .w_full()
             .pb_10()
-            .child(cards::shelf(key, &t(title), &items, shape, more, &scroll, window, cx))
+            .child(cards::shelf(key, &t(title), &items, cards::Shape::Cards, more, &scroll, window, cx))
             .into_any_element()
     }
 
@@ -1397,22 +1324,6 @@ impl LibraryPage {
             return Some(tf("library.play_count", &[("count", &plays.to_string())]));
         }
         self.played(last)
-    }
-
-    /// A Recently played card's line over its title: its kind, and when it was last played where
-    /// that is counted (albums).
-    fn kicker(&self, item: &BrowseItem) -> String {
-        let kind = match item.kind {
-            "album" => t("common.album_singular"),
-            "playlist" => t("common.playlist_singular"),
-            _ => String::new(),
-        };
-        let when = heard_of(item, &self.heard, &[]).and_then(|(_, last)| self.played(last));
-        match when {
-            Some(when) if !kind.is_empty() => format!("{kind} · {when}"),
-            Some(when) => when,
-            None => kind,
-        }
     }
 
     /// "Played today", "Played yesterday" or "Played <date>" for a unix time.

@@ -562,16 +562,6 @@ pub(crate) struct Main {
 
 impl Global for Main {}
 
-/// A field let go of: focus goes back to the shell, never to nothing. With nothing focused a key
-/// reaches only the kit's root, not the shell's key-down, and the lyric editor's F/J tap was lost
-/// after Enter in its line field until a click.
-pub(super) fn focus_shell(window: &mut Window, cx: &mut App) {
-    if let Some(shell) = cx.global::<Ui>().shell.as_ref().and_then(|s| s.upgrade()) {
-        let focus = shell.read(cx).focus.clone();
-        window.focus(&focus, cx);
-    }
-}
-
 /// Settings over the main window, from a view that has no way to the shell (the lyrics footer).
 pub(super) fn open_settings(window: &mut Window, cx: &mut App) {
     open_settings_at(settings::Tab::General, window, cx)
@@ -1149,6 +1139,7 @@ impl Shell {
         }));
         subs.push(cx.observe(&models.library, |_, _, cx| cx.notify()));
         // Discord coming and going, Last.fm connected or not: the titlebar's status buttons.
+        subs.push(cx.observe(&bell::model(cx), |_, _, cx| cx.notify()));
         subs.push(cx.observe_global::<topbar::Status>(|_, cx| cx.notify()));
         // What plays, for every card's mark: a new song, or a play from another playlist.
         mark_now(&models.playback, &models.queue, cx);

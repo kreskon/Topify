@@ -79,10 +79,9 @@ impl SearchPage {
         // The banner is waited for on the picture's own colour, or the cover would show first and
         // then give way to it.
         let waiting = matches!(page, Some(None));
-        let story = cards::Story { photo: banner.clone(), kicker: String::new() };
         let photo = match waiting {
             true => None,
-            false => cards::shot(item, Some(&story), window, cx),
+            false => cards::shot(item, banner.as_deref(), window, cx),
         };
         let tint = cards::tint_of(item, window, cx);
         let (enter, slow) = (motion::enter(cx), motion::slow(cx));

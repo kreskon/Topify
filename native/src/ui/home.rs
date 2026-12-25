@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use chrono::{Datelike as _, Timelike as _};
+use chrono::Timelike as _;
 use gpui::{
     div, list, prelude::*, px, AnyElement, Context, Div, Entity, ListAlignment, ListOffset,
     ListState, ScrollHandle, SharedString, Window,
@@ -29,7 +29,7 @@ use super::sky::Sky;
 use super::tracks::Hi;
 use super::widgets::{button, error_state, icon};
 use super::{cards, motion};
-use crate::i18n::{t, tf};
+use crate::i18n::t;
 use crate::model::{hidden, Playback, Queue};
 use crate::theme;
 
@@ -52,7 +52,6 @@ pub struct HomePage {
     sections: Vec<Section>,
     /// Top picks, taken out of `sections` (`take_picks`), and the shelf each came from.
     picks: Vec<BrowseItem>,
-    labels: Vec<String>,
     picks_scroll: ScrollHandle,
     /// Jump back in: the albums and playlists plays last started from (`note_recent`), less what
     /// Shortcuts holds (as the web's: a shortcut is already one click away).
@@ -70,12 +69,12 @@ pub struct HomePage {
     hour_scroll: ScrollHandle,
     /// Your artists: the artists this device played most this week, or this month when the week
     /// has too few, as the lineup's posters; and whether it is the month (D68).
-    lineup: Vec<cards::Poster>,
+    lineup: Vec<BrowseItem>,
+    lineup_scroll: ScrollHandle,
     lineup_month: bool,
     /// Latest from your artists: the newest release of each artist played most this month, and
     /// each one's photograph and line (D68).
     stories: Vec<BrowseItem>,
-    story_of: Vec<cards::Story>,
     stories_scroll: ScrollHandle,
     /// The artists' pages are being read (`load_artists`): a second load in the meantime asks for
     /// none of them again.
@@ -158,13 +157,11 @@ impl Own {
 #[derive(Clone, PartialEq, Debug)]
 enum Row {
     Header,
-    Chips,
     Own(Own),
     /// A YouTube shelf by its key; `kept` while the copy kept from an earlier feed stands in.
     Shelf {
         key: String,
         kept: bool,
-        shape: cards::Shape<'static>,
     },
     /// Edit Home: its switches for the page's look, then the sections as strips.
     Look,
@@ -207,8 +204,6 @@ impl HomePage {
         let up = cx.new(|_| BackToTop { list: list.clone(), page, on: false });
         let light = home_layout::load(&state.db).light;
         let sky = cx.new(|cx| Sky::new(list.clone(), &playback, light, cx));
-        // The bell in the header: its count and its card (`bell`).
-        cx.observe(&super::bell::model(cx), |_, _, cx| cx.notify()).detach();
         // Shortcuts: pinned or unpinned from anywhere, dragged, gliding. Jump back in gives up
         // what the grid now holds, and takes back what it let go.
         cx.observe(&super::shortcuts::model(cx), |this, _, cx| {
@@ -245,7 +240,6 @@ impl HomePage {
             gen: 0,
             sections: Vec::new(),
             picks: Vec::new(),
-            labels: Vec::new(),
             picks_scroll: ScrollHandle::new(),
             recents: Vec::new(),
             pool: Vec::new(),
@@ -256,9 +250,9 @@ impl HomePage {
             hour: Vec::new(),
             hour_scroll: ScrollHandle::new(),
             lineup: Vec::new(),
+            lineup_scroll: ScrollHandle::new(),
             lineup_month: false,
             stories: Vec::new(),
-            story_of: Vec::new(),
             stories_scroll: ScrollHandle::new(),
             asking: false,
             continuation: None,
@@ -319,16 +313,13 @@ impl HomePage {
             self.layout.arrange(&mut blocks, |b| &b.0);
             blocks.retain(|b| self.layout.shows(&b.0));
         }
-        let shelves = blocks.iter().filter(|b| b.1.is_none()).filter_map(|b| self.shelf(&b.0));
-        let mut shapes = shapes(shelves.map(|(s, _)| s)).into_iter();
-        let mut rows = vec![Row::Header, Row::Chips];
+        let mut rows = vec![Row::Header];
         for (key, own) in blocks {
             rows.push(match own {
                 Some(o) => Row::Own(o),
                 None => {
                     let Some((_, kept)) = self.shelf(&key) else { continue };
-                    let shape = shapes.next().unwrap_or(cards::Shape::Cards);
-                    Row::Shelf { key, kept, shape }
+                    Row::Shelf { key, kept }
                 }
             });
         }
@@ -551,8 +542,8 @@ impl HomePage {
         }
         sections.retain(|s| !s.items.is_empty());
         // A mood's feed has no Top picks row (`layout_rows`): its shelves keep every card.
-        (self.picks, self.labels) = match self.selected {
-            None => take_picks(&mut sections, &self.recents),
+        self.picks = match self.selected {
+            None => take_picks(&mut sections, &self.recents).0,
             Some(_) => Default::default(),
         };
         self.sections = sections;
@@ -694,49 +685,40 @@ impl HomePage {
         let (in_week, in_month) = (found(week, known), found(month, known));
         let (list, is_month) =
             if in_week.len() >= 3 { (&in_week, false) } else { (&in_month, true) };
-        let lineup: Vec<cards::Poster> = match list.len() {
-            3.. => list.iter().map(|&(a, k)| poster(a, k)).collect(),
+        let lineup: Vec<BrowseItem> = match list.len() {
+            3.. => list.iter().map(|&(a, k)| artist_card(a, k)).collect(),
             _ => Vec::new(),
         };
-        let this_year = chrono::Local::now().year();
-        let mut stories: Vec<(i32, BrowseItem, cards::Story)> = Vec::new();
+        let mut stories: Vec<(i32, BrowseItem)> = Vec::new();
         for (_, k) in &in_month {
             let Some(release) = &k.latest else { continue };
-            if stories.iter().any(|(_, i, _)| i.id == release.id) {
+            if stories.iter().any(|(_, i)| i.id == release.id) {
                 continue;
             }
             let year = super::artists::year(release);
-            let kicker = match year {
-                Some(y) if y >= this_year => format!("{} · {y}", t("home.new_release")),
-                Some(y) => format!("{} · {y}", t("home.latest_release")),
-                None => t("home.latest_release"),
-            };
             let item = BrowseItem { subtitle: Some(k.name.clone()), ..release.clone() };
-            let photo = k.banner.clone().or_else(|| k.avatar.clone());
-            stories.push((year.unwrap_or(0), item, cards::Story { photo, kicker }));
+            stories.push((year.unwrap_or(0), item));
         }
         // Newest first; the most played first within a year.
-        stories.sort_by_key(|(y, _, _)| Reverse(*y));
+        stories.sort_by_key(|(y, _)| Reverse(*y));
         if stories.len() < 2 {
             stories.clear();
         }
-        let (items, story_of): (Vec<BrowseItem>, Vec<cards::Story>) =
-            stories.into_iter().map(|(_, i, s)| (i, s)).unzip();
-        let line = |p: &cards::Poster| {
-            (p.item.id.clone(), p.line.clone(), p.item.thumbnail.clone(), p.banner.clone())
+        let items: Vec<BrowseItem> = stories.into_iter().map(|(_, i)| i).collect();
+        let moved = |a: &[BrowseItem], b: &[BrowseItem]| {
+            let card = |i: &BrowseItem| (i.id.clone(), i.thumbnail.clone());
+            !a.iter().map(card).eq(b.iter().map(card))
         };
-        let moved =
-            |a: &[cards::Poster], b: &[cards::Poster]| !a.iter().map(line).eq(b.iter().map(line));
         if moved(&lineup, &self.lineup) || is_month != self.lineup_month {
             self.lineup = lineup;
+            self.lineup_scroll = ScrollHandle::new();
             self.lineup_month = is_month;
             // Its row was measured as it was.
             self.splice_own(Own::Artists);
             cx.notify();
         }
-        if !same(&items, &self.stories) || story_of != self.story_of {
+        if !same(&items, &self.stories) {
             self.stories = items;
-            self.story_of = story_of;
             self.stories_scroll = ScrollHandle::new();
             self.splice_own(Own::Latest);
             cx.notify();
@@ -829,34 +811,14 @@ impl HomePage {
         }
     }
 
-    /// Whether the mood chips share the header's line, or have one of their own under it.
-    fn chips_in_header(&self, window: &Window) -> bool {
-        self.layout.chips && window.viewport_size().width >= px(900.)
-    }
-
-    /// The header: the mood chips, then the bell and Edit Home. The search is the titlebar's; History
-    /// lives in Library's header. Refresh is in the titlebar, beside back and forward (D65).
-    fn header(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let chips = self.chips_in_header(window).then(|| self.chips(cx));
+    /// The header: the mood chips. The bell and the search are the title bar's; Edit Home is in the
+    /// menu a right click on a section opens.
+    fn header(&self, cx: &mut Context<Self>) -> Div {
         div()
             .w_full()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap_6()
             .px_6()
             .pt_5()
-            .pb_3()
-            .child(div().flex_1().min_w_0().children(chips))
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap_2()
-                    .child(super::bell::button_with_card(window, cx))
-                    .child(self.edit_button(cx)),
-            )
+            .when(self.layout.chips, |d| d.pb_1().child(self.chips(cx)))
     }
 
     /// The mood chips, tinted at rest and the primary when on (`chipClass`), or their skeletons
@@ -953,8 +915,7 @@ impl HomePage {
             Status::Loading => div()
                 .px_6()
                 .pt_4()
-                .child(super::skeleton::picks())
-                .child(div().pt_12().child(super::skeleton::shelves(2)))
+                .child(super::skeleton::shelves(3))
                 .into_any_element(),
             Status::Failed(e) => {
                 div().px_6().child(error_state("home-error", e, cx, reload)).into_any_element()
@@ -1019,14 +980,11 @@ impl HomePage {
     }
 
     fn row(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        // Its rows reach the page's right edge (`cards::FILL`, D68).
-        cards::FILL.set(true);
         let el = self.row_content(ix, window, cx);
-        cards::FILL.set(false);
         match self.rows.get(ix) {
             // Shortcuts are this device's, there before the feed: they never arrive with it.
             // The strips cascade in on their own (`strips`).
-            Some(Row::Header | Row::Chips | Row::Tail | Row::Strips | Row::Own(Own::Shortcuts))
+            Some(Row::Header | Row::Tail | Row::Strips | Row::Own(Own::Shortcuts))
             | None => el,
             Some(_) => self.arriving(ix, el, window, cx),
         }
@@ -1044,7 +1002,7 @@ impl HomePage {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let Some(at) = self.landed else { return el };
-        let delay = ix.saturating_sub(2).min(6) as f32 * STAGGER;
+        let delay = ix.saturating_sub(1).min(6) as f32 * STAGGER;
         let p = ((at.elapsed().as_secs_f32() - delay) / ARRIVE.as_secs_f32()).clamp(0., 1.);
         if p >= 1. {
             return el;
@@ -1052,11 +1010,10 @@ impl HomePage {
         window.request_animation_frame();
         let shown = motion::enter(cx).sample(p);
         let rise = if motion::still(cx) { 0. } else { RISE * (1. - shown) };
-        // The skeleton drew Top picks and two shelves: each fades out over the row that took it.
+        // The skeleton drew shelves: the first two fade out over the rows that took them.
         let nth_shelf = self.rows[..ix].iter().filter(|r| matches!(r, Row::Shelf { .. })).count();
         let skeleton = match &self.rows[ix] {
             _ if !self.over_skeleton => None,
-            Row::Own(Own::Picks) => Some(super::skeleton::picks().pt_4()),
             Row::Shelf { .. } if nth_shelf < 2 => Some(super::skeleton::shelves(1)),
             _ => None,
         };
@@ -1086,28 +1043,22 @@ impl HomePage {
         // The first section to draw anything sits a little clear of the chips.
         let first = || {
             self.rows[..ix].iter().all(|r| match r {
-                Row::Header | Row::Chips => true,
+                Row::Header => true,
                 Row::Own(o) => !self.shows_own(*o),
                 _ => false,
             })
         };
         match row {
-            Row::Header => self.header(window, cx).into_any_element(),
-            // Scrolls away with the page (D57): pinned, it was a band of chrome over every shelf.
-            // Switched off in Edit Home: the row stays in the list, drawing nothing.
-            Row::Chips if !self.layout.chips || self.chips_in_header(window) => {
-                div().into_any_element()
-            }
-            Row::Chips => div().px_6().py(px(10.)).child(self.chips(cx)).into_any_element(),
+            Row::Header => self.header(cx).into_any_element(),
             Row::Own(own) if !self.shows_own(own) => div().into_any_element(),
             Row::Own(own) => {
                 let top = first();
                 let el = self.own(own, window, cx);
                 self.section_menu(own.key(), el, top, cx)
             }
-            Row::Shelf { key, shape, .. } => {
+            Row::Shelf { key, .. } => {
                 let top = first();
-                let el = self.shelf_row(&key, shape, ix, window, cx);
+                let el = self.shelf_row(&key, ix, window, cx);
                 self.section_menu(&key, el, top, cx)
             }
             Row::Look => self.look(window, cx),
@@ -1118,91 +1069,43 @@ impl HomePage {
 
     /// One of Home's own rows.
     fn own(&mut self, own: Own, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let (key, title, items, shape, scroll) = match own {
+        let mut more: Option<cards::More> = None;
+        let (key, title, items, scroll) = match own {
             Own::Shortcuts => {
-                return div()
-                    .pb_12()
-                    .child(super::shortcuts::section(&self.pool, self.from.as_deref(), window, cx))
-                    .into_any_element()
+                return super::shortcuts::section(&self.pool, self.from.as_deref(), window, cx)
+                    .map_or_else(|| div().into_any_element(), |d| d.pb_10().into_any_element())
             }
-            // The heading opens Stats, where the counts come from.
+            // See all opens Stats, where the counts come from.
             Own::Artists => {
-                let title = t(if self.lineup_month {
-                    "home.your_artists_month"
-                } else {
-                    "home.your_artists_week"
-                });
-                let stats: cards::More = Rc::new(|_, cx| nav::go(Page::Stats, cx));
-                return div()
-                    .pb_12()
-                    .child(cards::lineup(
-                        "home-artists",
-                        title,
-                        &self.lineup,
-                        Some(stats),
-                        window,
-                        cx,
-                    ))
-                    .into_any_element();
+                let title = match self.lineup_month {
+                    true => "home.your_artists_month",
+                    false => "home.your_artists_week",
+                };
+                more = Some(Rc::new(|_, cx| nav::go(Page::Stats, cx)));
+                ("home-artists", title, &self.lineup, &self.lineup_scroll)
             }
-            Own::Picks => {
-                return div()
-                    .pb_12()
-                    .child(cards::shelf(
-                        "home-picks",
-                        &t("home.top_picks"),
-                        &self.picks,
-                        cards::Shape::Picks(&self.labels),
-                        None,
-                        &self.picks_scroll.clone(),
-                        window,
-                        cx,
-                    ))
-                    .into_any_element()
-            }
+            Own::Picks => ("home-picks", "home.top_picks", &self.picks, &self.picks_scroll),
             Own::Latest => {
-                return div()
-                    .pb_12()
-                    .child(cards::shelf(
-                        "home-latest",
-                        &t("home.latest_from_artists"),
-                        &self.stories,
-                        cards::Shape::Feature(&self.story_of),
-                        None,
-                        &self.stories_scroll.clone(),
-                        window,
-                        cx,
-                    ))
-                    .into_any_element()
+                ("home-latest", "home.latest_from_artists", &self.stories, &self.stories_scroll)
             }
-            // Jump back in is tiles, as Spotify's recents, after Top picks' tall cards.
-            Own::Jump => (
-                "home-jump",
-                t("home.jump_back_in"),
-                &self.recents,
-                cards::Shape::Tiles,
-                self.recents_scroll.clone(),
-            ),
-            Own::Rotation => (
-                "home-rotation",
-                t("home.heavy_rotation"),
-                &self.rotation,
-                cards::Shape::Counts,
-                self.rotation_scroll.clone(),
-            ),
-            // Larger covers than the rows round it: Heavy rotation's cards above, and whatever
-            // song shelf YouTube sends first below.
-            Own::Hour => (
-                "home-hour",
-                t("home.around_this_hour"),
-                &self.hour,
-                cards::Shape::Large,
-                self.hour_scroll.clone(),
-            ),
+            Own::Jump => ("home-jump", "home.jump_back_in", &self.recents, &self.recents_scroll),
+            Own::Rotation => {
+                ("home-rotation", "home.heavy_rotation", &self.rotation, &self.rotation_scroll)
+            }
+            Own::Hour => ("home-hour", "home.around_this_hour", &self.hour, &self.hour_scroll),
         };
         div()
-            .pb_12()
-            .child(cards::shelf(key, &title, items, shape, None, &scroll, window, cx))
+            .pb_10()
+            .child(cards::shelf(
+                key,
+                &t(title),
+                items,
+                cards::Shape::Cards,
+                more,
+                scroll,
+                window,
+                cx,
+            ))
             .into_any_element()
     }
 
@@ -1222,7 +1125,6 @@ impl HomePage {
     fn shelf_row(
         &mut self,
         key: &str,
-        shape: cards::Shape<'static>,
         ix: usize,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -1231,6 +1133,7 @@ impl HomePage {
             self.shelf_scroll.entry(key.to_owned()).or_insert_with(ScrollHandle::new).clone();
         let Some((s, _)) = self.shelf(key) else { return div().into_any_element() };
         let stations = s.kind == Some("listen_together");
+        let shape = if stations { cards::Shape::Stations } else { cards::Shape::Cards };
         let title = self.shelf_title(s);
         let more = cards::see_more(s.more_browse_id.clone(), s.more_params.clone(), &s.title);
         let seed = cards::Seed {
@@ -1242,7 +1145,7 @@ impl HomePage {
         // the caption of the row above it. No side padding: a shelf runs to the page's edge and
         // keeps its own margin.
         div()
-            .pb_12()
+            .pb_10()
             .child(cards::seeded_shelf(
                 &format!("home-{ix}"),
                 &title,
@@ -1353,7 +1256,7 @@ impl Render for BackToTop {
 fn swaps_in_place(rows: &[Row], top: usize, picks_before: bool, picks_now: bool) -> bool {
     rows.iter().take(top + 1).all(|r| match r {
         Row::Own(Own::Picks) => picks_before == picks_now,
-        Row::Header | Row::Chips | Row::Own(_) => true,
+        Row::Header | Row::Own(_) => true,
         _ => false,
     })
 }
@@ -1462,47 +1365,6 @@ fn keep_shelves(who: &str, sections: &[Section], at: usize) {
     }
 }
 
-/// How Home draws each shelf, so a glance tells one from another on any account's feed (D60 to
-/// D63). A kind Home knows keeps its own shape. Any other takes one from what it holds (albums wide
-/// lead cards, playlists are banners, tiles or large cards, songs cards), the one the page
-/// has drawn least so far and never the look of the shelf above: YouTube names each account's
-/// shelves its own way, but no two running look alike and no look takes over the page.
-fn shapes<'s>(sections: impl IntoIterator<Item = &'s Section>) -> Vec<cards::Shape<'static>> {
-    use cards::Shape::{Banner, Cards, Grid, Large, Lead, Mixes, Ranked, Stations, Tiles};
-    let mut above = None;
-    let mut used: Vec<cards::Shape<'static>> = Vec::new();
-    sections
-        .into_iter()
-        .map(|s| {
-            let mode = cards::mode(&s.items);
-            // Plain cards look like what they hold: 16:9 videos and posters are no square covers.
-            let look = |shape| (shape, mode.filter(|_| shape == Cards));
-            let shape = match s.kind {
-                Some("quick_picks") if mode == Some("song") => Grid,
-                Some("trending") => Ranked,
-                Some("new_releases" | "fresh_finds") => Lead,
-                Some("listen_again") => Large,
-                Some("listen_together") => Stations,
-                Some("mixed_for_you") => Mixes,
-                _ => {
-                    let options: &[cards::Shape<'static>] = match mode {
-                        Some("album") => &[Lead, Cards],
-                        Some("playlist") => &[Banner, Large, Tiles],
-                        Some("song") => &[Cards, Large],
-                        _ => &[Cards],
-                    };
-                    let count = |o: &cards::Shape| used.iter().filter(|&u| u == o).count();
-                    let fresh = options.iter().filter(|&&o| Some(look(o)) != above);
-                    *fresh.min_by_key(|&o| count(o)).unwrap_or(&options[0])
-                }
-            };
-            above = Some(look(shape));
-            used.push(shape);
-            shape
-        })
-        .collect()
-}
-
 /// The first eight of `top` whose page is kept and parsed, with it.
 fn found<'a>(
     top: &'a [TopArtist],
@@ -1522,27 +1384,23 @@ fn channels(top: &[TopArtist]) -> impl Iterator<Item = String> + '_ {
     top.iter().filter_map(|a| a.id.clone()).filter(|id| id.starts_with("UC"))
 }
 
-/// An artist in the lineup: their page's name and pictures, and this window's play count and time.
-fn poster(a: &TopArtist, k: &Known) -> cards::Poster {
-    let plays = tf("library.play_count", &[("count", &a.plays.to_string())]);
-    cards::Poster {
-        item: BrowseItem {
-            kind: "artist",
-            id: a.id.clone().unwrap_or_default(),
-            title: k.name.clone(),
-            subtitle: None,
-            thumbnail: k.avatar.clone(),
-            duration: None,
-            album_id: None,
-            artist_runs: Vec::new(),
-            play_count: Some(a.plays.to_string()),
-            is_video: false,
-            is_upload: false,
-            explicit: false,
-            avatar: None,
-        },
-        banner: k.banner.clone(),
-        line: format!("{plays} · {}", super::stats::listened(a.secs)),
+/// An artist heard most: their round photograph, their page's banner where it has none, the name and
+/// what they are.
+fn artist_card(a: &TopArtist, k: &Known) -> BrowseItem {
+    BrowseItem {
+        kind: "artist",
+        id: a.id.clone().unwrap_or_default(),
+        title: k.name.clone(),
+        subtitle: Some(t("common.artist_singular")),
+        thumbnail: k.avatar.clone().or_else(|| k.banner.clone()),
+        duration: None,
+        album_id: None,
+        artist_runs: Vec::new(),
+        play_count: None,
+        is_video: false,
+        is_upload: false,
+        explicit: false,
+        avatar: None,
     }
 }
 
@@ -1772,37 +1630,10 @@ mod tests {
     }
 
     #[test]
-    fn a_shelf_takes_its_shape_from_what_it_holds_and_never_repeats_the_one_above() {
-        use cards::Shape::*;
-        let feed = [
-            shelf("Quick picks", Some("quick_picks"), &["song"; 20]),
-            shelf("Forgotten favorites", Some("forgotten"), &["song"; 8]),
-            shelf("Daily discover", None, &["song"; 8]),
-            shelf("More songs", None, &["song"; 8]),
-            shelf("Albums", None, &["album"; 6]),
-            shelf("From your library", Some("from_library"), &["playlist"; 6]),
-            shelf("From the community", Some("community"), &["playlist"; 6]),
-            shelf("Other playlists", None, &["playlist"; 6]),
-            shelf("Artists", None, &["artist"; 6]),
-            shelf("More artists", None, &["artist"; 6]),
-        ];
-        let named = [
-            shelf("Mixed for you", Some("mixed_for_you"), &["playlist"; 6]),
-            shelf("Listen together", Some("listen_together"), &["song"; 5]),
-        ];
-        assert_eq!(shapes(&named), [Mixes, Stations]);
-        assert_eq!(
-            shapes(&feed),
-            [Grid, Cards, Large, Cards, Lead, Banner, Tiles, Banner, Cards, Cards]
-        );
-    }
-
-    #[test]
     fn a_fresh_feed_replaces_the_saved_one_only_where_nothing_moves() {
-        let shelf = Row::Shelf { key: "trending".into(), kept: false, shape: cards::Shape::Ranked };
+        let shelf = Row::Shelf { key: "trending".into(), kept: false };
         let rows = [
             Row::Header,
-            Row::Chips,
             Row::Own(Own::Shortcuts),
             Row::Own(Own::Picks),
             Row::Own(Own::Jump),
@@ -1810,12 +1641,12 @@ mod tests {
             Row::Own(Own::Hour),
         ];
         assert!(swaps_in_place(&rows, 0, true, false));
-        assert!(swaps_in_place(&rows, 2, true, false));
-        assert!(swaps_in_place(&rows, 3, true, true));
-        assert!(!swaps_in_place(&rows, 3, true, false));
-        assert!(swaps_in_place(&rows, 4, false, false));
+        assert!(swaps_in_place(&rows, 1, true, false));
+        assert!(swaps_in_place(&rows, 2, true, true));
+        assert!(!swaps_in_place(&rows, 2, true, false));
+        assert!(swaps_in_place(&rows, 3, false, false));
         // A shelf at or above the reader: the saved shelves stay.
+        assert!(!swaps_in_place(&rows, 4, true, true));
         assert!(!swaps_in_place(&rows, 5, true, true));
-        assert!(!swaps_in_place(&rows, 6, true, true));
     }
 }

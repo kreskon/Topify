@@ -51,9 +51,6 @@ const FACES: &[(&str, &str)] = &[
     ("Google Sans Variable", "Google Sans"),
 ];
 
-/// The wordmark's face, bundled and not offered.
-pub const WORDMARK: &str = "Syne";
-
 /// The bundled faces by name, in the web's font list order (`FONTS` in theme.svelte.ts).
 pub fn bundled_faces() -> impl Iterator<Item = &'static str> {
     FACES.iter().map(|(_, ours)| *ours)
