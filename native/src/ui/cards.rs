@@ -643,8 +643,7 @@ fn list_face(
     cx: &App,
 ) -> Stateful<Div> {
     let theme = cx.theme();
-    let (bg, fg, muted, primary) =
-        (theme.background, theme.foreground, theme.muted_foreground, theme.primary);
+    let (bg, fg, muted) = (theme.background, theme.foreground, theme.muted_foreground);
     let round = item.kind == "artist";
     let radius = if round { px(LIST_ART / 2.) } else { theme::radius_md() };
     let art = if item.id == ON_REPEAT_ID {
@@ -655,7 +654,10 @@ fn list_face(
             .flex()
             .items_center()
             .justify_center()
-            .child(icon("ListRestartIcon").size(px(20.)).text_color(theme.button_primary))
+            // The speaker takes its place while it plays.
+            .when(!on, |d| {
+                d.child(icon("ListRestartIcon").size(px(20.)).text_color(theme.button_primary))
+            })
             .into_any_element()
     } else {
         let song = SongItem { thumbnail: item.thumbnail.clone(), ..Default::default() };
@@ -667,7 +669,9 @@ fn list_face(
         .size(px(LIST_ART))
         .flex_none()
         .child(div().absolute().inset_0().child(art))
-        .child(if on { ring(radius, primary) } else { hairline(radius, fg) })
+        // The copy's play mark takes the speaker's place.
+        .when(on, |d| d.child(playing_shade(radius, if live || round { 18. } else { 0. })))
+        .child(hairline(radius, fg))
         // The page's row: the cover is the play button, a bare hit area (an artist opens, as its
         // card does). The copy: a bare white mark on the dimmed cover, as Quick picks' tiles.
         .when(live && !round, |d| {
@@ -743,7 +747,6 @@ fn face(
 ) -> Stateful<Div> {
     let theme = cx.theme();
     let (bg, fg) = (theme.background, theme.foreground);
-    let primary = theme.primary;
     let round = item.kind == "artist" && w == h;
     let radius = if round { px(w / 2.) } else { theme::radius_md() };
     let art = if item.id == ON_REPEAT_ID {
@@ -754,7 +757,9 @@ fn face(
             .flex()
             .items_center()
             .justify_center()
-            .child(icon("ListRestartIcon").size(px(40.)).text_color(theme.button_primary))
+            .when(!on, |d| {
+                d.child(icon("ListRestartIcon").size(px(40.)).text_color(theme.button_primary))
+            })
             .into_any_element()
     } else if w == h {
         let song = SongItem { thumbnail: item.thumbnail.clone(), ..Default::default() };
@@ -770,8 +775,8 @@ fn face(
         .flex_none()
         .child(div().absolute().inset_0().child(art))
         .when(!live, |d| d.child(dim(radius, look.t)))
-        .child(if on { ring(radius, primary) } else { hairline(radius, fg) })
-        .when(on, |d| d.child(now_badge(cx)))
+        .when(on, |d| d.child(playing_shade(radius, 32.)))
+        .child(hairline(radius, fg))
         .children(tag_on(tag, item, look.t, cx))
         .child(play);
     let open = item.clone();
@@ -808,26 +813,18 @@ pub(super) fn hairline(radius: Pixels, ink: Hsla) -> Div {
     div().absolute().inset_0().rounded(radius).border_1().border_color(ink.opacity(0.1))
 }
 
-/// The line round the cover of what is playing: the primary, as a playing track row's title.
-fn ring(radius: Pixels, primary: Hsla) -> Div {
-    div().absolute().inset_0().rounded(radius).border_2().border_color(primary)
-}
-
-/// The speaker a playing track row has for its number, on the cover's top left corner.
-fn now_badge(cx: &App) -> Div {
-    let (primary, on_primary) = (cx.theme().primary, cx.theme().primary_foreground);
+/// What plays: its cover darkened, with a speaker in the middle `mark` wide (none at 0).
+fn playing_shade(radius: Pixels, mark: f32) -> Div {
+    let speaker = || icon("VolumeHighIcon").size(px(mark)).text_color(gpui::white());
     div()
         .absolute()
-        .top_2()
-        .left_2()
-        .size_7()
-        .rounded_full()
-        .bg(primary)
-        .shadow_md()
+        .inset_0()
+        .rounded(radius)
+        .bg(gpui::black().opacity(0.6))
         .flex()
         .items_center()
         .justify_center()
-        .child(icon("VolumeHighIcon").size(px(14.)).text_color(on_primary))
+        .when(mark > 0., |d| d.child(speaker()))
 }
 
 thread_local! {

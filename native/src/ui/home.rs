@@ -867,7 +867,7 @@ impl HomePage {
             .gap_2()
             .overflow_x_scroll()
             .track_scroll(&self.chip_scroll)
-            .on_scroll_wheel(cx.listener(|_, _, _, cx| cx.notify()))
+            .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
             .child(chip("chip-all".into(), t("common.all"), self.selected.is_none(), None))
             .children(self.chips.iter().enumerate().map(|(i, c)| {
                 let on = self.selected.as_deref() == Some(c.params.as_str());

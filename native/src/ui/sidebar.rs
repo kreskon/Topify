@@ -1702,7 +1702,10 @@ impl Sidebar {
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(icon("ListRestartIcon").size(px(20.)).text_color(cx.theme().foreground))
+                // Folded, the speaker takes its place while it plays.
+                .when(!(self.rail && from), |d| {
+                    d.child(icon("ListRestartIcon").size(px(20.)).text_color(fg))
+                })
                 .into_any_element()
         } else {
             let song = SongItem { thumbnail: item.thumbnail.clone(), ..Default::default() };
