@@ -160,7 +160,7 @@ impl SearchPage {
             .hover(move |s| s.text_color(fg))
             .on_click(cx.listener(|this, _, _, cx| this.clear_recent(cx)))
             .child(t("search.clear_recent"));
-        let head = cards::heading(t("search.recent"), None, None, cx)
+        let head = cards::heading(t("search.recent"), None, cx)
             .child(div().flex_1().min_w_6())
             .child(clear);
         let pills = self.recents.list.iter().enumerate().map(|(i, q)| {
@@ -306,7 +306,7 @@ impl SearchPage {
         let Some(moods) = &self.moods else { return div() };
         let sec = &moods[s];
         let (cols, w) = tile_grid(TILE_W, self.width, sec.items.len());
-        let head = (r == 0).then(|| cards::heading(sec.title.clone(), None, None, cx));
+        let head = (r == 0).then(|| cards::heading(sec.title.clone(), None, cx));
         let mut tiles: Vec<AnyElement> = Vec::new();
         for (i, m) in sec.items.iter().enumerate().skip(r * cols).take(cols) {
             let covers = self.art.get(&m.params).map_or(&[] as &[String], |a| &a.0);

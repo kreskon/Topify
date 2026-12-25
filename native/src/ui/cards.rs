@@ -1181,17 +1181,16 @@ pub struct Seed<'a> {
     pub round: bool,
 }
 
-/// A section title (`SectionHeading.svelte`), after its muted icon when it has one;
+/// A section title (`SectionHeading.svelte`);
 /// what sits at its right end is the caller's. With `more` the title and a chevron after it are
 /// the way to its See all (D57). With a `seed`, the seed's picture leads and its line sits over the
 /// title ("More like [cover] X"). Its own hover: a heading is crossed once, not swept (D24).
-pub fn heading(title: String, mark: Option<&'static str>, more: Option<&More>, cx: &App) -> Div {
-    seeded_heading(title, mark, more, None, true, cx)
+pub fn heading(title: String, more: Option<&More>, cx: &App) -> Div {
+    seeded_heading(title, more, None, true, cx)
 }
 
 fn seeded_heading(
     title: String,
-    mark: Option<&'static str>,
     more: Option<&More>,
     seed: Option<&Seed>,
     chevron: bool,
@@ -1243,7 +1242,6 @@ fn seeded_heading(
         .flex()
         .items_center()
         .gap_2p5()
-        .children(mark.map(|m| icon(m).size_5().flex_none().text_color(muted)))
         .children(picture)
         .child(div().min_w_0().flex().flex_col().children(line).child(name))
 }
@@ -1315,7 +1313,7 @@ pub fn seeded_shelf(
     // What the row may show: never more than the window's width. Its own width is last frame's,
     // which after the window grew left cards out until something redrew the page.
     let view = f32::from(window.viewport_size().width);
-    let mut head = seeded_heading(title.to_owned(), None, more.as_ref(), seed, false, cx)
+    let mut head = seeded_heading(title.to_owned(), more.as_ref(), seed, false, cx)
         .px_6()
         .child(div().flex_1().min_w_6());
     let units = items.len();

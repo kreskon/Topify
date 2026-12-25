@@ -50,7 +50,7 @@ impl SearchPage {
         let plate = top.map(|i| {
             div()
                 .flex_none()
-                .child(cards::heading(t("common.top_result"), None, None, cx))
+                .child(cards::heading(t("common.top_result"), None, cx))
                 .child(top_card(&i, w, TOP_H, cx))
         });
         div()
@@ -68,7 +68,7 @@ impl SearchPage {
         let more = self.see_all(Cat::Songs, cx);
         let rows = songs.iter().enumerate();
         div()
-            .child(cards::heading(t("common.songs"), None, Some(&more), cx))
+            .child(cards::heading(t("common.songs"), Some(&more), cx))
             // The rows' covers line up with the heading: a row pads its own by 8 px.
             .child(
                 div().mx(px(-8.)).children(rows.map(|(i, s)| self.song("songs", i, s, false, cx))),
@@ -89,7 +89,7 @@ impl SearchPage {
         }
         let title = t(CATS.iter().find(|(c, _)| *c == cat).map_or("", |(_, k)| k));
         let more = self.see_all(cat, cx);
-        let head = cards::heading(title, None, Some(&more), cx);
+        let head = cards::heading(title, Some(&more), cx);
         let row = match cat {
             Cat::Videos => cards::video_row("search-video", &items, 0, cols, w, cx),
             _ => cards::grid_row(cat.key(), &items, 0, cols, w, cx),

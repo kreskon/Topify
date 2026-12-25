@@ -22,7 +22,6 @@ use gpui::{
     RenderImage, Rgba, Stateful, Subscription, Window,
 };
 use gpui_component::button::{ButtonVariant, ButtonVariants as _};
-use gpui_component::tab::{Tab, TabBar};
 use gpui_component::tooltip::Tooltip;
 use gpui_component::{ActiveTheme as _, Icon, WindowExt as _};
 use innertube::{BrowseItem, SongItem};
@@ -34,7 +33,7 @@ use super::hover::{self, Draw};
 use super::library::changed;
 use super::nav::{self, fetch, Page};
 use super::tracks::{self, Hi, RowOpts};
-use super::widgets::{button, cover_for, cover_src, icon};
+use super::widgets::{button, chip, cover_for, cover_src, icon};
 use super::{cards, motion, room, skeleton, toast};
 use crate::i18n::{t, tf};
 use crate::theme;
@@ -307,17 +306,15 @@ impl StatsPage {
         let (muted, primary, fg) = (theme.muted_foreground, theme.primary, theme.foreground);
         let lg = vw >= 1024.;
         let tabs = s.filter(|s| s.first_at.is_some()).map(|_| {
-            TabBar::new("stats-ranges")
-                .segmented()
-                .selected_index(RANGES.iter().position(|r| *r == self.range).unwrap_or(1))
-                .on_click(cx.listener(|this, ix: &usize, _, cx| {
-                    this.range = RANGES[*ix];
-                    this.load(cx);
-                    cx.notify();
-                }))
-                .children(
-                    RANGES.iter().map(|r| Tab::new().cursor_pointer().px_3().label(t(r.label()))),
-                )
+            div().flex().flex_wrap().gap_2().children(RANGES.iter().map(|&r| {
+                chip(r.label(), t(r.label()), r == self.range, cx).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.range = r;
+                        this.load(cx);
+                        cx.notify();
+                    },
+                ))
+            }))
         });
         let top = div()
             .flex()
@@ -459,7 +456,7 @@ impl StatsPage {
                 })
                 .collect();
             div()
-                .child(cards::heading(t("stats.top_artists"), Some("UserStar01Icon"), None, cx))
+                .child(cards::heading(t("stats.top_artists"), None, cx))
                 .children(faces.into_iter().map(|f| artist_surface(f, cx)))
         });
         // The rows carry our play count where an album page's carry YouTube's.
@@ -495,9 +492,7 @@ impl StatsPage {
                 },
             )
         });
-        let top_songs = div()
-            .child(cards::heading(t("stats.top_songs"), Some("MusicNote01Icon"), None, cx))
-            .children(rows);
+        let top_songs = div().child(cards::heading(t("stats.top_songs"), None, cx)).children(rows);
         div()
             .w_full()
             .px_6()
@@ -840,7 +835,7 @@ fn activity(s: &Stats, range: Range, dates: &Dates, rise: f32, cx: &App) -> AnyE
         .w_full()
         .px_6()
         .pt_12()
-        .child(cards::heading(t("stats.activity"), Some("Chart02Icon"), None, cx))
+        .child(cards::heading(t("stats.activity"), None, cx))
         .child(row)
         .child(plot)
         .child(axis)
@@ -1055,7 +1050,7 @@ fn albums(s: &Stats, room: f32, cx: &App) -> AnyElement {
         .w_full()
         .px_6()
         .pt_12()
-        .child(cards::heading(t("stats.top_albums"), Some("Vynil03Icon"), None, cx))
+        .child(cards::heading(t("stats.top_albums"), None, cx))
         .children(
             (0..items.len().div_ceil(cols))
                 .map(|r| cards::grid_row("stats-album", &items, r, cols, room, cx)),
@@ -1075,7 +1070,7 @@ fn when(hours: &[i64], dates: &Dates, vw: f32, cx: &App) -> AnyElement {
         .w_full()
         .px_6()
         .pt_12()
-        .child(cards::heading(t("stats.when"), Some("Clock01Icon"), None, cx))
+        .child(cards::heading(t("stats.when"), None, cx))
         .child(
             div()
                 .flex()

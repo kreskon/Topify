@@ -10,16 +10,16 @@ use gpui::{
     ListState, ScrollEvent, SharedString, Subscription, Window,
 };
 use gpui_component::input::{InputEvent, InputState};
-use gpui_component::{ActiveTheme as _, Disableable as _, Icon};
+use gpui_component::{ActiveTheme as _, Icon, Sizable as _};
 use innertube::SongItem;
 use topify_core::state::AppState;
 
 use super::detail::{play_source, Source};
-use super::library::{changed, filter_input, filter_tracks, query, wash_canvas, BandWash};
+use super::library::{changed, filter_input, filter_tracks, query};
 use super::nav::{self, fetch};
 use super::skeleton;
 use super::tracks::{self, Hi, RowOpts};
-use super::widgets::{button, cover, cover_src, error_state, icon};
+use super::widgets::{button, error_state, icon_button, play};
 use crate::i18n::{t, tf};
 use crate::theme;
 
@@ -53,7 +53,6 @@ pub struct HistoryPage {
     rows: Vec<Row>,
     pub(super) list: ListState,
     now: Option<String>,
-    wash: BandWash,
     _subs: Vec<Subscription>,
 }
 
@@ -90,7 +89,6 @@ impl HistoryPage {
             rows: Vec::new(),
             list: ListState::new(0, ListAlignment::Top, px(800.)),
             now,
-            wash: BandWash::default(),
             _subs: subs,
         };
         me.layout(true, cx);
@@ -184,103 +182,82 @@ impl HistoryPage {
         (self.flat.clone(), None, t("history.title"), None)
     }
 
-    fn row(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn row(&mut self, ix: usize, cx: &mut Context<Self>) -> AnyElement {
         match self.rows.get(ix).copied().unwrap_or(Row::Foot) {
-            Row::Band => self.band(window, cx),
+            Row::Band => self.band(cx),
             Row::Day(d) => div().w_full().px_6().child(self.day(d, cx)).into_any_element(),
             Row::Song(k) => self.song(k, cx),
             Row::Foot => self.foot(cx),
         }
     }
 
-    /// The face of the page (`LibrarySongs.svelte`'s band): the last sleeves played, what it is,
-    /// the play buttons and the filter, over the first cover's wash.
-    fn band(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let wash = self.wash.get(&self.flat, window, cx).map(wash_canvas);
-        let theme = cx.theme();
-        let (muted, border) = (theme.muted_foreground, theme.border);
-        let line = if query(&self.filter, cx).is_empty() {
-            t("history.subtitle")
-        } else {
-            tf("history.matching", &[("count", &self.matched.to_string())])
-        };
-        let none = self.flat.is_empty();
-        // Play all wears the accent.
-        let pill = |id: &'static str, icon_name: &'static str, label: String, shuffle: bool| {
-            button(id)
-                .map(|b| if shuffle { b.outline() } else { super::widgets::play(b) })
-                .icon(Icon::new(Hi(icon_name)))
-                .label(label)
-                .h(px(36.))
-                .px_3()
-                .disabled(none)
-                .when(none, |b| b.cursor_default())
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    play_source(this.source(), (!shuffle).then_some(0), shuffle, None, cx)
-                }))
-        };
+    /// The title, Play and Shuffle for all of it, and the filter.
+    fn band(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let muted = cx.theme().muted_foreground;
+        let some = !self.flat.is_empty();
+        let title = div()
+            .flex_1()
+            .min_w_0()
+            .child(
+                div()
+                    .truncate()
+                    .font_family(theme::heading())
+                    .text_2xl()
+                    .font_weight(FontWeight::BOLD)
+                    .child(t("history.title")),
+            )
+            .when(!query(&self.filter, cx).is_empty(), |d| {
+                let count = self.matched.to_string();
+                d.child(
+                    div()
+                        .text_sm()
+                        .text_color(muted)
+                        .child(tf("history.matching", &[("count", &count)])),
+                )
+            });
+        let [on_shuffle, on_play] = [true, false].map(|shuffle| {
+            cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
+                play_source(this.source(), (!shuffle).then_some(0), shuffle, None, cx)
+            })
+        });
         div()
             .w_full()
             .px_6()
             .pt_6()
-            .pb_6()
-            .child(
-                div()
-                    .relative()
-                    .rounded(theme::radius_2xl())
-                    .border_1()
-                    .border_color(border)
-                    .children(wash)
+            .pb_4()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_3()
+            .child(title)
+            .when(some, |d| {
+                d.child(filter_input(&self.filter, cx))
                     .child(
-                        div()
-                            .p_4()
-                            .flex()
-                            .flex_wrap()
-                            .items_center()
-                            .gap_4()
-                            .child(sleeves(&self.flat, cx))
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .flex_1()
-                                    .flex()
-                                    .flex_col()
-                                    .child(
-                                        div()
-                                            .font_family(theme::heading())
-                                            .text_2xl()
-                                            .font_weight(FontWeight::BOLD)
-                                            .child(t("history.title")),
-                                    )
-                                    .child(div().mt_0p5().text_sm().text_color(muted).child(line))
-                                    .child(
-                                        div()
-                                            .mt_3()
-                                            .flex()
-                                            .flex_wrap()
-                                            .items_center()
-                                            .gap_2()
-                                            .child(pill(
-                                                "history-shuffle",
-                                                "ShuffleIcon",
-                                                t("common.shuffle_all"),
-                                                true,
-                                            ))
-                                            .child(pill(
-                                                "history-play",
-                                                "PlayIcon",
-                                                t("common.play_all"),
-                                                false,
-                                            )),
-                                    ),
-                            )
-                            .when(!none, |d| d.child(filter_input(&self.filter, cx))),
-                    ),
-            )
+                        icon_button(
+                            "history-shuffle",
+                            "ShuffleIcon",
+                            20.,
+                            t("common.shuffle_all"),
+                            muted,
+                            cx,
+                            on_shuffle,
+                        )
+                        .size(px(40.)),
+                    )
+                    .child(
+                        play(button("history-play"))
+                            .icon(Icon::new(Hi("PlayIcon")))
+                            .with_size(px(20. / 0.75))
+                            .size(px(40.))
+                            .rounded(px(20.))
+                            .tooltip(t("common.play_all"))
+                            .on_click(on_play),
+                    )
+            })
             .into_any_element()
     }
 
-    /// A day's heading: its name, a rule, and how many of its songs show.
+    /// A day's heading: its name, and how many of its songs show.
     fn day(&self, d: usize, cx: &App) -> Div {
         let theme = cx.theme();
         let title = self.days.get(d).map(|(t, _)| t.clone()).unwrap_or_default();
@@ -297,7 +274,7 @@ impl HistoryPage {
                     .font_weight(FontWeight::BOLD)
                     .child(title),
             )
-            .child(div().h(px(1.)).flex_1().bg(theme.border))
+            .child(div().flex_1())
             .child(
                 div()
                     .text_xs()
@@ -363,59 +340,6 @@ impl HistoryPage {
     }
 }
 
-/// The last few different sleeves played, overlapping, the newest on top (history has no artwork
-/// of its own); the history icon on a tinted square before there are any.
-fn sleeves(songs: &[SongItem], cx: &App) -> AnyElement {
-    let (side, step, r) = (80., 60., theme::radius_xl());
-    let mut seen: Vec<&str> = Vec::new();
-    let mut faces: Vec<&SongItem> = Vec::new();
-    for s in songs.iter().take(40) {
-        let Some(thumb) = s.thumbnail.as_deref() else { continue };
-        if !seen.contains(&thumb) && cover_src(s, 400).is_some() {
-            seen.push(thumb);
-            faces.push(s);
-            if faces.len() == 5 {
-                break;
-            }
-        }
-    }
-    let theme = cx.theme();
-    if faces.is_empty() {
-        return div()
-            .size(px(side))
-            .flex_none()
-            .rounded(r)
-            .bg(theme.button_primary.opacity(0.1))
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(icon("HistoryIcon").size_8().text_color(theme.button_primary))
-            .into_any_element();
-    }
-    // `ring-2 ring-background`: a 2px frame in the page's colour around each, so the stack reads.
-    let ring = 2.;
-    let width = side + step * (faces.len() - 1) as f32 + 2. * ring;
-    let bg = theme.background;
-    div()
-        .relative()
-        .flex_none()
-        .w(px(width))
-        .h(px(side + 2. * ring))
-        // Painted last to first, so the newest lands on top.
-        .children(faces.iter().enumerate().rev().map(|(i, s)| {
-            div()
-                .absolute()
-                .top_0()
-                .left(px(step * i as f32))
-                .p(px(ring))
-                .rounded(r + px(ring))
-                .bg(bg)
-                .shadow_lg()
-                .child(cover(s, side, r, 400, cx))
-        }))
-        .into_any_element()
-}
-
 /// The day the row at `ix` belongs to, once the band has scrolled away.
 fn day_at(rows: &[Row], ix: usize) -> Option<usize> {
     rows.get(..=ix)?.iter().rev().find_map(|r| match r {
@@ -441,18 +365,15 @@ impl Render for HistoryPage {
             .size_full()
             .child(
                 div().absolute().top(h).bottom_0().left_0().right_0().overflow_hidden().child(
-                    list(
-                        self.list.clone(),
-                        cx.processor(|this, ix, window, cx| this.row(ix, window, cx)),
-                    )
-                    .absolute()
-                    .top(-h)
-                    .bottom_0()
-                    // Room under the last row for the player bar's card, which floats over the
-                    // page (D72).
-                    .pb(px(crate::ui::frame::PAGE_END))
-                    .left_0()
-                    .right_0(),
+                    list(self.list.clone(), cx.processor(|this, ix, _, cx| this.row(ix, cx)))
+                        .absolute()
+                        .top(-h)
+                        .bottom_0()
+                        // Room under the last row for the player bar's card, which floats over the
+                        // page (D72).
+                        .pb(px(crate::ui::frame::PAGE_END))
+                        .left_0()
+                        .right_0(),
                 ),
             )
             .children(pinned.map(|d| {
