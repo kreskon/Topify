@@ -927,7 +927,7 @@ impl Render for CookieForm {
                 )
             })
             .child(div().text_sm().text_color(muted).child(t("nav.cookie_desc")))
-            .child(Input::new(&self.input).disabled(self.busy))
+            .child(Input::new(&self.input).rounded(theme::radius_4xl()).disabled(self.busy))
             .children(
                 self.error
                     .clone()

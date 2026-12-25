@@ -264,7 +264,7 @@ impl Picker {
                         .child(t("dialogs.new_playlist.local_files")),
                 )
             })
-            .when(filterable, |d| d.child(Input::new(&self.input)))
+            .when(filterable, |d| d.child(Input::new(&self.input).rounded(theme::radius_4xl())))
             .child(if n == 0 {
                 let note = t(if loading { "common.loading" } else { "common.no_matches" });
                 div().py_6().text_sm().text_color(muted).child(note).into_any_element()

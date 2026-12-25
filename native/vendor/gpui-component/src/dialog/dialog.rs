@@ -864,7 +864,8 @@ impl RenderOnce for Dialog {
                                             )
                                         })
                                         .children(self.props.close_button.then(|| {
-                                            let top = (paddings.top - px(10.)).max(px(8.));
+                                            // TOPIFY: level with the title.
+                                            let top = paddings.top.max(px(8.));
                                             let right = (paddings.right - px(10.)).max(px(8.));
 
                                             gpui_base::DialogClose::new()

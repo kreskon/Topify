@@ -187,7 +187,7 @@ impl Render for NewPlaylist {
             .flex_col()
             .gap_4()
             .child(div().text_sm().text_color(muted).child(t("dialogs.edit_playlist.new_desc")))
-            .child(Input::new(&self.input))
+            .child(Input::new(&self.input).rounded(theme::radius_4xl()))
             .when(signed_in, |d| {
                 d.child(
                     div()
@@ -959,8 +959,8 @@ impl Render for EditPlaylist {
             .flex()
             .flex_col()
             .gap_3()
-            .child(Input::new(&self.name))
-            .child(Textarea::new(&self.description));
+            .child(Input::new(&self.name).rounded(theme::radius_4xl()))
+            .child(Textarea::new(&self.description).rounded(theme::radius_xl()));
         let settings = (!local).then(|| {
             div()
                 .rounded(theme::radius_2xl())

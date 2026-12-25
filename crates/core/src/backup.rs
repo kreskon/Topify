@@ -97,11 +97,12 @@ pub const UI_SETTINGS: [&str; 34] = [
 /// carried as `SettingsPart::native`. An allow list like the rest, so a row it adds later is
 /// neither carried nor deleted until it is named here; `native/` has a test that fails on any
 /// `native_` key named in neither this list nor `NATIVE_INTERNAL_KEYS`.
-pub const NATIVE_KEYS: [&str; 74] = [
+pub const NATIVE_KEYS: [&str; 72] = [
     "native_ai_filter",
     "native_ai_marked",
     "native_ai_allowed",
     "native_theme",
+    "native_user_themes",
     "native_mode",
     "native_accent",
     "native_hue",
@@ -128,9 +129,6 @@ pub const NATIVE_KEYS: [&str; 74] = [
     "native_lyrics_anim",
     "native_lyrics_anim_strength",
     "native_lyrics_glow",
-    "native_lyrics_editor_speed",
-    "native_lyrics_editor_offset",
-    "native_lyrics_editor_readings",
     "native_track_columns",
     "native_playlist_sort",
     "native_new_playlist_where",
@@ -181,7 +179,8 @@ pub const NATIVE_KEYS: [&str; 74] = [
 /// whether it ran well enough here to retire the classic app (Windows), when it took over the
 /// Tauri app's look on this profile (D120), when the AI filter last checked its lists, and which
 /// picked app icon this computer's shortcuts were given.
-pub const NATIVE_INTERNAL_KEYS: [&str; 15] = [
+pub const NATIVE_INTERNAL_KEYS: [&str; 16] = [
+    "native_recap_seen",
     "native_ai_checked_at",
     "native_front",
     "native_exe",

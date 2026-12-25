@@ -792,11 +792,11 @@ fn list_face(
         div()
             .size(px(LIST_ART))
             .rounded(radius)
-            .bg(bg.blend(primary.opacity(0.1)))
+            .bg(bg.blend(theme.button_primary.opacity(0.1)))
             .flex()
             .items_center()
             .justify_center()
-            .child(icon("ListRestartIcon").size(px(20.)).text_color(primary))
+            .child(icon("ListRestartIcon").size(px(20.)).text_color(theme.button_primary))
             .into_any_element()
     } else {
         let song = SongItem { thumbnail: item.thumbnail.clone(), ..Default::default() };
@@ -931,11 +931,11 @@ fn face(
         div()
             .size(px(w))
             .rounded(radius)
-            .bg(bg.blend(primary.opacity(0.1)))
+            .bg(bg.blend(theme.button_primary.opacity(0.1)))
             .flex()
             .items_center()
             .justify_center()
-            .child(icon("ListRestartIcon").size(px(40.)).text_color(primary))
+            .child(icon("ListRestartIcon").size(px(40.)).text_color(theme.button_primary))
             .into_any_element()
     } else if w == h {
         let song = SongItem { thumbnail: item.thumbnail.clone(), ..Default::default() };
@@ -1418,11 +1418,11 @@ fn lead_face(
         _ if item.id == ON_REPEAT_ID => div()
             .size(px(side))
             .rounded(inner)
-            .bg(bg.blend(theme.primary.opacity(0.1)))
+            .bg(bg.blend(theme.button_primary.opacity(0.1)))
             .flex()
             .items_center()
             .justify_center()
-            .child(icon("ListRestartIcon").size(px(side * 0.4)).text_color(theme.primary))
+            .child(icon("ListRestartIcon").size(px(side * 0.4)).text_color(theme.button_primary))
             .into_any_element(),
         Some(art) => zoomed_cover(art, side, inner, 1. + 0.06 * look.zoom),
         None => cover(&song, side, inner, 400, cx),

@@ -1903,13 +1903,6 @@ fn mock(p: &theme::Palette, cx: &App) -> AnyElement {
                     .bg(p.muted_foreground.opacity(0.25)),
             )
     };
-    let hour = chrono::Timelike::hour(&chrono::Local::now());
-    let greeting = t(match hour {
-        0..5 => "home.good_night",
-        5..12 => "home.good_morning",
-        12..18 => "home.good_afternoon",
-        _ => "home.good_evening",
-    });
     div()
         .w(px(W))
         .h(px(W * 10. / 16.))
@@ -1967,7 +1960,7 @@ fn mock(p: &theme::Palette, cx: &App) -> AnyElement {
                                 .text_size(px(14.5))
                                 .line_height(px(16.))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .child(greeting),
+                                .child(t("home.top_picks")),
                         )
                         .child(
                             div().flex_none().flex().child(

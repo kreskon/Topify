@@ -107,16 +107,22 @@ impl Settings {
             // One channel, the native previews (D86): no beta row.
             Section::new(
                 "settings.sections.updates",
-                vec![
-                    self.update_row(cx),
-                    Row::new("settings.general.update_banner")
-                        .hint("settings.general.update_banner_hint")
-                        .tall()
-                        .control(self.flag("update_banner", true, cx, |_, on, cx| {
-                            updates::banner_switched(on, cx)
-                        })),
-                    back_row(cx),
-                ],
+                [
+                    Some(self.update_row(cx)),
+                    Some(
+                        Row::new("settings.general.update_banner")
+                            .hint("settings.general.update_banner_hint")
+                            .tall()
+                            .control(self.flag("update_banner", true, cx, |_, on, cx| {
+                                updates::banner_switched(on, cx)
+                            })),
+                    ),
+                    // A stable build takes the old app's place for good (`takeover`).
+                    crate::version().contains('-').then(|| back_row(cx)),
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
             ),
             Section::new(
                 "settings.sections.report",

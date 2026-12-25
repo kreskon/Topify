@@ -1905,11 +1905,15 @@ impl DetailPage {
             let mark = div()
                 .size(px(side))
                 .rounded(r)
-                .bg(primary.opacity(0.1))
+                .bg(cx.theme().button_primary.opacity(0.1))
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(icon("ListRestartIcon").size(px(side / 2.)).text_color(primary));
+                .child(
+                    icon("ListRestartIcon")
+                        .size(px(side / 2.))
+                        .text_color(cx.theme().button_primary),
+                );
             art_frame(r, mark, cx).into_any_element()
         } else {
             let song = SongItem {

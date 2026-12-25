@@ -460,7 +460,7 @@
 		"card_large": "Large",
 		"mood_chips": "Mood filters",
 		"mood_chips_desc": "The row of chips above the feed that narrows it to one mood or genre.",
-		"artwork_backdrop": "Artwork behind the greeting",
+		"artwork_backdrop": "Cover colors on Home",
 		"artwork_backdrop_desc": "Tint the header with the cover of whatever is playing.",
 		"sections": "Sections",
 		"sections_shown": "{shown} of {total} shown",

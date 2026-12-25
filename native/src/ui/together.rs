@@ -509,7 +509,11 @@ impl Together {
                         .flex_col()
                         .gap(px(6.))
                         .child(label(t("dialogs.listen_together.invite_code"), cx))
-                        .child(Input::new(&self.invite).font_family(mono.clone()))
+                        .child(
+                            Input::new(&self.invite)
+                                .rounded(theme::radius_4xl())
+                                .font_family(mono.clone()),
+                        )
                         .child(
                             div()
                                 .text_xs()
@@ -566,7 +570,12 @@ impl Together {
                                     .flex()
                                     .flex_col()
                                     .gap(px(6.))
-                                    .child(Input::new(&self.server).small().font_family(mono))
+                                    .child(
+                                        Input::new(&self.server)
+                                            .rounded(theme::radius_4xl())
+                                            .small()
+                                            .font_family(mono),
+                                    )
                                     .child(
                                         div()
                                             .flex()
@@ -601,7 +610,7 @@ impl Together {
                     .flex_col()
                     .gap(px(6.))
                     .child(label(t("dialogs.listen_together.your_name"), cx))
-                    .child(Input::new(&self.name)),
+                    .child(Input::new(&self.name).rounded(theme::radius_4xl())),
             )
             .child(form)
     }
