@@ -29,11 +29,14 @@ const NEW: &str = ".topify-new";
 const OLD: &str = ".topify-old";
 /// Set on the copy `relaunch` starts.
 const RELAUNCH: &str = "TOPIFY_RELAUNCH";
-/// The classic (Tauri) app's own channel: its latest release, under the bare `<os>-<arch>` keys.
+/// The last classic (Tauri) release, under the bare `<os>-<arch>` keys. By its tag: the Latest
+/// release's manifest offers this app to the classic one.
 const CLASSIC_MANIFEST: &str =
-    "https://github.com/kreskon/Topify/releases/latest/download/latest.json";
+    "https://github.com/kreskon/Topify/releases/download/v1.0.1/latest.json";
 /// The classic app's downloads, for a copy that cannot put it in its own place.
-pub const CLASSIC_PAGE: &str = "https://github.com/kreskon/Topify/releases/latest";
+pub const CLASSIC_PAGE: &str = "https://github.com/kreskon/Topify/releases/tag/v1.0.1";
+/// The setup starts this app with it when the classic app's updater ran the setup (installer.nsi).
+pub const FROM_CLASSIC: &str = "--from-classic";
 /// The shared row the classic app reads at its start to hand its launches to this app (D119):
 /// written by its Try the new Topify, deleted by Back to the classic app.
 pub const FRONT_KEY: &str = "native_front";

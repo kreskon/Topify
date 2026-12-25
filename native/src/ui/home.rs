@@ -812,9 +812,30 @@ impl HomePage {
     }
 
     /// The mood chips over the feed, which scrolls under them. They stay in sight, so another can
-    /// be picked from anywhere in the page.
-    fn header(&self, cx: &mut Context<Self>) -> Div {
-        div().w_full().flex_none().px_6().pt_4().pb_3().child(self.chips(cx))
+    /// be picked from anywhere in it. The wheel runs them sideways, and arrows show when they do not
+    /// all fit.
+    fn header(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let scroll = &self.chip_scroll;
+        cards::glide("chips", scroll, window, cx);
+        if !self.chips.is_empty() && scroll.bounds().size.width == px(0.) {
+            // How far they run is known once they are laid out.
+            window.request_animation_frame();
+        }
+        let (left, end) = (-f32::from(scroll.offset().x), f32::from(scroll.max_offset().x));
+        let arrows = (end > 0. && !self.chips.is_empty()).then(|| {
+            cards::arrows("chips", scroll, (left > 4., left < end - 4.), cx.entity_id(), cx)
+        });
+        div()
+            .w_full()
+            .flex_none()
+            .px_6()
+            .pt_4()
+            .pb_3()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(div().flex_1().min_w_0().child(self.chips(cx)))
+            .children(arrows)
     }
 
     /// The mood chips, tinted at rest and the primary when on (`chipClass`), or their skeletons
@@ -845,8 +866,8 @@ impl HomePage {
             .flex()
             .gap_2()
             .overflow_x_scroll()
-            .restrict_scroll_to_axis()
             .track_scroll(&self.chip_scroll)
+            .on_scroll_wheel(cx.listener(|_, _, _, cx| cx.notify()))
             .child(chip("chip-all".into(), t("common.all"), self.selected.is_none(), None))
             .children(self.chips.iter().enumerate().map(|(i, c)| {
                 let on = self.selected.as_deref() == Some(c.params.as_str());
@@ -1181,7 +1202,7 @@ impl Render for HomePage {
                 .min_h_0()
                 .w_full()
                 .pb(px(crate::ui::frame::PAGE_END));
-        let header = self.layout.chips.then(|| self.header(cx));
+        let header = self.layout.chips.then(|| self.header(window, cx));
         div().size_full().flex().flex_col().children(header).child(feed)
     }
 }

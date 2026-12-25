@@ -41,7 +41,7 @@ pub fn after_start(state: std::sync::Arc<topify_core::state::AppState>) {
         let db = &state.db;
         // The user pressed Update in the classic app: its pin and shortcuts must not open 1.x, which
         // would only offer the same update again.
-        let updated = std::env::args().any(|a| a == "--from-classic");
+        let updated = std::env::args().any(|a| a == crate::update::FROM_CLASSIC);
         let ran = db.get_setting(RAN_KEY).is_some();
         if !ran {
             db.set_setting(RAN_KEY, "1");

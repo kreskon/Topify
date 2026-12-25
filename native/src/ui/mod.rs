@@ -1237,6 +1237,8 @@ impl Shell {
             _subs: subs,
         };
         shell.show_page(window, cx);
+        // The song of the last run is there already: no change will ask for its lyrics.
+        shell.want_lyrics(cx);
         shell
     }
 

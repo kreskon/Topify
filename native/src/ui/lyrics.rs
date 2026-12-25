@@ -5,6 +5,7 @@
 //! frames: line-synced lyrics move once a line, and the rest of the time this re-renders on the
 //! ticks that change the line.
 
+mod card;
 mod footer;
 mod look;
 mod moves;
@@ -33,6 +34,7 @@ use super::{engine, Models, Panels};
 use crate::i18n::t;
 use crate::model::{NowLyrics, Playback};
 use crate::theme;
+pub(super) use card::{has_card, CardLyrics, HEIGHT as CARD_HEIGHT};
 pub(super) use look::Look;
 pub use moves::Anim;
 use moves::Clock;
@@ -435,6 +437,72 @@ impl Render for Run {
     }
 }
 
+/// Which run of words: its line and part, and how it is drawn now ([`Run`]).
+struct Part {
+    key: (usize, u8),
+    offset_ms: i64,
+    sung: bool,
+    glow: bool,
+    weight: FontWeight,
+    fade: Option<f64>,
+}
+
+/// A run of words: its own view while it can sweep or glow, kept in `runs` and noted in `used`, and
+/// plain text in the line's colour otherwise.
+#[allow(clippy::too_many_arguments)]
+fn swept<V: 'static>(
+    runs: &mut HashMap<(usize, u8), Entity<Run>>,
+    playback: &Entity<Playback>,
+    words: &[&LyricWord],
+    ms: f64,
+    part: Part,
+    ink: &Ink,
+    used: &mut Vec<(usize, u8)>,
+    cx: &mut Context<V>,
+) -> AnyElement {
+    let Part { key, offset_ms, sung, glow, weight, fade } = part;
+    if !glow {
+        // Not sung and not letting go of a glow: plain text in the line's colour.
+        return sweep::run(words, ms, sung, glow, weight, ink).into_any_element();
+    }
+    used.push(key);
+    let playback = playback.clone();
+    let prefs = cx.try_global::<Prefs>().copied().unwrap_or_default();
+    let words: Vec<LyricWord> = words.iter().map(|w| (*w).clone()).collect();
+    let run = runs.entry(key).or_insert_with(|| {
+        cx.new(|cx| {
+            // A seek inside the line, while the run sleeps between two words.
+            crate::model::on_tick(&playback, cx, |this: &mut Run, cx| {
+                if this.clock.stale(this.ms(cx)) {
+                    cx.notify();
+                }
+            })
+            .detach();
+            Run {
+                playback,
+                words: Vec::new(),
+                offset_ms,
+                sung,
+                glow,
+                weight,
+                fade,
+                prefs,
+                clock: Clock::default(),
+            }
+        })
+    });
+    run.update(cx, |r, cx| {
+        if (&r.words, r.offset_ms, r.sung, r.glow, r.weight, r.fade, r.prefs)
+            != (&words, offset_ms, sung, glow, weight, fade, prefs)
+        {
+            (r.words, r.offset_ms, r.sung, r.glow, r.weight, r.fade, r.prefs) =
+                (words, offset_ms, sung, glow, weight, fade, prefs);
+            cx.notify();
+        }
+    });
+    AnyView::from(run.clone()).into_any_element()
+}
+
 impl LyricsView {
     pub(super) fn new(
         state: Arc<AppState>,
@@ -506,46 +574,8 @@ impl LyricsView {
         used: &mut Vec<(usize, u8)>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if !glow {
-            // Not sung and not letting go of a glow: plain text in the line's colour.
-            return sweep::run(words, ms, sung, glow, weight, ink).into_any_element();
-        }
-        used.push(key);
-        let playback = self.playback.clone();
-        let prefs = *cx.global::<Prefs>();
-        let words: Vec<LyricWord> = words.iter().map(|w| (*w).clone()).collect();
-        let run = self.runs.entry(key).or_insert_with(|| {
-            cx.new(|cx| {
-                // A seek inside the line, while the run sleeps between two words.
-                crate::model::on_tick(&playback, cx, |this: &mut Run, cx| {
-                    if this.clock.stale(this.ms(cx)) {
-                        cx.notify();
-                    }
-                })
-                .detach();
-                Run {
-                    playback,
-                    words: Vec::new(),
-                    offset_ms,
-                    sung,
-                    glow,
-                    weight,
-                    fade,
-                    prefs,
-                    clock: Clock::default(),
-                }
-            })
-        });
-        run.update(cx, |r, cx| {
-            if (&r.words, r.offset_ms, r.sung, r.glow, r.weight, r.fade, r.prefs)
-                != (&words, offset_ms, sung, glow, weight, fade, prefs)
-            {
-                (r.words, r.offset_ms, r.sung, r.glow, r.weight, r.fade, r.prefs) =
-                    (words, offset_ms, sung, glow, weight, fade, prefs);
-                cx.notify();
-            }
-        });
-        AnyView::from(run.clone()).into_any_element()
+        let part = Part { key, offset_ms, sung, glow, weight, fade };
+        swept(&mut self.runs, &self.playback, words, ms, part, ink, used, cx)
     }
 
     /// Renders this view again when the next line starts or comes up to be scrolled to, or a

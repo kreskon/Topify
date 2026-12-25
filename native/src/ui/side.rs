@@ -26,8 +26,6 @@ use crate::theme;
 /// Kept open or shut between runs.
 pub(super) const KEY: &str = "native_now_side";
 const PAD: f32 = 16.;
-/// Lines of the lyrics' card: the one sung and the next ones.
-const LINES: usize = 5;
 
 pub(super) struct NowSide {
     state: Arc<AppState>,
@@ -35,8 +33,10 @@ pub(super) struct NowSide {
     queue: Entity<Queue>,
     panels: Entity<Panels>,
     lyrics: Entity<NowLyrics>,
-    /// The song and the line drawn, so a position tick redraws nothing.
-    drawn: (Option<String>, isize),
+    /// The lyrics' card: its own view, so a sweep redraws it alone.
+    words: Entity<lyrics::CardLyrics>,
+    /// The song drawn, so a position tick redraws nothing.
+    drawn: Option<String>,
     scroll: ScrollHandle,
 }
 
@@ -49,12 +49,9 @@ impl NowSide {
     ) -> Self {
         cx.observe(&models.playback, |this: &mut Self, _, cx| {
             let song = this.playback.read(cx).now.as_ref().map(|s| s.video_id.clone());
-            let at = lyrics::sung(this.lyrics.read(cx), this.playback.read(cx));
-            if song != this.drawn.0 {
+            if song != this.drawn {
                 this.scroll.set_offset(Default::default());
-            }
-            if (&song, at) != (&this.drawn.0, this.drawn.1) {
-                this.drawn = (song, at);
+                this.drawn = song;
                 cx.notify();
             }
         })
@@ -68,7 +65,8 @@ impl NowSide {
             queue: models.queue.clone(),
             panels,
             lyrics: models.lyrics.clone(),
-            drawn: (None, -1),
+            words: cx.new(|cx| lyrics::CardLyrics::new(models, cx)),
+            drawn: None,
             scroll: ScrollHandle::new(),
         }
     }
@@ -127,33 +125,6 @@ impl NowSide {
                     ),
             )
             .child(body)
-    }
-
-    /// The line being sung, lit, with the next ones; the first ones before the song gets to any.
-    fn lines(&self, cx: &App) -> Option<Div> {
-        let (l, pb) = (self.lyrics.read(cx), self.playback.read(cx));
-        let now = pb.now.as_ref()?;
-        let ly = l.lyrics.as_deref().filter(|ly| l.id == now.video_id && !ly.instrumental)?;
-        let at = lyrics::sung(l, pb);
-        let (fg, muted) = (cx.theme().foreground, cx.theme().muted_foreground);
-        let shown: Vec<_> = ly
-            .lines
-            .iter()
-            .enumerate()
-            .skip(at.max(0) as usize)
-            .filter(|(_, l)| !l.text.trim().is_empty())
-            .take(LINES)
-            .map(|(i, l)| {
-                let lit = at < 0 || i as isize == at;
-                div()
-                    .text_size(px(17.))
-                    .line_height(gpui::relative(1.3))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(if lit { fg } else { muted.opacity(0.75) })
-                    .child(l.text.clone())
-            })
-            .collect();
-        (!shown.is_empty()).then(|| div().flex().flex_col().gap_1p5().children(shown))
     }
 }
 
@@ -290,9 +261,11 @@ impl Render for NowSide {
             })
             .child(more);
 
-        let lyrics = self
-            .lines(cx)
-            .map(|l| self.card("side-lyrics", t("player.lyrics"), Panels::open_words, l, cx));
+        let lyrics = lyrics::has_card(self.lyrics.read(cx), self.playback.read(cx)).then(|| {
+            let size = gpui::StyleRefinement::default().w_full().h(px(lyrics::CARD_HEIGHT));
+            let words = div().child(gpui::AnyView::from(self.words.clone()).cached(size));
+            self.card("side-lyrics", t("player.lyrics"), Panels::open_words, words, cx)
+        });
         let next = next.map(|s| {
             let row = self.next(next_at, &s, cx);
             self.card("side-queue", t("player.up_next"), Panels::toggle_queue, row, cx)

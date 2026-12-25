@@ -1711,6 +1711,8 @@ impl Sidebar {
         let (open, menu_item, me) = (item.clone(), item.clone(), cx.entity().downgrade());
         let bg = wash.opacity(if here { 1. } else { hover.t });
 
+        // Folded, a cover only darkens: under the pointer, on its own page, and most while it plays.
+        let shade = (0.6 * lit).max(if here { 0.4 } else { 0.25 * hover.t });
         let row = if self.rail {
             div()
                 .id(el)
@@ -1719,28 +1721,25 @@ impl Sidebar {
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(
-                    div()
-                        .relative()
-                        .flex_none()
-                        .size(px(46.))
-                        .rounded(crate::theme::radius_md())
-                        .bg(bg)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(art)
-                        .when(lit > 0., |d| {
-                            d.child(
-                                div()
-                                    .absolute()
-                                    .inset(px(1.))
-                                    .rounded(crate::theme::radius_md())
-                                    .border_2()
-                                    .border_color(primary.opacity(lit)),
-                            )
-                        }),
-                )
+                .child(div().relative().flex_none().size(px(40.)).child(art).when(
+                    shade > 0.,
+                    |d| {
+                        d.child(
+                            div()
+                                .absolute()
+                                .inset_0()
+                                .rounded(if round { px(20.) } else { radius })
+                                .bg(gpui::black().opacity(shade))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .when(lit > 0., |d| {
+                                    let speaker = icon("VolumeHighIcon").size(px(18.));
+                                    d.child(speaker.text_color(gpui::white()).opacity(lit))
+                                }),
+                        )
+                    },
+                ))
                 .tooltip({
                     let title = SharedString::from(item.title.clone());
                     move |window, cx| Tooltip::new(title.clone()).build(window, cx)

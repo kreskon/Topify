@@ -1336,27 +1336,7 @@ pub fn seeded_shelf(
     let (can_left, can_right) = (left > 4., left < end - 4.);
     // A shelf that fits its width has nothing to page through: no arrows at all.
     if end > 0. {
-        let theme = cx.theme();
-        let (fg, muted) = (theme.foreground, theme.muted_foreground);
-        let arrow = |dir: f32| {
-            let (scroll, key) = (scroll.clone(), key.to_owned());
-            let (id, name, label) = if dir < 0. {
-                ("left", "ArrowLeft01Icon", "a11y.scroll_left")
-            } else {
-                ("right", "ArrowRight01Icon", "a11y.scroll_right")
-            };
-            let on = if dir < 0. { can_left } else { can_right };
-            let ink = if on { fg } else { muted.opacity(0.4) };
-            icon_button(format!("{key}-{id}"), name, 18., t(label), ink, cx, move |_, _, cx| {
-                // About a screen of it, as the web's `page` (90% of the row).
-                let from = -f32::from(scroll.offset().x);
-                let by = f32::from(scroll.bounds().size.width) * 0.9;
-                let to = (from + dir * by).clamp(0., f32::from(scroll.max_offset().x));
-                GLIDES.with_borrow_mut(|g| g.insert(key.clone(), (from, to, Instant::now())));
-                cx.notify(page);
-            })
-        };
-        head = head.child(div().flex_none().flex().child(arrow(-1.)).child(arrow(1.)));
+        head = head.child(arrows(key, scroll, (can_left, can_right), page, cx));
     }
     if let Some(more) = more {
         let muted = cx.theme().muted_foreground;
@@ -1430,6 +1410,37 @@ pub fn seeded_shelf(
     div().flex().flex_col().child(head).child(row)
 }
 
+/// The two arrows that page a row sideways: `on` is whether there is more on each side.
+pub fn arrows(
+    key: &str,
+    scroll: &ScrollHandle,
+    (can_left, can_right): (bool, bool),
+    page: gpui::EntityId,
+    cx: &App,
+) -> Div {
+    let theme = cx.theme();
+    let (fg, muted) = (theme.foreground, theme.muted_foreground);
+    let arrow = |dir: f32| {
+        let (scroll, key) = (scroll.clone(), key.to_owned());
+        let (id, name, label) = if dir < 0. {
+            ("left", "ArrowLeft01Icon", "a11y.scroll_left")
+        } else {
+            ("right", "ArrowRight01Icon", "a11y.scroll_right")
+        };
+        let on = if dir < 0. { can_left } else { can_right };
+        let ink = if on { fg } else { muted.opacity(0.4) };
+        icon_button(format!("{key}-{id}"), name, 18., t(label), ink, cx, move |_, _, cx| {
+            // About a screen of it, as the web's `page` (90% of the row).
+            let from = -f32::from(scroll.offset().x);
+            let by = f32::from(scroll.bounds().size.width) * 0.9;
+            let to = (from + dir * by).clamp(0., f32::from(scroll.max_offset().x));
+            GLIDES.with_borrow_mut(|g| g.insert(key.clone(), (from, to, Instant::now())));
+            cx.notify(page);
+        })
+    };
+    div().flex_none().flex().child(arrow(-1.)).child(arrow(1.))
+}
+
 /// A card's round Play.
 const PLAY: f32 = 44.;
 /// The page's side margin, which a shelf's heading and its first card keep.
@@ -1450,7 +1461,7 @@ thread_local! {
 }
 
 /// Moves shelf `key`'s row along its glide, if it has one, and keeps frames coming until it lands.
-fn glide(key: &str, scroll: &ScrollHandle, window: &mut Window, cx: &App) {
+pub fn glide(key: &str, scroll: &ScrollHandle, window: &mut Window, cx: &App) {
     let Some((from, to, since)) = GLIDES.with_borrow(|g| g.get(key).copied()) else { return };
     let p =
         if motion::still(cx) { 1. } else { since.elapsed().as_secs_f32() / GLIDE.as_secs_f32() };

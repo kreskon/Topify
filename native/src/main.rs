@@ -120,7 +120,11 @@ fn main() {
     // First: a running copy of either app owns the profile, and gets this launch instead.
     // `TOPIFY_MULTI=1` lifts the guard, as in the Tauri app (pair it with another XDG_DATA_HOME).
     let _instance = match std::env::var_os("TOPIFY_MULTI") {
-        Some(_) => None,
+        Some(_) => {
+            #[cfg(windows)]
+            single_instance::open_window(tx.clone(), "multi");
+            None
+        }
         None => match single_instance::claim(tx.clone()) {
             Ok(held) => Some(held),
             Err(single_instance::Taken) => return,
@@ -140,7 +144,7 @@ fn main() {
         std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
     autostart::note_launch(&args);
     // The login entry's flag is no link either: handed on, it would bring the window up.
-    args.retain(|a| a != autostart::ARG);
+    args.retain(|a| a != autostart::ARG && a != update::FROM_CLASSIC);
     if !update::relaunched() {
         // A `--hotkey` that found the app closed only starts it: its action is no link.
         if topify_core::hotkeys::hotkey_arg(&args).is_none() && !args.is_empty() {
@@ -167,8 +171,7 @@ fn main() {
 
     let front = host::App::new(front::NativeFront(tx.clone()));
     // Windows' media session (SMTC) hangs on a window, and the main one is not up yet and goes
-    // with close-to-tray and the mini player. The guard's hidden window lasts as long as the app;
-    // without it (`TOPIFY_MULTI`) there is no media session.
+    // with close-to-tray and the mini player. The guard's hidden window lasts as long as the app.
     #[cfg(windows)]
     let hwnd = single_instance::window();
     #[cfg(not(windows))]
@@ -405,6 +408,14 @@ mod single_instance {
             eprintln!("single-instance guard unavailable: error {err}");
             return Ok(());
         }
+        open_window(tx, "siw");
+        Ok(())
+    }
+
+    /// The hidden window, titled by `name`: launches look for the guard's "siw" and no other.
+    pub fn open_window(tx: UnboundedSender<Msg>, name: &str) {
+        let class = wide(format!("{ID}-sic"));
+        let title = wide(format!("{ID}-{name}"));
         let _ = TX.set(tx);
         let (ready, created) = std::sync::mpsc::channel();
         // Its own thread and message loop, so a handoff never waits on GPUI's. A top-level window,
@@ -448,7 +459,6 @@ mod single_instance {
         // The Tauri app, launched before the window exists, finds the mutex but no window and
         // starts anyway: the profile is not opened until the window is there.
         let _ = created.recv();
-        Ok(())
     }
 
     unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
