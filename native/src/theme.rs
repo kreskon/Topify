@@ -302,6 +302,13 @@ pub(crate) fn face(value: &str) -> Option<&'static str> {
     FACES.iter().find(|(css, _)| *css == first).map(|(_, ours)| *ours)
 }
 
+/// A bundled face as the CSS stack a theme file names it by; None for any other.
+pub fn face_css(family: &str) -> Option<String> {
+    let kind = if family.contains("Mono") { "monospace" } else { "sans-serif" };
+    let (css, _) = FACES.iter().find(|(_, ours)| *ours == family)?;
+    Some(format!("'{css}', {kind}"))
+}
+
 macro_rules! fonts {
     ($($file:literal),* $(,)?) => {
         [$(Cow::Borrowed(include_bytes!(concat!("../assets/fonts/", $file)).as_slice())),*]
@@ -335,6 +342,11 @@ const SEMIBOLD: [(&str, &[u8]); 10] = [
     ("JetBrains Mono", include_bytes!("../assets/fonts/JetBrainsMono-600.ttf")),
     ("Google Sans", include_bytes!("../assets/fonts/GoogleSans-600.ttf")),
 ];
+
+/// A bundled family's bold face, as the file has it.
+pub fn bold_face(family: &str) -> Option<&'static [u8]> {
+    BOLD.iter().find(|(name, _)| *name == family).map(|(_, bytes)| *bytes)
+}
 
 /// The bundled faces of a weight, in the order a script the first one lacks falls back through.
 fn outline_faces(weight: gpui::FontWeight) -> &'static [(&'static str, &'static [u8])] {

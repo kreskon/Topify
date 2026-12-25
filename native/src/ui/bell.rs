@@ -502,8 +502,8 @@ pub(super) fn button_with_card(window: &mut Window, cx: &mut App) -> impl IntoEl
             .items_center()
             .justify_center()
             .rounded_full()
-            .bg(theme.primary)
-            .text_color(theme.primary_foreground)
+            .bg(theme.button_primary)
+            .text_color(theme.button_primary_foreground)
             .text_size(px(10.))
             .font_weight(FontWeight::BOLD)
             .opacity(shown)
@@ -574,8 +574,8 @@ fn card(bell: &Entity<Bell>, window: &mut Window, cx: &mut App) -> AnyElement {
             .flex_none()
             .px_2()
             .rounded(theme::radius_4xl())
-            .bg(theme.primary.opacity(0.14))
-            .text_color(theme.primary)
+            .bg(theme.button_primary.opacity(0.14))
+            .text_color(theme.button_primary)
             .text_size(px(11.))
             .font_weight(FontWeight::SEMIBOLD)
             .child(tf("notifications.unread", &[("count", &lit.len().to_string())]))
@@ -712,7 +712,7 @@ fn entry(
     cx: &App,
 ) -> AnyElement {
     let theme = cx.theme();
-    let (muted, primary) = (theme.muted_foreground, theme.primary);
+    let (muted, primary) = (theme.muted_foreground, theme.button_primary);
     let line =
         |s: String| div().min_w_0().truncate().text_sm().font_weight(FontWeight::MEDIUM).child(s);
     let detail = |s: String| div().text_xs().line_clamp(2).text_color(muted).child(s);
@@ -826,7 +826,7 @@ fn row(
     cx: &App,
 ) -> AnyElement {
     let theme = cx.theme();
-    let (muted, primary, accent) = (theme.muted_foreground, theme.primary, theme.accent);
+    let (muted, primary, accent) = (theme.muted_foreground, theme.button_primary, theme.accent);
     let radius = theme::radius_lg();
     let stamp = at.map(|at| ago(at, now, dates));
     motion::hovered(("home-bell-row", ix), move |h, _, cx| {

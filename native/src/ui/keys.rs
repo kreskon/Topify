@@ -150,6 +150,24 @@ pub(super) fn init(shell: WeakEntity<Shell>, cx: &mut App) -> gpui::Subscription
             return;
         }
         let typing = ev.context_stack.iter().any(|c| c.contains("Input"));
+        // The Recap's story has the arrows and Escape, unless a dialog is over it.
+        if let Some(recap) = super::stats::recap::showing(cx) {
+            let step = match ev.keystroke.key.as_str() {
+                "right" | "pagedown" => Some(1),
+                "left" | "pageup" => Some(-1),
+                "escape" => Some(0),
+                _ => None,
+            };
+            let plain = !ev.keystroke.modifiers.modified() && !typing;
+            if let Some(by) = step.filter(|_| plain && !window.has_active_dialog(cx)) {
+                cx.stop_propagation();
+                match by {
+                    0 => super::stats::recap::close(cx),
+                    by => recap.update(cx, |r, cx| r.step(by, cx)),
+                }
+                return;
+            }
+        }
         let owned = !cx
             .key_bindings()
             .borrow()

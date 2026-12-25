@@ -145,7 +145,7 @@ impl NewPlaylist {
         };
         motion::hovered(("where", device as usize), move |h, _, cx| {
             let theme = cx.theme();
-            let (muted, primary) = (theme.muted_foreground, theme.primary);
+            let (muted, primary) = (theme.muted_foreground, theme.button_primary);
             let fill = if on { primary.opacity(0.05) } else { theme.transparent };
             let card = div()
                 .id(("where", device as usize))

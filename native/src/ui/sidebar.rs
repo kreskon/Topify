@@ -1019,21 +1019,11 @@ impl Sidebar {
             window,
             cx,
         );
-        let grow = motion::follow(
-            motion::key(id.clone(), "bar"),
-            active,
-            Duration::from_millis(200),
-            motion::enter(cx),
-            false,
-            window,
-            cx,
-        );
         let hover = motion::Hover::new(&el, window, cx);
         let material = crate::theme::extra(cx).material;
         let mut squeeze = None;
         let theme = cx.theme();
-        let (primary, fg, wash) =
-            (theme.primary, theme.sidebar_foreground, theme.sidebar_accent.opacity(0.5));
+        let (fg, wash) = (theme.sidebar_foreground, theme.sidebar_accent.opacity(0.5));
         // Material You lights the page's item as a secondary pill, with no bar beside it.
         // `a[data-nav-item]`: 18px round, squeezing to 12 under a press.
         let (fill, ink, radius) = if material {
@@ -1050,11 +1040,10 @@ impl Sidebar {
             let theme = cx.theme();
             (theme.secondary, theme.secondary_foreground, px(motion::lerp(18., 12., t)))
         } else {
-            (primary.opacity(0.1), primary, crate::theme::radius_lg())
+            (theme.sidebar_accent, fg, crate::theme::radius_lg())
         };
         let h = hover.t * (1. - lit);
         let color = motion::mix(motion::mix(fg.opacity(0.7), fg, h), ink, lit);
-        let scale = if motion::still(cx) { 1. } else { motion::lerp(0.4, 1., grow) };
         let rail = self.rail;
         let item = div()
             .id(el)
@@ -1073,19 +1062,6 @@ impl Sidebar {
             .bg(fill.opacity(lit))
             .when(h > 0., |d| {
                 d.child(div().absolute().inset_0().rounded(radius).bg(wash).opacity(h))
-            })
-            .when(grow > 0. && !material, |d| {
-                d.child(
-                    div().absolute().left_0().top_0().bottom_0().flex().items_center().child(
-                        div()
-                            .h(px(20. * scale))
-                            .w(px(4. * scale))
-                            .rounded_tr_full()
-                            .rounded_br_full()
-                            .bg(primary)
-                            .opacity(grow),
-                    ),
-                )
             })
             .on_click(cx.listener(move |this, _, window, cx| match link.page() {
                 Some(page) => {

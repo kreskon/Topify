@@ -727,7 +727,7 @@ fn same_shape(a: &Shape, b: &Shape) -> bool {
 
 fn title(board: &Entity<Board>, cx: &App) -> AnyElement {
     let theme = cx.theme();
-    let (primary, muted) = (theme.primary, theme.muted_foreground);
+    let (primary, muted) = (theme.button_primary, theme.muted_foreground);
     let turn = board.downgrade();
     div()
         .flex()
@@ -824,7 +824,7 @@ fn foot(board: &Entity<Board>, cx: &App) -> AnyElement {
                 .child(
                     button("eq-original")
                         .custom(ghost(theme.foreground, cx))
-                        .when(original, |b| b.bg(theme.primary.opacity(0.25)))
+                        .when(original, |b| b.bg(theme.button_primary.opacity(0.25)))
                         .icon(Icon::new(Hi("EarIcon")))
                         .label(t("dialogs.equalizer.original"))
                         .tooltip(t("dialogs.equalizer.original_hint"))
@@ -1018,7 +1018,7 @@ impl Board {
                         .px_1p5()
                         .rounded_full()
                         // A wash and not the accent as text, which is dim on a dark card.
-                        .when(picked, |d| d.bg(theme.primary.opacity(0.25)))
+                        .when(picked, |d| d.bg(theme.button_primary.opacity(0.25)))
                         .text_xs()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(ink)
@@ -1063,7 +1063,7 @@ impl Board {
         let card = theme::extra(cx).card;
         let ink = Ink {
             // Off, the graph is there to be read and taken hold of, but it is not what is heard.
-            accent: motion::mix(theme.muted_foreground.opacity(0.7), theme.primary, lit),
+            accent: motion::mix(theme.muted_foreground.opacity(0.7), theme.button_primary, lit),
             text: theme.foreground,
             card: Hsla { a: 1., ..card },
         };
@@ -1255,7 +1255,7 @@ impl Board {
     /// The kinds, the way back, and the headphones.
     fn tools(&self, cx: &mut Context<Self>) -> Div {
         let theme = cx.theme();
-        let (fg, muted, primary) = (theme.foreground, theme.muted_foreground, theme.primary);
+        let (fg, muted, primary) = (theme.foreground, theme.muted_foreground, theme.button_primary);
         let step = |id: &'static str, mark, key: &str, some: bool| {
             icon_button(
                 id,
@@ -1500,7 +1500,7 @@ impl Board {
         };
         if self.naming {
             return tile(div())
-                .border_color(theme.primary)
+                .border_color(theme.button_primary)
                 // Escape backs out of the name, not out of the dialog.
                 .capture_action(cx.listener(|this, _: &Escape, _, cx| {
                     cx.stop_propagation();
@@ -1529,7 +1529,7 @@ impl Board {
                                 "Tick02Icon",
                                 14.,
                                 t("common.save"),
-                                theme.primary,
+                                theme.button_primary,
                                 cx,
                                 cx.listener(|this, _, _, cx| this.save(cx)),
                             )
@@ -1749,8 +1749,8 @@ impl Render for Board {
         self.catch_up();
         self.sync(window, cx);
         // The dialog's width less its padding, as the kit caps it: 16 px clear of the window, and
-        // 16 px inside.
-        let w = f32::from(window.viewport_size().width - px(32.)).min(WIDTH) - 32.;
+        // 24 px inside.
+        let w = f32::from(window.viewport_size().width - px(32.)).min(WIDTH) - 48.;
         let cols = (((w + 8.) / (TILE_MIN + 8.)) as u16).clamp(3, 6);
         let muted = cx.theme().muted_foreground;
         let graph = self.graph(window, cx);

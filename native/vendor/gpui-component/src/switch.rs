@@ -182,7 +182,8 @@ impl RenderOnce for Switch {
         let checked_bg = self
             .color
             .map(Background::from)
-            .unwrap_or(cx.theme().tokens.primary.into());
+            // LIMUSIC: a main button's fill, as the app keeps its accent for playback.
+            .unwrap_or(cx.theme().tokens.button_primary.into());
         let unchecked_bg: Background = cx.theme().tokens.switch.into();
         // GPUI's element opacity multiplies each primitive's alpha instead of
         // compositing the subtree as one group, so fading the whole control
@@ -245,9 +246,9 @@ impl RenderOnce for Switch {
                 let side = lerp(lerp(14., 17., p), lerp(18., 20., p), t);
                 // Its centre inside the border (an absolute child starts there): 40x22.
                 let x = lerp(11., 29., t) - side / 2.;
-                let fill = self.color.unwrap_or(theme.primary).mix_oklab(theme.muted, t);
-                let ring = theme.primary.mix_oklab(outline, t);
-                let knob = theme.primary_foreground.mix_oklab(outline, t);
+                let fill = self.color.unwrap_or(theme.button_primary).mix_oklab(theme.muted, t);
+                let ring = theme.button_primary.mix_oklab(outline, t);
+                let knob = theme.button_primary_foreground.mix_oklab(outline, t);
                 (press, fill, ring, knob, side, x)
             });
 

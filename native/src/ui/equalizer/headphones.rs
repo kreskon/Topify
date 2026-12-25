@@ -147,7 +147,7 @@ impl Picker {
         let name = self.all.as_ref().map(|a| a.name(row).to_owned()).unwrap_or_default();
         let plugged = self.worn.contains(&row);
         let theme = cx.theme();
-        let (fg, muted, primary) = (theme.foreground, theme.muted_foreground, theme.primary);
+        let (fg, muted, primary) = (theme.foreground, theme.muted_foreground, theme.button_primary);
         div()
             .id(ElementId::NamedInteger("eq-pair".into(), row as u64))
             .w_full()
@@ -179,7 +179,7 @@ impl Picker {
     fn wearing(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let name = self.board.upgrade()?.read(cx).eq.headphones.as_ref()?.name.clone();
         let theme = cx.theme();
-        let (muted, primary) = (theme.muted_foreground, theme.primary);
+        let (muted, primary) = (theme.muted_foreground, theme.button_primary);
         Some(
             div()
                 .flex()
@@ -232,7 +232,7 @@ impl Render for Picker {
         let shown =
             motion::arrive("eq-pairs", count > 0, motion::fast(cx), &motion::enter(cx), window, cx);
         let theme = cx.theme();
-        let (muted, border, primary) = (theme.muted_foreground, theme.border, theme.primary);
+        let (muted, border, primary) = (theme.muted_foreground, theme.border, theme.button_primary);
         let list = if self.all.is_some() && self.rows.is_empty() {
             div()
                 .size_full()

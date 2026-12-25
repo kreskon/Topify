@@ -1999,11 +1999,11 @@ fn mosaic(songs: &[SongItem], icon_name: &str, cx: &App) -> AnyElement {
             .size(px(side))
             .flex_none()
             .rounded(r)
-            .bg(theme.primary.opacity(0.1))
+            .bg(theme.button_primary.opacity(0.1))
             .flex()
             .items_center()
             .justify_center()
-            .child(icon(icon_name).size_10().text_color(theme.primary))
+            .child(icon(icon_name).size_10().text_color(theme.button_primary))
             .into_any_element(),
         [one, _, _] | [one, _] | [one] => div()
             .flex_none()
@@ -2283,7 +2283,7 @@ fn nudge_card(cx: &App) -> AnyElement {
 
 fn nudge_face(lit: f32, cx: &App) -> gpui::Stateful<gpui::Div> {
     let theme = cx.theme();
-    let (primary, muted, border) = (theme.primary, theme.muted_foreground, theme.border);
+    let (primary, muted, border) = (theme.button_primary, theme.muted_foreground, theme.border);
     let r = theme::radius_2xl();
     div()
         .id("lib-nudge-card")

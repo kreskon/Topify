@@ -206,7 +206,8 @@ impl Settings {
             let view = view.clone();
             motion::hovered(("settings-lang-tile", i), move |h, _, cx| {
                 let theme = cx.theme();
-                let (primary, muted, wash) = (theme.primary, theme.muted_foreground, theme.muted);
+                let (primary, muted, wash) =
+                    (theme.button_primary, theme.muted_foreground, theme.muted);
                 let el = div()
                     .id(("settings-lang-tile", i))
                     .flex()

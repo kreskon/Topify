@@ -21,7 +21,7 @@ impl Settings {
     pub(super) fn about(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Vec<Section> {
         let version = crate::version();
         let theme = cx.theme();
-        let (primary, muted, border) = (theme.primary, theme.muted_foreground, theme.border);
+        let (primary, muted, border) = (theme.button_primary, theme.muted_foreground, theme.border);
         let hero = div()
             .rounded(theme::radius_xl())
             .border_1()

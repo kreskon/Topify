@@ -5,6 +5,8 @@
 //! Rust counts (`topify_core::stats`); this owns the calendar, the system's local one, as
 //! `stats.ts` does for the web. Its functions are at the bottom, with `stats.check.ts`'s cases.
 
+pub(in crate::ui) mod recap;
+
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::f32::consts::TAU;
@@ -421,8 +423,11 @@ impl StatsPage {
             tile("UserMultipleIcon", t("common.artists"), s.artists.to_string(), None, cx),
             tile("FireIcon", t("stats.streak"), s.streak.to_string(), best, cx),
         ]);
-        // No Recap banner: the Recap is not ported (D96).
-        col.child(total).child(line).child(tiles).into_any_element()
+        col.children(recap::offer::banner())
+            .child(total)
+            .child(line)
+            .child(tiles)
+            .into_any_element()
     }
 
     fn tops(&self, s: &Stats, vw: f32, cx: &mut Context<Self>) -> AnyElement {
@@ -620,7 +625,7 @@ pub(super) fn query(st: &AppState, since: i64) -> Stats {
 /// A number tile: its icon and label over the figure, a hint beside it.
 fn tile(mark: &'static str, label: String, value: String, hint: Option<String>, cx: &App) -> Div {
     let theme = cx.theme();
-    let (muted, primary, fg) = (theme.muted_foreground, theme.primary, theme.foreground);
+    let (muted, fg) = (theme.muted_foreground, theme.foreground);
     div()
         .min_w_0()
         .rounded(theme::radius_2xl())
@@ -634,7 +639,7 @@ fn tile(mark: &'static str, label: String, value: String, hint: Option<String>, 
                 .text_xs()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(muted)
-                .child(icon(mark).size_4().text_color(primary.opacity(0.7)))
+                .child(icon(mark).size_4().text_color(muted))
                 .child(div().min_w_0().truncate().child(label)),
         )
         .child(
@@ -681,7 +686,7 @@ fn facts() -> Div {
 /// Nothing counted yet: say what this page becomes, rather than a wall of zeros.
 fn empty(cx: &App) -> AnyElement {
     let theme = cx.theme();
-    let (muted, primary) = (theme.muted_foreground, theme.primary);
+    let (muted, primary) = (theme.muted_foreground, theme.button_primary);
     div()
         .w_full()
         .px_6()
@@ -1157,7 +1162,7 @@ fn dayparts_panel(hours: &[i64], dates: &Dates, cx: &App) -> Div {
                 .gap_2()
                 .text_sm()
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(icon(p.icon).size_4().text_color(primary))
+                .child(icon(p.icon).size_4().text_color(muted))
                 .child(t(p.persona)),
         )
         .child(div().mt_1().text_xs().text_color(muted).child(tf(

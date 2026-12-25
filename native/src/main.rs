@@ -22,6 +22,7 @@ mod takeover;
 #[cfg(windows)]
 mod taskbar;
 mod theme;
+mod themes;
 mod tray;
 mod ui;
 mod update;

@@ -209,7 +209,7 @@ impl Offer {
 
     /// What the link is, over the link itself: the row that opens it, or the heading of its rows.
     pub(super) fn face(&self, tile: f32, cx: &App) -> [AnyElement; 2] {
-        let (primary, muted) = (cx.theme().primary, cx.theme().muted_foreground);
+        let (primary, muted) = (cx.theme().button_primary, cx.theme().muted_foreground);
         let title = t(if self.copied && self.hows == [How::Open] {
             "dialogs.link.open_copied"
         } else {

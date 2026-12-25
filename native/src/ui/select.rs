@@ -150,7 +150,7 @@ pub(super) fn toggle_button(
     cx: &App,
 ) -> Button {
     let theme = cx.theme();
-    let color = if on { theme.primary } else { theme.muted_foreground };
+    let color = if on { theme.foreground } else { theme.muted_foreground };
     let label = t(if on { "selection.exit" } else { "selection.enter" });
     icon_button(id, "CursorMagicSelection04Icon", 20., label, color, cx, move |_, _, cx| {
         let _ = page.update(cx, |page, cx| page.set_selecting(!on, cx));
@@ -468,9 +468,9 @@ pub(super) fn check(on: f32, cx: &App) -> AnyElement {
             d.child(empty.opacity(1. - on))
         })
         .when(on > 0., |d| {
-            let mark = icon("Tick02Icon").size(px(14.)).text_color(theme.primary_foreground);
+            let mark = icon("Tick02Icon").size(px(14.)).text_color(theme.button_primary_foreground);
             let mark = div().absolute().top(px(1.)).left(px(1.)).h(px(14.)).child(mark);
-            d.child(square().bg(theme.primary).opacity(on))
+            d.child(square().bg(theme.button_primary).opacity(on))
                 .child(mark.w(px(14. * on)).overflow_hidden())
         })
         .into_any_element()

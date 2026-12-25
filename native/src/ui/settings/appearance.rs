@@ -35,6 +35,7 @@ use crate::appicon;
 use crate::i18n::{t, tf};
 use crate::model::{HIDE_LIKED_KEY, HIDE_REPEAT_KEY};
 use crate::theme::{self, hsv_rgb, rgb_hsv, Custom};
+use crate::themes::{self, UserTheme};
 
 const MODES: [(&str, &str, &str); 3] = [
     ("light", "settings.themes.mode_light", "Sun01Icon"),
@@ -105,6 +106,8 @@ pub(super) struct Look {
     square: Rc<Cell<Bounds<Pixels>>>,
     draft: Draft,
     fonts: [FontRow; 2],
+    /// The name of the user's theme in use.
+    theme_name: Entity<InputState>,
     font_open: Option<usize>,
     /// The system's families, read the first time a typed face needs checking.
     installed: Option<Rc<Vec<String>>>,
@@ -132,7 +135,14 @@ impl Look {
             FontRow { input, custom, typed: 0 }
         };
         let fonts = [font(&custom.sans), font(&custom.heading)];
+        let theme_name = cx.new(|cx| {
+            let mut s = InputState::new(window, cx).placeholder(t_default());
+            let store = themes::load(&state.db);
+            s.set_value(store.active().map(|t| t.name.clone()).unwrap_or_default(), window, cx);
+            s
+        });
         Look {
+            theme_name,
             tint,
             radius,
             hue,
@@ -153,6 +163,13 @@ impl Look {
         cx: &mut Context<Settings>,
     ) -> Vec<Subscription> {
         let mut subs = vec![
+            cx.subscribe(&self.theme_name, |this: &mut Settings, input, ev: &InputEvent, cx| {
+                let store = themes::load(&this.state.db);
+                let (InputEvent::Change, Some(id)) = (ev, &store.active) else { return };
+                let name = input.read(cx).value().to_string();
+                themes::save(&this.state.db, &themes::rename(&store, id, &name));
+                cx.notify();
+            }),
             cx.subscribe_in(
                 &self.tint,
                 window,
@@ -220,6 +237,7 @@ impl Look {
                             return;
                         }
                         st.db.set_setting(FONT_ROWS[i].0, &name);
+                        themes::follow(&st.db);
                         cx.update(|cx| theme::apply_saved(&st.db, cx));
                         let _ = this.update(cx, |_, cx| cx.notify());
                     })
@@ -251,7 +269,8 @@ impl Look {
 
     /// Whether one of this tab's fields has the keyboard.
     pub fn typing(&self, window: &Window, cx: &App) -> bool {
-        std::iter::once(&self.hex)
+        [&self.hex, &self.theme_name]
+            .into_iter()
             .chain(self.fonts.iter().map(|f| &f.input))
             .any(|s| gpui::Focusable::focus_handle(s.read(cx), cx).is_focused(window))
     }
@@ -444,6 +463,7 @@ impl Settings {
         ];
         vec![
             Section::new("settings.sections.theme", theme_rows),
+            Section::new("settings.sections.my_themes", self.my_themes(cx)),
             Section::new("settings.sections.colors", vec![accent, tint, artwork]),
             Section::new("settings.sections.interface", interface),
             Section::new("settings.sections.typography", typography),
@@ -458,6 +478,7 @@ impl Settings {
     /// Keep `value` under `key` and draw the app in it.
     fn save(&mut self, key: &str, value: &str, cx: &mut Context<Self>) {
         self.state.db.set_setting(key, value);
+        themes::follow(&self.state.db);
         theme::apply_saved(&self.state.db, cx);
     }
 
@@ -576,21 +597,17 @@ impl Settings {
     /// The presets as chips, each with its own background and accent in a split dot.
     fn presets(&self, cx: &mut Context<Self>) -> AnyElement {
         let current = self.preset();
+        let own = themes::load(&self.state.db).active.is_some();
         let dark = cx.theme().is_dark();
         let view = cx.entity().downgrade();
         let chips = theme::PRESETS.iter().enumerate().map(|(i, (id, label))| {
-            let on = *id == current;
+            let on = *id == current && !own;
             let (st, view, id) = (self.state.clone(), view.clone(), *id);
             let (bg, primary) = theme::swatch(id, dark);
             motion::hovered(("preset", i), move |h, _, cx| {
                 let theme = cx.theme();
-                let (fg, muted, wash, primary_c, border) = (
-                    theme.foreground,
-                    theme.muted_foreground,
-                    theme.muted,
-                    theme.primary,
-                    theme.border,
-                );
+                let (fg, muted, wash, border) =
+                    (theme.foreground, theme.muted_foreground, theme.muted, theme.border);
                 let el = div()
                     .id(("preset", i))
                     .flex()
@@ -605,8 +622,8 @@ impl Settings {
                     .text_sm()
                     .map(|d| {
                         if on {
-                            d.border_color(primary_c)
-                                .bg(primary_c.opacity(0.1))
+                            d.border_color(fg.opacity(0.7))
+                                .bg(fg.opacity(0.08))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(fg)
                         } else {
@@ -618,6 +635,12 @@ impl Settings {
                     .child(theme::split_dot(bg, primary, px(16.), fg.opacity(0.2)))
                     .child(*label)
                     .on_click(move |_, window, cx| {
+                        // A preset is what it is: a theme of the user's own and its overrides go.
+                        let store = themes::load(&st.db);
+                        if store.active.is_some() {
+                            themes::save(&st.db, &themes::Store { active: None, ..store });
+                            themes::wear(&st.db, id, &Custom::default());
+                        }
                         set_theme(&st, theme::THEME_KEY, id, cx);
                         let _ = view.update(cx, |this, cx| {
                             this.reseat(window, cx);
@@ -628,6 +651,183 @@ impl Settings {
             })
         });
         div().flex().flex_wrap().gap_2().children(chips).into_any_element()
+    }
+
+    /// The themes the user made, the one in use to rename, copy, share or delete, and a new one
+    /// from the look on screen.
+    fn my_themes(&mut self, cx: &mut Context<Self>) -> Vec<Row> {
+        let store = themes::load(&self.state.db);
+        let full = store.themes.len() >= themes::LIMIT;
+        let dark = cx.theme().is_dark();
+        let name = |t: &UserTheme| match t.name.as_str() {
+            "" => t_default(),
+            n => n.to_owned(),
+        };
+        let chips = store.themes.iter().map(|th| {
+            let on = store.active.as_ref() == Some(&th.id);
+            let p = theme::palette(&th.base, dark, &th.look);
+            let (label, th) = (name(th), th.clone());
+            let id = SharedString::from(format!("own-{}", th.id));
+            widgets::chip(id, label, on, cx)
+                .child(theme::split_dot(p.background, p.primary, px(16.), p.border))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.wear_theme(&th, window, cx);
+                }))
+        });
+        let head = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_2()
+            .children(chips)
+            .child(
+                rows::outline(
+                    "theme-new",
+                    t("settings.themes.create_theme"),
+                    cx.listener(|this, _, window, cx| {
+                        let db = &this.state.db;
+                        let th = UserTheme {
+                            id: themes::new_id(),
+                            name: String::new(),
+                            base: this.preset(),
+                            look: Custom::load(db),
+                        };
+                        if let Some(next) = themes::add(&themes::load(db), th) {
+                            this.keep_themes(&next, window, cx);
+                        }
+                    }),
+                )
+                .icon(Icon::new(Hi("PlusSignIcon")))
+                .disabled(full),
+            )
+            .child(
+                rows::outline(
+                    "theme-import",
+                    t("settings.themes.import_theme"),
+                    cx.listener(|this, _, window, cx| this.import_theme(window, cx)),
+                )
+                .disabled(full),
+            );
+        let first = Row::new("settings.sections.my_themes").untitled().below(
+            div().flex().flex_col().gap_3().child(head).child(
+                div().text_xs().text_color(cx.theme().muted_foreground).child(t(match full {
+                    true => "settings.themes.my_themes_limit",
+                    false => "settings.themes.my_themes_empty",
+                })),
+            ),
+        );
+        let Some(active) = store.active().cloned() else { return vec![first] };
+        let (copy, file) = (active.clone(), active.clone());
+        let armed = self.confirm == Some("delete-theme");
+        let tools = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(
+                div()
+                    .w(px(180.))
+                    .child(Input::new(&self.look.theme_name).rounded(theme::radius_4xl())),
+            )
+            .child(
+                rows::outline(
+                    "theme-copy",
+                    t("settings.themes.duplicate_theme"),
+                    cx.listener(move |this, _, window, cx| {
+                        let from = match copy.name.as_str() {
+                            "" => t_default(),
+                            n => n.to_owned(),
+                        };
+                        let title = tf("settings.themes.copy_name", &[("name", &from)]);
+                        let th = UserTheme {
+                            id: themes::new_id(),
+                            name: title.chars().take(themes::NAME_MAX).collect(),
+                            ..copy.clone()
+                        };
+                        if let Some(next) = themes::add(&themes::load(&this.state.db), th) {
+                            this.keep_themes(&next, window, cx);
+                        }
+                    }),
+                )
+                .disabled(full),
+            )
+            .child(rows::outline(
+                "theme-export",
+                t("settings.themes.export_theme"),
+                move |_, _, cx| export_theme(&file, cx),
+            ))
+            .child(
+                widgets::button("theme-delete")
+                    .map(|b| match armed {
+                        true => b.danger(),
+                        false => b.custom(widgets::danger(cx)),
+                    })
+                    .label(t("settings.themes.delete_theme"))
+                    .px_3()
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if this.confirmed("delete-theme", cx) {
+                            let next = themes::remove(&themes::load(&this.state.db), &active.id);
+                            themes::wear(&this.state.db, "default", &Custom::default());
+                            this.keep_themes(&next, window, cx);
+                        }
+                    })),
+            );
+        vec![first, Row::new("settings.themes.theme_name_label").wraps().control(tools)]
+    }
+
+    fn wear_theme(&mut self, th: &UserTheme, window: &mut Window, cx: &mut Context<Self>) {
+        let store = themes::load(&self.state.db);
+        themes::wear(&self.state.db, &th.base, &th.look);
+        self.keep_themes(&themes::Store { active: Some(th.id.clone()), ..store }, window, cx);
+    }
+
+    /// The list kept, and the app and the controls put on the theme in use.
+    fn keep_themes(&mut self, store: &themes::Store, window: &mut Window, cx: &mut Context<Self>) {
+        themes::save(&self.state.db, store);
+        theme::apply_saved(&self.state.db, cx);
+        let name = store.active().map(|t| t.name.clone()).unwrap_or_default();
+        self.look.theme_name.update(cx, |s, cx| s.set_value(name, window, cx));
+        let custom = theme::custom();
+        for (f, mine) in self.look.fonts.iter_mut().zip([custom.sans, custom.heading]) {
+            f.custom = mine.as_deref().is_some_and(|m| !choices().iter().any(|c| c == m));
+            f.typed += 1;
+            let typed = if f.custom { mine.unwrap_or_default() } else { String::new() };
+            f.input.update(cx, |s, cx| s.set_value(typed, window, cx));
+        }
+        self.look.close_popups();
+        self.reseat(window, cx);
+        cx.notify();
+    }
+
+    fn import_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(t("settings.themes.import_theme_dialog").into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = picked.await else { return };
+            let Some(path) = paths.into_iter().next() else { return };
+            let _ = this.update_in(cx, |this, window, cx| {
+                let text = match std::fs::read_to_string(&path) {
+                    Ok(text) => text,
+                    Err(e) => {
+                        tracing::warn!("{}: {e}", path.display());
+                        return toast::error(cx, t("settings.themes.import_error_unreadable"));
+                    }
+                };
+                match themes::import(&themes::load(&this.state.db), &text, themes::new_id()) {
+                    Ok(next) => {
+                        if let Some(th) = next.active() {
+                            themes::wear(&this.state.db, &th.base, &th.look);
+                        }
+                        this.keep_themes(&next, window, cx);
+                    }
+                    Err(why) => toast::error(cx, t(why.key())),
+                }
+            });
+        })
+        .detach();
     }
 
     /// The preset's own accent, a rule, the eight picks, and the picker for anything else.
@@ -1282,6 +1482,7 @@ impl Settings {
         ] {
             self.state.db.set_setting(key, "");
         }
+        themes::follow(&self.state.db);
         theme::apply_saved(&self.state.db, cx);
         for f in &mut self.look.fonts {
             f.custom = false;
@@ -1446,6 +1647,28 @@ fn family(name: &str) -> SharedString {
     } else {
         SharedString::from(name.to_owned())
     }
+}
+
+/// What a theme with no name is called.
+fn t_default() -> String {
+    t("settings.themes.default_theme_name")
+}
+
+fn export_theme(th: &UserTheme, cx: &mut App) {
+    let name = if th.name.is_empty() { t_default() } else { th.name.clone() };
+    let safe: String =
+        name.chars().map(|c| if "\\/:*?\"<>|".contains(c) { '_' } else { c }).collect();
+    let dir = dirs::document_dir().or_else(dirs::home_dir).unwrap_or_default();
+    let target = cx.prompt_for_new_path(&dir, Some(&format!("{safe}.topify-theme")));
+    let text = themes::export(th);
+    cx.spawn(async move |cx| {
+        let Ok(Ok(Some(path))) = target.await else { return };
+        cx.update(|cx| match std::fs::write(&path, text) {
+            Ok(()) => toast::success(cx, t("settings.themes.theme_exported")),
+            Err(e) => toast::error(cx, e.to_string()),
+        });
+    })
+    .detach();
 }
 
 /// The square being dragged.

@@ -810,7 +810,8 @@ impl RenderOnce for Dialog {
                                             v_flex()
                                                 .flex_1()
                                                 .overflow_hidden()
-                                                .gap_y_2()
+                                                // TOPIFY: a title with air under it.
+                                                .gap_y(px(14.))
                                                 .when_some(self.header, |this, header| {
                                                     this.child(
                                                         div()
@@ -822,6 +823,9 @@ impl RenderOnce for Dialog {
                                                 .when_some(self.title, |this, title| {
                                                     this.child(
                                                         DialogTitle::new()
+                                                            .text_size(px(18.))
+                                                            .line_height(px(26.))
+                                                            .font_weight(gpui::FontWeight::BOLD)
                                                             .pl(paddings.left)
                                                             .pr(paddings.right)
                                                             .child(title),

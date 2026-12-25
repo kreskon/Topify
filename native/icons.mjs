@@ -139,7 +139,6 @@ const ICONS = {
 	PlayCircleIcon: 'CirclePlay',
 	PlayIcon: 'Play',
 	PlayListAddIcon: 'ListPlus',
-	PlayListIcon: 'ListMusic',
 	PlayListRemoveIcon: 'ListX',
 	Playlist02Icon: 'ListMusic',
 	PlaylistIcon: 'ListMusic',

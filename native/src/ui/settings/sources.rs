@@ -425,7 +425,7 @@ fn live_row(
 /// is good at. Switched off, all of it dims but the grip.
 fn face_el(face: &Face, cx: &App) -> Div {
     let theme = cx.theme();
-    let (fg, muted, primary) = (theme.foreground, theme.muted_foreground, theme.primary);
+    let (fg, muted, primary) = (theme.foreground, theme.muted_foreground, theme.button_primary);
     let on = face.on;
     let (kind_bg, kind_fg, kind) = match (on, word_synced(face.id)) {
         (false, words) => (
@@ -523,7 +523,7 @@ impl Render for Ghost {
             .w(self.w)
             .rounded(theme::radius_lg())
             .border_1()
-            .border_color(theme.primary.opacity(0.5))
+            .border_color(theme.button_primary.opacity(0.5))
             .bg(theme::extra(cx).card)
             .shadow_lg()
             .cursor(CursorStyle::ClosedHand)

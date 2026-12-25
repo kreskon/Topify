@@ -89,7 +89,7 @@ pub fn title_button(cx: &App) -> impl IntoElement {
     motion::hovered("title-lt", move |h, _, cx| {
         let theme = cx.theme();
         let fg = if on {
-            theme.primary
+            theme.button_primary
         } else {
             motion::mix(theme.muted_foreground, theme.foreground, h.t)
         };
@@ -154,7 +154,7 @@ pub fn open_invite(link: String, window: &mut Window, cx: &mut App) {
 fn open_with(invite: Option<String>, window: &mut Window, cx: &mut App) {
     let view = cx.new(|cx| Together::new(invite, window, cx));
     window.open_dialog(cx, move |dialog, window, cx| {
-        let primary = cx.theme().primary;
+        let primary = cx.theme().button_primary;
         super::widgets::dialog(dialog, window, cx)
             .w(px(448.))
             .title(
@@ -444,7 +444,12 @@ impl Together {
             .items_center()
             .gap_4()
             .py_12()
-            .child(div().size_12().child(motion::loader(self.since, 48., theme.primary, still)))
+            .child(div().size_12().child(motion::loader(
+                self.since,
+                48.,
+                theme.button_primary,
+                still,
+            )))
             .child(
                 div()
                     .w_full()
@@ -465,7 +470,7 @@ impl Together {
     /// Join with a code, or open a room of your own.
     fn setup(&mut self, cx: &mut Context<Self>) -> Div {
         let theme = cx.theme();
-        let (muted, primary, border) = (theme.muted_foreground, theme.primary, theme.border);
+        let (muted, primary, border) = (theme.muted_foreground, theme.button_primary, theme.border);
         let fill = theme.muted.opacity(0.4);
         let mono = theme.mono_font_family.clone();
         let tabs = TabBar::new("lt-mode")
@@ -606,7 +611,7 @@ impl Together {
         motion::hovered("lt-server", move |h, _, cx| {
             let theme = cx.theme();
             let fg = motion::mix(theme.muted_foreground, theme.foreground, h.t);
-            let primary = theme.primary;
+            let primary = theme.button_primary;
             let el = div()
                 .id("lt-server")
                 .w_full()
@@ -648,7 +653,7 @@ impl Together {
 
     fn use_default(&self, cx: &mut Context<Self>) -> AnyElement {
         let me = cx.entity().downgrade();
-        let primary = cx.theme().primary;
+        let primary = cx.theme().button_primary;
         div()
             .id("lt-use-default")
             .flex_none()
@@ -838,7 +843,7 @@ impl Together {
     /// Host: who is asking to come in.
     fn joins(&self, joins: &[Value], cx: &App) -> Div {
         let theme = cx.theme();
-        let (fg, primary, border) = (theme.foreground, theme.primary, theme.border);
+        let (fg, primary, border) = (theme.foreground, theme.button_primary, theme.border);
         let fill = theme.muted.opacity(0.4);
         div().child(label(t("dialogs.listen_together.join_requests"), cx).mb_2()).child(
             div().flex().flex_col().gap_2().children(joins.iter().enumerate().map(|(i, p)| {
@@ -892,7 +897,7 @@ impl Together {
             let manage = host && !me;
             motion::hovered(("lt-user", i), move |h, _, cx| {
                 let theme = cx.theme();
-                let (muted, primary) = (theme.muted_foreground, theme.primary);
+                let (muted, primary) = (theme.muted_foreground, theme.button_primary);
                 let (circle, letter) =
                     if is_host { (primary.opacity(0.1), primary) } else { (theme.muted, muted) };
                 let shown = if me {

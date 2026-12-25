@@ -38,6 +38,8 @@ chrono = { version = "0.4", features = ["unstable-locales"] }
 image = { version = "0.25", default-features = false }
 # Glyph outlines for the lyrics' glow (`lyrics/sweep.rs`). GPUI's SVG renderer already builds it.
 ttf-parser = "0.25"
+# The Recap's share card, drawn from an SVG: the kit already brings it for the icons.
+resvg = { version = "0.46.0", default-features = false, features = ["text", "system-fonts", "raster-images"] }
 # Music video frames (ui/video.rs): the engine's player crate, and the window's display connection
 # for mpv's VA-API decoding. Both already in the tree.
 player = { path = "../crates/player" }

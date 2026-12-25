@@ -589,7 +589,7 @@ fn face(
 /// A tile's picture: flush with the tile's left corners, a circle for an artist, On Repeat's mark
 /// on the primary's wash, the cover cache's placeholder until the cover loads or when it has none.
 fn art(item: &BrowseItem, side: f32, radius: Pixels, round: bool, cx: &App) -> AnyElement {
-    let primary = cx.theme().primary;
+    let primary = cx.theme().button_primary;
     if item.id == ON_REPEAT_ID {
         return div()
             .size(px(side))
@@ -656,7 +656,7 @@ fn suggestion_face(
 ) -> Stateful<Div> {
     let theme = cx.theme();
     let (bg, fg, muted, primary) =
-        (theme.background, theme.foreground, theme.muted_foreground, theme.primary);
+        (theme.background, theme.foreground, theme.muted_foreground, theme.button_primary);
     let radius = theme::radius_lg();
     let round = item.kind == "artist";
     let side = TILE_H - 16.;
@@ -720,7 +720,7 @@ fn suggestion_face(
                 .bg(primary.opacity(0.1 + 0.9 * look.t))
                 .child(icon("Add01Icon").size(px(16.)).text_color(motion::mix(
                     primary,
-                    theme.primary_foreground,
+                    theme.button_primary_foreground,
                     look.t,
                 ))),
         )
@@ -747,7 +747,7 @@ fn empty_line(cx: &App) -> AnyElement {
 fn empty_face(look: Look, live: bool, cx: &App) -> Stateful<Div> {
     let theme = cx.theme();
     let (bg, fg, muted, primary) =
-        (theme.background, theme.foreground, theme.muted_foreground, theme.primary);
+        (theme.background, theme.foreground, theme.muted_foreground, theme.button_primary);
     let radius = theme::radius_xl();
     div()
         .id("shortcuts-empty")
@@ -811,13 +811,7 @@ pub(super) fn open_picker(window: &mut Window, cx: &mut App) {
     let picker = cx.new(|cx| Picker::new(window, cx));
     window.open_dialog(cx, move |dialog, window, cx| {
         super::widgets::dialog(dialog, window, cx)
-            .title(
-                div()
-                    .font_family(theme::heading())
-                    .text_base()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(t("home.add_shortcut")),
-            )
+            .title(t("home.add_shortcut"))
             .w(px(420.))
             .child(picker.clone())
     });
@@ -864,7 +858,8 @@ impl Picker {
     fn row(&self, i: usize, item: BrowseItem, pinned: bool) -> AnyElement {
         motion::hovered(("shortcut-pick", i), move |h, _, cx| {
             let theme = cx.theme();
-            let (fg, muted, primary) = (theme.foreground, theme.muted_foreground, theme.primary);
+            let (fg, muted, primary) =
+                (theme.foreground, theme.muted_foreground, theme.button_primary);
             let round = item.kind == "artist";
             let radius = if round { px(20.) } else { theme::radius_md() };
             let song = SongItem { thumbnail: item.thumbnail.clone(), ..Default::default() };

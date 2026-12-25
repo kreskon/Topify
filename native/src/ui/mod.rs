@@ -705,6 +705,8 @@ pub struct Panels {
     pub untabbed: bool,
     /// Theater mode is up (theater.rs), and whether opening it made the window fullscreen.
     pub theater: bool,
+    /// The Recap, while it is told (stats/recap.rs).
+    pub recap: Option<Entity<stats::recap::Recap>>,
     pub theater_fs: bool,
     /// Theater's two columns, as last switched.
     pub theater_lyrics: bool,
@@ -745,6 +747,7 @@ impl Default for Panels {
             classic: false,
             untabbed: false,
             theater: false,
+            recap: None,
             theater_fs: false,
             theater_lyrics: false,
             theater_queue: false,
@@ -904,6 +907,7 @@ pub struct Shell {
     bar: Entity<PlayerBar>,
     /// The update banner over the window's foot (updates.rs).
     update_banner: Entity<updates::Banner>,
+    recap_offer: Entity<stats::recap::offer::Offer>,
     zoom_bubble: Entity<zoom::Bubble>,
     /// Middle-click autoscroll and its mark (autoscroll.rs).
     autoscroll: Entity<autoscroll::AutoScroll>,
@@ -939,16 +943,9 @@ impl Shell {
         let ui = cx.global::<Ui>();
         let (state, nav, panels) = (ui.state.clone(), ui.nav.clone(), ui.panels.clone());
         let home = cx.new(|cx| {
-            HomePage::new(state.clone(), models.playback.clone(), models.queue.clone(), window, cx)
+            HomePage::new(state.clone(), models.playback.clone(), models.queue.clone(), cx)
         });
         let search = cx.new(|cx| SearchPage::new(state.clone(), window, cx));
-        // A search typed into Home's header runs on the search page.
-        let to_search = search.clone();
-        let home_search =
-            cx.subscribe_in(&home, window, move |_, _, ev: &home::Search, window, cx| {
-                to_search.update(cx, |s, cx| s.run(ev.0.clone(), window, cx));
-                nav::go(Page::Search, cx);
-            });
         let library =
             cx.new(|cx| LibraryPage::new(state.clone(), models.library.clone(), window, cx));
         let history = cx.new(|cx| HistoryPage::new(state.clone(), window, cx));
@@ -1003,6 +1000,7 @@ impl Shell {
         picture.update(cx, |p, _| p.room = room.downgrade());
         let bar = cx.new(|cx| PlayerBar::new(state.clone(), &models, panels.clone(), window, cx));
         let update_banner = cx.new(updates::Banner::new);
+        let recap_offer = cx.new(|cx| stats::recap::offer::Offer::new(state.clone(), cx));
         let zoom_bubble = cx.new(zoom::Bubble::new);
         let autoscroll = cx.new(|_| autoscroll::AutoScroll::default());
         let calm = cx.new(|cx| theater::Calm::new(&models.playback, &panels, window, cx));
@@ -1066,14 +1064,13 @@ impl Shell {
             this.show_page(window, cx)
         }));
         subs.push(cx.observe(&videos, |_, _, cx| cx.notify()));
-        subs.push(home_search);
-        // The titlebar's field searches the same way.
+        // The titlebar's field runs on the search page.
         let top_search = cx.new(|cx| topbar::TopSearch::new(window, cx));
         let to_search = search.clone();
         subs.push(cx.subscribe_in(
             &top_search,
             window,
-            move |_, _, ev: &home::Search, window, cx| {
+            move |_, _, ev: &topbar::Search, window, cx| {
                 to_search.update(cx, |s, cx| s.run(ev.0.clone(), window, cx));
                 nav::go(Page::Search, cx);
             },
@@ -1148,6 +1145,7 @@ impl Shell {
             videos,
             bar,
             update_banner,
+            recap_offer,
             zoom_bubble,
             autoscroll,
             sidebar,
@@ -1809,6 +1807,16 @@ impl Render for Shell {
                         )),
                 )
             })
+            .child(AnyView::from(self.recap_offer.clone()))
+            .children(self.panels.read(cx).recap.clone().map(|recap| {
+                div()
+                    .absolute()
+                    .top(px(stats::recap::TOP))
+                    .left_0()
+                    .right_0()
+                    .bottom_0()
+                    .child(AnyView::from(recap))
+            }))
             .child(AnyView::from(self.update_banner.clone()))
             .child(AnyView::from(self.zoom_bubble.clone()))
             .child(zoom::gestures())

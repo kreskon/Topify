@@ -603,8 +603,10 @@ pub(super) fn dialog(
     let theme = cx.theme();
     d.centered()
         .entrance(DialogEntrance::FadeSlide)
+        .p(px(24.))
+        .rounded(theme::radius_4xl())
         .bg(theme.popover)
-        .border_color(theme.foreground.opacity(0.05))
+        .border_color(theme.foreground.opacity(0.08))
 }
 
 /// A dialog's Cancel and its own action (`Dialog.Footer`, shadcn's default size), drawn as the

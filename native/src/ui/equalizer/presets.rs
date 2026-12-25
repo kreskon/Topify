@@ -70,7 +70,7 @@ pub fn face(
             cx,
         );
         let theme = cx.theme();
-        let (fg, muted, primary) = (theme.foreground, theme.muted_foreground, theme.primary);
+        let (fg, muted, primary) = (theme.foreground, theme.muted_foreground, theme.button_primary);
         let edge = motion::mix(theme.border, fg.opacity(0.25), h.t);
         let line = motion::mix(muted.opacity(0.6), fg.opacity(0.8), h.t);
         let tip = name.clone();

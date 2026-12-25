@@ -393,7 +393,7 @@ impl BackupDialog {
         );
         let theme = cx.theme();
         let (muted, border) = (theme.muted_foreground, theme.border);
-        let ink = if kind == "credentials" { theme.danger } else { theme.primary };
+        let ink = if kind == "credentials" { theme.danger } else { theme.button_primary };
         let side: AnyElement = match &self.manifest {
             None => div()
                 .ml_auto()
@@ -437,7 +437,7 @@ impl BackupDialog {
         let tile_ink = motion::mix(muted, ink, ticked);
         let check_bg = ink.opacity(if kind == "credentials" { 0.15 } else { 1. } * ticked);
         let check_border = motion::mix(theme.input, ink, ticked);
-        let mark = if kind == "credentials" { ink } else { theme.primary_foreground };
+        let mark = if kind == "credentials" { ink } else { theme.button_primary_foreground };
         let fill = ink.opacity(0.10 * ticked);
         let accent = theme.accent;
         let foreground = theme.foreground;
@@ -682,7 +682,7 @@ impl Render for BackupDialog {
         let restoring = self.mode == Mode::Restore;
         let theme = cx.theme();
         let (muted, primary, danger, rule) =
-            (theme.muted_foreground, theme.primary, theme.danger, theme.border);
+            (theme.muted_foreground, theme.button_primary, theme.danger, theme.border);
         let mode_icon = if restoring { "DatabaseRestoreIcon" } else { "DatabaseExportIcon" };
         let head = div()
             .flex()

@@ -1105,7 +1105,7 @@ impl Settings {
         let errors: Vec<(usize, String)> = preview.map(|p| p.2.errors.clone()).unwrap_or_default();
         let rules = self.scrob.cfg["rules"].as_array().cloned().unwrap_or_default();
         let theme = cx.theme();
-        let (muted, danger, primary) = (theme.muted_foreground, theme.danger, theme.primary);
+        let (muted, danger, primary) = (theme.muted_foreground, theme.danger, theme.button_primary);
         let mono = theme.mono_font_family.clone();
         let view = cx.entity().downgrade();
         let items: Vec<AnyElement> = rules
@@ -1396,7 +1396,7 @@ impl Settings {
         };
         let theme = cx.theme();
         let (muted, border, primary, fg) =
-            (theme.muted_foreground, theme.border, theme.primary, theme.foreground);
+            (theme.muted_foreground, theme.border, theme.button_primary, theme.foreground);
         let view = cx.entity().downgrade();
         let tag = pill(
             t(match source {
@@ -1514,7 +1514,7 @@ impl Settings {
     ) -> AnyElement {
         let theme = cx.theme();
         let (muted, primary, fg, bg) =
-            (theme.muted_foreground, theme.primary, theme.foreground, theme.muted);
+            (theme.muted_foreground, theme.button_primary, theme.foreground, theme.muted);
         let pb = cx.global::<nav::Ui>().playback.read(cx);
         let (position, duration) = (pb.position, pb.duration);
         let at = (source == Source::Live).then(|| lastfm::scrobble_at(duration, cfg)).flatten();

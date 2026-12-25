@@ -610,7 +610,7 @@ fn change_veil(shown: f32, r: Pixels) -> Div {
 /// A folder's tile where a cover would be: its glyph on the primary's wash, open or shut, as On
 /// Repeat's tile is drawn. `open` 0..1 crossfades the two glyphs; `side` and `r` are the tile's.
 pub(super) fn glyph(side: f32, open: f32, r: Pixels, cx: &App) -> AnyElement {
-    let primary = cx.theme().primary;
+    let primary = cx.theme().button_primary;
     let mark = side / 2.;
     let glyph = |name: &'static str, a: f32| {
         div()
@@ -1060,7 +1060,7 @@ impl FolderPage {
         let tools = self.tools(cx);
         let theme = cx.theme();
         let (muted, border) = (theme.muted_foreground, theme.border);
-        let (primary, on_primary) = (theme.primary, theme.primary_foreground);
+        let (primary, on_primary) = (theme.button_primary, theme.button_primary_foreground);
         let (side, r) = (art_side(width), theme::radius_xl());
         let art = art_frame(r, picture(&f.id, f.cover.clone(), side, r, cx), cx);
         let size = title_size(title_width(&f.name, window), title_room(width, side), width);
@@ -1384,7 +1384,7 @@ impl FolderPage {
     fn empty(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
         let (fg, muted) = (theme.foreground, theme.muted_foreground);
-        let (primary, on_primary) = (theme.primary, theme.primary_foreground);
+        let (primary, on_primary) = (theme.button_primary, theme.button_primary_foreground);
         let (add, new) = (self.id.clone(), self.id.clone());
         div()
             .w_full()

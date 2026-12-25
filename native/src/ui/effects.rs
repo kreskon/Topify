@@ -331,7 +331,7 @@ pub fn open(window: &mut Window, cx: &mut App) {
     let view = cx.new(|cx| Effects::new(playback, window, cx));
     window.open_dialog(cx, move |dialog, window, cx| {
         let theme = cx.theme();
-        let (primary, muted) = (theme.primary, theme.muted_foreground);
+        let (primary, muted) = (theme.button_primary, theme.muted_foreground);
         let reset = view.clone();
         let original = view.read(cx).sound(cx) == ORIGINAL;
         widgets::dialog(dialog, window, cx)
@@ -583,7 +583,8 @@ impl Effects {
     ) -> AnyElement {
         motion::hovered(id.clone(), move |h, _, cx| {
             let theme = cx.theme();
-            let (fg, muted, primary) = (theme.foreground, theme.muted_foreground, theme.primary);
+            let (fg, muted, primary) =
+                (theme.foreground, theme.muted_foreground, theme.button_primary);
             let lit = !off && !on && h.t > 0.;
             let border = if on {
                 primary
@@ -815,7 +816,7 @@ impl Effects {
                         .px_1()
                         .rounded_sm()
                         .text_xs()
-                        .text_color(theme.primary)
+                        .text_color(theme.button_primary)
                         .opacity(if changed { 1. } else { 0. })
                         .when(changed, |d| {
                             d.cursor_pointer().hover(|s| s.opacity(0.8)).on_click(
@@ -881,7 +882,7 @@ impl Effects {
 
     fn reverb_block(&self, view: &Sound, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
-        let (muted, primary, fg) = (theme.muted_foreground, theme.primary, theme.foreground);
+        let (muted, primary, fg) = (theme.muted_foreground, theme.button_primary, theme.foreground);
         let well = theme.muted.opacity(0.4);
         let me = cx.entity().downgrade();
         let on = view.reverb.enabled;

@@ -561,7 +561,7 @@ impl Render for Pill {
             cx,
         );
         let theme = cx.theme();
-        let primary = theme.primary;
+        let primary = theme.button_primary;
         let muted = theme.muted_foreground;
         let update = s.update.clone();
         let stop = (update.is_some() && !rail).then(|| {
@@ -973,18 +973,15 @@ fn footer(children: Vec<AnyElement>) -> Div {
 
 fn bar(fill: f32, cx: &App) -> Div {
     let theme = cx.theme();
-    div()
-        .h_2()
-        .w_full()
-        .rounded_full()
-        .bg(theme.muted)
-        .child(div().h_full().rounded_full().bg(theme.primary).w(relative(fill.clamp(0., 1.))))
+    div().h_2().w_full().rounded_full().bg(theme.muted).child(
+        div().h_full().rounded_full().bg(theme.button_primary).w(relative(fill.clamp(0., 1.))),
+    )
 }
 
 fn tier_icon(tier: Tier, cx: &App) -> AnyElement {
     let theme = cx.theme();
     let (name, colour) = match tier {
-        Tier::Matched => ("CheckmarkCircle02Icon", theme.primary),
+        Tier::Matched => ("CheckmarkCircle02Icon", theme.button_primary),
         Tier::Check => ("AlertCircleIcon", theme.foreground),
         _ => ("Cancel01Icon", theme.muted_foreground),
     };
@@ -1063,7 +1060,7 @@ impl ImportDialog {
             Step::Failed => "import.failed_title",
             _ => "import.title",
         };
-        let primary = cx.theme().primary;
+        let primary = cx.theme().button_primary;
         div()
             .pr_8()
             .flex()
@@ -1194,7 +1191,7 @@ impl ImportDialog {
                 out.push(note("AlertCircleIcon", t("import.truncated"), cx).into_any_element());
             }
             if let Some((id, name)) = self.before.clone() {
-                let primary = theme.primary;
+                let primary = theme.button_primary;
                 out.push(
                     div()
                         .flex()
@@ -1626,7 +1623,7 @@ impl ImportDialog {
         let this = cx.entity().downgrade();
         motion::hovered(("import-where", device as usize), move |h, _, cx| {
             let theme = cx.theme();
-            let (muted, primary) = (theme.muted_foreground, theme.primary);
+            let (muted, primary) = (theme.muted_foreground, theme.button_primary);
             let fill = if on { primary.opacity(0.05) } else { theme.transparent };
             let card = div()
                 .id(("import-where-card", device as usize))
@@ -2046,7 +2043,7 @@ impl Render for ImportDialog {
             (Step::Failed, Some(j)) => self.failed(j, cx),
             _ => Vec::new(),
         };
-        let primary = cx.theme().primary;
+        let primary = cx.theme().button_primary;
         let takes_drop = self.step == Step::Source;
         div()
             .id("import-dialog")

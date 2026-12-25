@@ -10,12 +10,11 @@ use std::time::{Duration, Instant};
 
 use chrono::{Datelike as _, Timelike as _};
 use gpui::{
-    div, list, prelude::*, px, AnyElement, Context, Div, Entity, EventEmitter, ListAlignment,
-    ListOffset, ListState, ScrollHandle, SharedString, Window,
+    div, list, prelude::*, px, AnyElement, Context, Div, Entity, ListAlignment, ListOffset,
+    ListState, ScrollHandle, SharedString, Window,
 };
 use gpui_base::Easing;
 use gpui_component::button::ButtonVariants as _;
-use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::skeleton::Skeleton;
 use gpui_component::{ActiveTheme as _, Icon, Sizable as _};
 use innertube::models::browse::{HomeChip, Section};
@@ -27,7 +26,6 @@ use topify_core::stats::TopArtist;
 use super::artists::Known;
 use super::nav::{self, fetch, Page};
 use super::sky::Sky;
-use super::suggest::{self, Host, Typeahead};
 use super::tracks::Hi;
 use super::widgets::{button, error_state, icon};
 use super::{cards, motion};
@@ -43,13 +41,8 @@ enum Status {
     Failed(String),
 }
 
-/// A search typed into the header, for the shell to run on the search page.
-pub struct Search(pub String);
-
 pub struct HomePage {
     state: Arc<AppState>,
-    input: Entity<InputState>,
-    typeahead: Typeahead,
     chips: Vec<HomeChip>,
     chip_scroll: ScrollHandle,
     /// The chip the feed is for; none is "All".
@@ -200,25 +193,8 @@ impl HomePage {
         state: Arc<AppState>,
         playback: Entity<Playback>,
         queue: Entity<Queue>,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder(t("common.search")));
-        cx.subscribe_in(&input, window, |this, input, ev: &InputEvent, _, cx| match ev {
-            InputEvent::PressEnter { .. } => this.submit(cx),
-            InputEvent::Change => {
-                let typed = input.read(cx).value().trim().to_owned();
-                suggest::typed(this, typed, cx);
-                cx.notify();
-            }
-            // Clicking anywhere else moves the focus away, which is when the panel goes.
-            InputEvent::Blur if this.typeahead.is_open() => {
-                this.typeahead.close();
-                cx.notify();
-            }
-            _ => {}
-        })
-        .detach();
         let list = ListState::new(0, ListAlignment::Top, px(600.));
         let this = cx.entity().downgrade();
         list.set_scroll_handler(move |ev, _, cx| {
@@ -263,8 +239,6 @@ impl HomePage {
         let kept = kept_shelves(&feed_key(&state));
         let mut page = HomePage {
             state,
-            input,
-            typeahead: Typeahead::default(),
             chips: Vec::new(),
             chip_scroll: ScrollHandle::new(),
             selected: None,
@@ -857,13 +831,12 @@ impl HomePage {
 
     /// Whether the mood chips share the header's line, or have one of their own under it.
     fn chips_in_header(&self, window: &Window) -> bool {
-        self.layout.chips && window.viewport_size().width >= px(1080.)
+        self.layout.chips && window.viewport_size().width >= px(900.)
     }
 
-    /// The header: the mood chips, then the bell, Edit Home and the search box. History lives in
-    /// Library's header. Refresh is in the titlebar, beside back and forward (D65).
+    /// The header: the mood chips, then the bell and Edit Home. The search is the titlebar's; History
+    /// lives in Library's header. Refresh is in the titlebar, beside back and forward (D65).
     fn header(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let muted = cx.theme().muted_foreground;
         let chips = self.chips_in_header(window).then(|| self.chips(cx));
         div()
             .w_full()
@@ -882,18 +855,7 @@ impl HomePage {
                     .items_center()
                     .gap_2()
                     .child(super::bell::button_with_card(window, cx))
-                    .child(self.edit_button(cx))
-                    .child(
-                        // The panel is wider than the field and hangs off its right edge: its rows
-                        // carry artwork and two lines, which 320px can't hold (`HomeHero.svelte`).
-                        suggest::keys(div().id("home-search").relative().w(px(320.)), cx)
-                            .children(suggest::panel(&self.typeahead, 416., true, cx))
-                            .child(
-                                Input::new(&self.input)
-                                    .rounded(theme::radius_4xl())
-                                    .prefix(icon("Search01Icon").size_4().text_color(muted)),
-                            ),
-                    ),
+                    .child(self.edit_button(cx)),
             )
     }
 
@@ -1293,39 +1255,6 @@ impl HomePage {
                 cx,
             ))
             .into_any_element()
-    }
-}
-
-impl EventEmitter<Search> for HomePage {}
-
-impl Host for HomePage {
-    fn typeahead(&mut self) -> &mut Typeahead {
-        &mut self.typeahead
-    }
-
-    fn field(&self) -> &Entity<InputState> {
-        &self.input
-    }
-
-    fn take_item(&mut self, item: &BrowseItem, cx: &mut Context<Self>) {
-        self.typeahead.close();
-        cx.notify();
-        cards::open_item(item, cx);
-    }
-
-    fn take_query(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.input.update(cx, |s, cx| s.set_value(text, window, cx));
-        self.submit(cx);
-    }
-
-    /// The search runs on the search page (the shell's `home_search`).
-    fn submit(&mut self, cx: &mut Context<Self>) {
-        let query = self.input.read(cx).value().trim().to_owned();
-        if !query.is_empty() {
-            self.typeahead.close();
-            cx.notify();
-            cx.emit(Search(query));
-        }
     }
 }
 

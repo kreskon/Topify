@@ -846,7 +846,7 @@ fn strips_width(window: &mut Window, cx: &App) -> f32 {
 
 /// Where the held strip would land: its outline in the primary.
 fn slot_mark(w: f32, cx: &App) -> Div {
-    let primary = cx.theme().primary;
+    let primary = cx.theme().button_primary;
     div()
         .w(px(w))
         .h(px(STRIP_H))
@@ -1022,7 +1022,7 @@ impl Render for Ghost {
 
 /// A held strip: its face, lifted off the page.
 fn lifted_face(strip: &Strip, w: f32, cx: &App) -> Div {
-    let primary = cx.theme().primary;
+    let primary = cx.theme().button_primary;
     face(strip, w, cx)
         .border_color(primary.opacity(0.5))
         .shadow_lg()

@@ -126,7 +126,7 @@ impl Changelog {
         let title = tf("changelog.version", &[("version", &n.version)]);
         let head = motion::hovered(("changelog-head", ix), move |h, _, cx| {
             let theme = cx.theme();
-            let (primary, muted) = (theme.primary, theme.muted_foreground);
+            let (primary, muted) = (theme.button_primary, theme.muted_foreground);
             let el = div()
                 .id(("changelog-head", ix))
                 .flex()

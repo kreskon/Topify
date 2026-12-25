@@ -348,7 +348,7 @@ impl Picker {
         let (songs, partial) = (self.songs.clone(), self.partial);
         motion::hovered("pick-new", move |h, _, cx| {
             let theme = cx.theme();
-            let primary = theme.primary;
+            let primary = theme.button_primary;
             let songs = songs.clone();
             let row = div()
                 .id("pick-new")
@@ -388,7 +388,7 @@ const ROW: f32 = 56.;
 /// The web's 16px box: the primary with a tick once it is in, a plain outline before that.
 pub(super) fn tick(on: bool, cx: &App) -> AnyElement {
     let theme = cx.theme();
-    let border = if on { theme.primary } else { theme.border };
+    let border = if on { theme.button_primary } else { theme.border };
     div()
         .flex_none()
         .size(px(16.))
@@ -398,9 +398,13 @@ pub(super) fn tick(on: bool, cx: &App) -> AnyElement {
         .rounded(theme::radius_md())
         .border_1()
         .border_color(border)
-        .when(on, |d| d.bg(theme.primary))
+        .when(on, |d| d.bg(theme.button_primary))
         .when(on, |d| {
-            d.child(widgets::icon("Tick02Icon").size(px(12.)).text_color(theme.primary_foreground))
+            d.child(
+                widgets::icon("Tick02Icon")
+                    .size(px(12.))
+                    .text_color(theme.button_primary_foreground),
+            )
         })
         .into_any_element()
 }
@@ -470,8 +474,8 @@ fn add_button(chosen: usize, me: Entity<Picker>, cx: &App) -> AnyElement {
                 .items_center()
                 .justify_center()
                 .rounded(theme::radius_4xl())
-                .bg(theme.primary_foreground)
-                .text_color(theme.primary)
+                .bg(theme.button_primary_foreground)
+                .text_color(theme.button_primary)
                 .text_xs()
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(chosen.to_string()),
@@ -525,7 +529,7 @@ fn dupe_row(i: usize, p: &BrowseItem, n: usize, total: usize, cx: &App) -> AnyEl
                         .h_full()
                         .w(px(48. * n as f32 / total as f32))
                         .rounded_full()
-                        .bg(theme.primary),
+                        .bg(theme.button_primary),
                 ),
             )
         })
@@ -547,8 +551,8 @@ fn dupes_action(
 ) -> AnyElement {
     let theme = cx.theme();
     let (ink, fill, icon_fill, hover) = if filled {
-        let ink = theme.primary_foreground;
-        (ink, theme.primary, ink.opacity(0.15), theme.primary.opacity(0.85))
+        let ink = theme.button_primary_foreground;
+        (ink, theme.button_primary, ink.opacity(0.15), theme.button_primary.opacity(0.85))
     } else {
         (theme.foreground, theme.transparent, theme.muted, theme.muted)
     };

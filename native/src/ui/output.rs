@@ -194,7 +194,7 @@ fn row(
     let chosen = std::rc::Rc::new(chosen);
     motion::hovered(id, move |h, _, cx| {
         let theme = cx.theme();
-        let (fg, muted, primary) = (theme.foreground, theme.muted_foreground, theme.primary);
+        let (fg, muted, primary) = (theme.foreground, theme.muted_foreground, theme.button_primary);
         let lit = if enabled { h.t } else { 0. };
         let (to, chosen) = (to.clone(), chosen.clone());
         let el = div()

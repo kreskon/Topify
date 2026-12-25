@@ -385,11 +385,11 @@ fn sleeves(songs: &[SongItem], cx: &App) -> AnyElement {
             .size(px(side))
             .flex_none()
             .rounded(r)
-            .bg(theme.primary.opacity(0.1))
+            .bg(theme.button_primary.opacity(0.1))
             .flex()
             .items_center()
             .justify_center()
-            .child(icon("HistoryIcon").size_8().text_color(theme.primary))
+            .child(icon("HistoryIcon").size_8().text_color(theme.button_primary))
             .into_any_element();
     }
     // `ring-2 ring-background`: a 2px frame in the page's colour around each, so the stack reads.

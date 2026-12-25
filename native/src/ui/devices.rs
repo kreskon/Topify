@@ -241,7 +241,7 @@ fn open_page(cx: &mut App) {
 pub fn bar_button(cx: &App) -> impl IntoElement {
     let l = model(cx).read(cx);
     let theme = cx.theme();
-    let (muted, primary) = (theme.muted_foreground, theme.primary);
+    let (muted, primary) = (theme.muted_foreground, theme.button_primary);
     let trigger: Button = if l.remote() {
         let name = l.player_name().to_owned();
         let label = tf(
@@ -450,7 +450,7 @@ fn pick_row(
     let key = id.clone();
     motion::hovered(id, move |h, _, cx| {
         let theme = cx.theme();
-        let (fg, muted, primary) = (theme.foreground, theme.muted_foreground, theme.primary);
+        let (fg, muted, primary) = (theme.foreground, theme.muted_foreground, theme.button_primary);
         let t_h = if enabled { h.t } else { 0. };
         let bg = if active { primary.opacity(0.1) } else { theme.accent.opacity(t_h) };
         let el = div()
@@ -748,9 +748,9 @@ fn mark(glyph: &'static str, lit: bool, cx: &App) -> Div {
         .items_center()
         .justify_center()
         .rounded_full()
-        .bg(if lit { theme.primary } else { theme.muted })
+        .bg(if lit { theme.button_primary } else { theme.muted })
         .child(icon(glyph).size(px(20.)).text_color(if lit {
-            theme.primary_foreground
+            theme.button_primary_foreground
         } else {
             theme.muted_foreground
         }))
@@ -856,7 +856,7 @@ impl DevicesPage {
 
     fn device_row(&self, d: &Value, l: &Link, now: i64, dates: &Dates, cx: &Context<Self>) -> Div {
         let theme = cx.theme();
-        let (muted, primary) = (theme.muted_foreground, theme.primary);
+        let (muted, primary) = (theme.muted_foreground, theme.button_primary);
         let id = d["id"].as_str().unwrap_or_default().to_owned();
         let name = d["name"].as_str().unwrap_or_default().to_owned();
         let online = d["online"].as_bool() == Some(true);
@@ -1040,7 +1040,7 @@ impl DevicesPage {
                                                 .h_full()
                                                 .w(gpui::relative(share))
                                                 .rounded_full()
-                                                .bg(theme.primary),
+                                                .bg(theme.button_primary),
                                         ),
                                 )
                                 .child(

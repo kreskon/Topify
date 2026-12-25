@@ -298,7 +298,7 @@ pub fn control(window: &Window, cx: &App) -> impl IntoElement {
                 .child(if invite {
                     icon("UserIcon")
                         .size(px(14.))
-                        .text_color(theme.primary_foreground)
+                        .text_color(theme.button_primary_foreground)
                         .into_any_element()
                 } else {
                     avatar(thumb_url.as_deref(), 20., cx)
@@ -705,7 +705,7 @@ impl Channels {
         let idle = self.working.is_none();
         motion::hovered(("channel", i), move |h, _, cx| {
             let theme = cx.theme();
-            let (muted, primary) = (theme.muted_foreground, theme.primary);
+            let (muted, primary) = (theme.muted_foreground, theme.button_primary);
             let wash = if theme.is_dark() { theme.muted.opacity(0.5) } else { theme.muted };
             let t_hover = if idle { h.t } else { 0. };
             let (pick_key, pick_name) = (key.clone(), name.clone());

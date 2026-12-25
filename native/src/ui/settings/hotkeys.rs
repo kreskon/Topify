@@ -149,8 +149,13 @@ impl Settings {
             h.fired.as_ref().filter(|f| f.action == a).map(|f| f.at.elapsed()).filter(|e| *e < LIT);
         let route = h.route;
         let theme = cx.theme();
-        let (muted, primary, danger, border, fg) =
-            (theme.muted_foreground, theme.primary, theme.danger, theme.border, theme.foreground);
+        let (muted, primary, danger, border, fg) = (
+            theme.muted_foreground,
+            theme.button_primary,
+            theme.danger,
+            theme.border,
+            theme.foreground,
+        );
         let glow = lit.map_or(0., |e| {
             window.request_animation_frame();
             1. - e.as_secs_f32() / LIT.as_secs_f32()
@@ -406,13 +411,7 @@ fn open_target(window: &mut Window, cx: &mut App) {
     let picker = cx.new(|cx| TargetPicker::new(window, cx));
     window.open_dialog(cx, move |dialog, window, cx| {
         widgets::dialog(dialog, window, cx)
-            .title(
-                div()
-                    .font_family(theme::heading())
-                    .text_base()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(t("settings.hotkeys.target_playlist")),
-            )
+            .title(t("settings.hotkeys.target_playlist"))
             .w(px(420.))
             .child(picker.clone())
     });
@@ -461,7 +460,8 @@ impl TargetPicker {
     fn row(i: usize, p: BrowseItem, on: bool) -> AnyElement {
         motion::hovered(("hk-pick", i), move |h, _, cx| {
             let theme = cx.theme();
-            let (fg, muted, primary) = (theme.foreground, theme.muted_foreground, theme.primary);
+            let (fg, muted, primary) =
+                (theme.foreground, theme.muted_foreground, theme.button_primary);
             let art = SongItem { thumbnail: p.thumbnail.clone(), ..Default::default() };
             let row = div()
                 .id(("hk-pick", i))
@@ -615,7 +615,9 @@ fn status_pill(s: &Status, cx: &Context<Settings>) -> AnyElement {
         Status::Refused => (t("settings.hotkeys.status_refused"), theme.danger),
         Status::Waiting => (t("settings.hotkeys.status_waiting"), theme.muted_foreground),
         Status::Unassigned => (t("settings.hotkeys.status_unassigned"), theme.muted_foreground),
-        Status::Desktop(k) => (tf("settings.hotkeys.status_desktop", &[("key", k)]), theme.primary),
+        Status::Desktop(k) => {
+            (tf("settings.hotkeys.status_desktop", &[("key", k)]), theme.button_primary)
+        }
     };
     div()
         .flex_none()

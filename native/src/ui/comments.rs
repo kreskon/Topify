@@ -979,7 +979,7 @@ impl CommentsView {
         let Some(row) = self.rows.get(ix).cloned() else { return div().into_any_element() };
         let theme = cx.theme();
         let (fg, muted, primary, border) =
-            (theme.foreground, theme.muted_foreground, theme.primary, theme.border);
+            (theme.foreground, theme.muted_foreground, theme.button_primary, theme.border);
         match row {
             Row::Composer { open } => div()
                 .w_full()
@@ -1134,7 +1134,7 @@ impl CommentsView {
     ) -> AnyElement {
         let theme = cx.theme();
         let (fg, muted, primary, wash) =
-            (theme.foreground, theme.muted_foreground, theme.primary, theme.muted);
+            (theme.foreground, theme.muted_foreground, theme.button_primary, theme.muted);
         let id = c.id.clone();
         let author = &c.author;
         let side = if reply { 24. } else { 32. };

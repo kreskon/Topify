@@ -261,13 +261,16 @@ impl Settings {
                 };
                 motion::hovered(motion::key("karaoke-line", key), move |h, _, cx| {
                     let theme = cx.theme();
-                    let edge =
-                        if lit { theme.primary } else { theme.foreground.opacity(0.25 * h.t) };
+                    let edge = if lit {
+                        theme.button_primary
+                    } else {
+                        theme.foreground.opacity(0.25 * h.t)
+                    };
                     let el = rows::inset(cx)
                         .id(motion::key("karaoke-line", key))
                         .border_1()
                         .border_color(edge)
-                        .when(lit, |d| d.bg(theme.primary.opacity(0.08)))
+                        .when(lit, |d| d.bg(theme.button_primary.opacity(0.08)))
                         .cursor_pointer()
                         .on_click(move |_, _, cx| k::model(cx).update(cx, |k, cx| k.choose(i, cx)))
                         .child(

@@ -106,7 +106,7 @@ impl Row {
 
     fn render(self, lit: Option<(u64, f32)>, cx: &App) -> AnyElement {
         let theme = cx.theme();
-        let (muted, primary) = (theme.muted_foreground, theme.primary);
+        let (muted, primary) = (theme.muted_foreground, theme.button_primary);
         let desc_el = |d: String| {
             div().mt_1().max_w(px(560.)).text_xs().line_height(px(19.5)).text_color(muted).child(d)
         };

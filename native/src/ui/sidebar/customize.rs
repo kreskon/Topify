@@ -45,13 +45,7 @@ pub(in crate::ui) fn open(sidebar: Entity<Sidebar>, window: &mut Window, cx: &mu
     window.open_dialog(cx, move |dialog, window, cx| {
         let wide = is_wide(window);
         widgets::dialog(dialog, window, cx)
-            .title(
-                div()
-                    .font_family(theme::heading())
-                    .text_base()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(t("sidebar.customize")),
-            )
+            .title(t("sidebar.customize"))
             .w(px(if wide { WIDE } else { SLIM }))
             .overlay_dim(DIM)
             .child(view.clone())
@@ -355,7 +349,7 @@ fn group(label: String, body: impl IntoElement, cx: &App) -> Div {
 
 /// Where the held row would land.
 fn landing(cx: &App) -> Div {
-    let primary = cx.theme().primary;
+    let primary = cx.theme().button_primary;
     div().h(px(ROW_H)).p_1().child(
         div()
             .size_full()
@@ -413,7 +407,7 @@ fn lifted(face: &Face, w: f32, cx: &App) -> Div {
         .w(px(w))
         .rounded(theme::radius_lg())
         .border_1()
-        .border_color(theme.primary.opacity(0.5))
+        .border_color(theme.button_primary.opacity(0.5))
         .bg(theme.popover)
         .shadow_lg()
         .cursor(CursorStyle::ClosedHand)

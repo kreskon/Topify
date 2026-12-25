@@ -925,7 +925,8 @@
 			"discord_links": "Clickable",
 			"discord_buttons": "Buttons",
 			"colors": "Colors",
-			"interface": "Interface"
+			"interface": "Interface",
+			"my_themes": "My themes"
 		},
 		"general": {
 			"language": "Interface language",
@@ -1069,7 +1070,25 @@
 			"preview_hint": "Sliders and the color picker show here as you drag, and the app follows when you let go.",
 			"lyrics_anim_reduced_motion": "Your system asks apps to reduce motion, so words stay still. Turn that off in the system settings to use these.",
 			"smooth_sidebar": "Smooth sidebar",
-			"smooth_sidebar_hint": "Slide the sidebar open and shut. Off, it snaps to its new width at once."
+			"smooth_sidebar_hint": "Slide the sidebar open and shut. Off, it snaps to its new width at once.",
+			"create_theme": "Create theme",
+			"import_theme": "Import",
+			"my_themes_empty": "Make your own look: colors, roundness and fonts, saved under a name. Up to 5 themes.",
+			"my_themes_limit": "That's 5 themes, the most for now. Delete one to make room.",
+			"default_theme_name": "My theme",
+			"copy_name": "{name} (copy)",
+			"duplicate_theme": "Duplicate",
+			"export_theme": "Export to file",
+			"delete_theme": "Delete",
+			"theme_name_label": "Theme name",
+			"import_theme_dialog": "Import a theme",
+			"theme_exported": "Theme saved to file",
+			"import_error_too_big": "That file is too big to be a theme.",
+			"import_error_not_json": "That file isn't a theme: it isn't valid JSON.",
+			"import_error_version": "That theme is from a newer Topify. Update the app to import it.",
+			"import_error_invalid": "That file isn't a valid Topify theme.",
+			"import_error_limit": "You already have 5 themes. Delete one to import this one.",
+			"import_error_unreadable": "Couldn't read that file."
 		},
 		"playback": {
 			"audio_quality": "Audio quality",

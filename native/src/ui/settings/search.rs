@@ -192,6 +192,11 @@ const TABLE: &[(Tab, Option<&str>, &[R])] = &[
     ),
     (
         Tab::Themes,
+        Some("settings.sections.my_themes"),
+        &[("settings.sections.my_themes", Some("settings.themes.my_themes_empty"), None)],
+    ),
+    (
+        Tab::Themes,
         Some("settings.sections.colors"),
         &[
             ("settings.themes.primary_color", Some("settings.themes.accent_hint"), None),
@@ -697,7 +702,7 @@ impl Settings {
                         move |h, _, cx| {
                             let theme = cx.theme();
                             let (fg, muted, primary) =
-                                (theme.foreground, theme.muted_foreground, theme.primary);
+                                (theme.foreground, theme.muted_foreground, theme.button_primary);
                             let el = div()
                                 .id(("hit", i))
                                 .flex()

@@ -392,7 +392,7 @@ impl Settings {
     /// on the playing song.
     pub(super) fn discord_preview(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
-        let (muted, border, primary) = (theme.muted_foreground, theme.border, theme.primary);
+        let (muted, border, primary) = (theme.muted_foreground, theme.border, theme.button_primary);
         let pb = cx.global::<Ui>().playback.read(cx);
         let (position, duration, paused) = (pb.position, pb.duration, !pb.playing);
         let song = pb.now.clone();

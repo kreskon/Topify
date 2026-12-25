@@ -528,7 +528,7 @@ fn head(
     cx: &App,
 ) -> Div {
     let theme = cx.theme();
-    let (muted, primary) = (theme.muted_foreground, theme.primary);
+    let (muted, primary) = (theme.muted_foreground, theme.button_primary);
     let act = |id: &'static str, name: &'static str, label: String| -> Button {
         let b = if labels {
             button(id).custom(ghost(muted, cx)).icon(Icon::new(Hi(name))).label(label).px_3()
@@ -656,8 +656,13 @@ impl Render for Dock {
             return div();
         }
         let theme = cx.theme();
-        let (fg, muted, border, accent, primary) =
-            (theme.foreground, theme.muted_foreground, theme.border, theme.accent, theme.primary);
+        let (fg, muted, border, accent, primary) = (
+            theme.foreground,
+            theme.muted_foreground,
+            theme.border,
+            theme.accent,
+            theme.button_primary,
+        );
         // Solid, whatever the theme: rows scroll under it (D47).
         let fill = Hsla { a: 1., ..theme::extra(cx).card };
         let room = f32::from(window.viewport_size().width) - crate::ui::sidebar::width(window);

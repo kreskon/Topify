@@ -1962,7 +1962,7 @@ pub struct Seed<'a> {
     pub round: bool,
 }
 
-/// A section title (`SectionHeading.svelte`), after its icon in the primary at 70% when it has one;
+/// A section title (`SectionHeading.svelte`), after its muted icon when it has one;
 /// what sits at its right end is the caller's. With `more` the title and a chevron after it are
 /// the way to its See all (D57). With a `seed`, the seed's picture leads and its line sits over the
 /// title ("More like [cover] X"). Its own hover: a heading is crossed once, not swept (D24).
@@ -1977,8 +1977,7 @@ fn seeded_heading(
     seed: Option<&Seed>,
     cx: &App,
 ) -> Div {
-    let (primary, muted, fg) =
-        (cx.theme().primary, cx.theme().muted_foreground, cx.theme().foreground);
+    let (muted, fg) = (cx.theme().muted_foreground, cx.theme().foreground);
     let group = SharedString::from(format!("heading-{title}"));
     let name = div()
         .id(group.clone())
@@ -2021,7 +2020,7 @@ fn seeded_heading(
         .flex()
         .items_center()
         .gap_2p5()
-        .children(mark.map(|m| icon(m).size_5().flex_none().text_color(primary.opacity(0.7))))
+        .children(mark.map(|m| icon(m).size_5().flex_none().text_color(muted)))
         .children(picture)
         .child(div().min_w_0().flex().flex_col().children(line).child(name))
 }

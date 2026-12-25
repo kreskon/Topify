@@ -21,7 +21,6 @@ use innertube::BrowseItem;
 use serde_json::Value;
 use topify_core::state::AppState;
 
-use super::home::Search;
 use super::nav::Page;
 use super::settings::Tab;
 use super::suggest::{self, Host, Typeahead};
@@ -193,6 +192,9 @@ fn keycap(label: &str, fg: Hsla, muted: Hsla) -> gpui::Div {
         .text_color(muted)
         .child(label.to_owned())
 }
+
+/// A search typed into the field, for the shell to run on the search page.
+pub struct Search(pub String);
 
 /// The search field in the middle (`SearchSuggest.svelte`, as Home's): YouTube's suggestions as
 /// you type, Enter on the search page. A pasted link turns the panel into one row that opens it, or
