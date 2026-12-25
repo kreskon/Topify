@@ -147,10 +147,9 @@ impl Row {
             );
         let row = div().id(ElementId::Name(self.key.clone())).relative();
         let row = if self.untitled {
-            row.p_4().children(self.below)
+            row.py_3().children(self.below)
         } else {
-            row.px_4()
-                .py(px(14.))
+            row.py(px(12.))
                 .child(top)
                 .children(under)
                 .children(self.below.map(|b| div().mt_3().child(b)))
@@ -204,22 +203,15 @@ pub(super) fn label(text: String, cx: &App) -> Div {
         .child(text)
 }
 
-/// A flat plate of `children`, a hairline inset to the text between each.
+/// `children` one under another, plain on the page; Material You keeps its plate
+/// (`[data-settings-card]`, D130).
 pub(super) fn card(children: Vec<AnyElement>, cx: &App) -> Div {
-    let theme = cx.theme();
-    // Material You's (`[data-settings-card]`, D130): rounder, in its own container colour.
-    let material = theme::extra(cx).material;
-    let rule = theme.foreground.opacity(0.06);
-    let n = children.len();
+    let extra = theme::extra(cx);
     div()
         .flex()
         .flex_col()
-        .overflow_hidden()
-        .rounded(if material { px(22.) } else { theme::radius_2xl() })
-        .bg(if material { theme::extra(cx).card } else { theme.foreground.opacity(0.04) })
-        .children(children.into_iter().enumerate().map(move |(i, c)| {
-            div().child(c).when(i + 1 < n, |d| d.child(div().mx_4().h(px(1.)).bg(rule)))
-        }))
+        .when(extra.material, |d| d.px_4().rounded(px(22.)).bg(extra.card))
+        .children(children)
 }
 
 /// What a tab is made of: sections, each an optional label over a card.

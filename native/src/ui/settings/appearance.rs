@@ -475,6 +475,7 @@ impl Settings {
             Section::new("settings.sections.interface", interface),
             Section::new("settings.sections.typography", typography),
             Section::new("settings.sections.player_view", player),
+            Section::plain(vec![self.reset_row(cx)]),
         ]
     }
 
@@ -1424,58 +1425,18 @@ impl Settings {
         cx.notify();
     }
 
-    /// The preview beside the rows (`ThemeMock.svelte` in its aside): the app in miniature, in the
-    /// palette a drag in progress would make, and the reset of every override.
-    pub(super) fn preview(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let mut custom = theme::custom();
-        let d = &self.look.draft;
-        if let Some(a) = &d.accent {
-            custom.accent = Some(a.clone());
-        }
-        custom.hue = d.hue.or(custom.hue);
-        custom.radius = d.radius.or(custom.radius);
-        let p = theme::palette(&self.preset(), cx.theme().is_dark(), &custom);
-        let theme = cx.theme();
-        let (muted, border) = (theme.muted_foreground, theme.border);
+    /// Back to the preset's own look.
+    fn reset_row(&self, cx: &mut Context<Self>) -> Row {
         let untouched = theme::custom() == Custom::default();
         let view = cx.entity().downgrade();
-        let reset = rows::outline("reset-look", t("common.reset"), move |_, window, cx| {
-            let _ = view.update(cx, |this, cx| this.reset_all(window, cx));
-        })
-        .icon(Icon::new(Hi("ArrowTurnBackwardIcon")))
-        .disabled(untouched)
-        .when(untouched, |b| b.cursor_default());
-        let note =
-            |key: &str| div().text_xs().line_height(px(19.5)).text_color(muted).child(t(key));
-        div()
-            .w(px(352.))
-            .h_full()
-            .flex_none()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .border_l_1()
-            // Material You's aside is in the sidebar's colour with no rule (D130).
-            .map(|d| match crate::theme::extra(cx).material {
-                true => d.border_color(theme.transparent).bg(theme.sidebar),
-                false => d.border_color(border).bg(theme.muted.opacity(0.3)),
+        Row::new("settings.themes.reset_theme").hint("settings.themes.reset_theme_hint").control(
+            rows::outline("reset-look", t("common.reset"), move |_, window, cx| {
+                let _ = view.update(cx, |this, cx| this.reset_all(window, cx));
             })
-            .px_5()
-            .py_5()
-            .child(rows::label(t("settings.themes.preview"), cx).mb_0())
-            .child(mock(&p, cx))
-            .child(note("settings.themes.preview_hint"))
-            .child(
-                div()
-                    .mt_auto()
-                    .flex()
-                    .flex_col()
-                    .items_start()
-                    .gap(px(6.))
-                    .child(reset)
-                    .child(note("settings.themes.reset_theme_hint")),
-            )
-            .into_any_element()
+            .icon(Icon::new(Hi("ArrowTurnBackwardIcon")))
+            .disabled(untouched)
+            .when(untouched, |b| b.cursor_default()),
+        )
     }
 
     /// Every override dropped; the preset stays.
@@ -1862,178 +1823,6 @@ fn disc(side: u32) -> Arc<RenderImage> {
         let [r, g, b] = hsv_rgb(deg, 1., 1.);
         [r * 255., g * 255., b * 255., a * 255.]
     })
-}
-
-/// The miniature: sidebar, a heading, a shelf of cards and the player bar, in `p`, sized off a
-/// 10px em as the web's, its corners scaled down so a small card does not read as a pill.
-fn mock(p: &theme::Palette, cx: &App) -> AnyElement {
-    const K: f32 = 0.7;
-    const W: f32 = 312.;
-    let r = p.radius;
-    let song = cx.global::<Ui>().playback.read(cx).now.clone();
-    let (title, artist) = song.as_ref().map_or_else(
-        || ("Higher Ground".to_owned(), "Nova Sky".to_owned()),
-        |s| (s.title.clone(), s.artists.clone()),
-    );
-    let cover = match &song {
-        Some(s) => widgets::cover(s, 26., px(r * K), 120, cx),
-        None => div().size(px(26.)).flex_none().rounded(px(r * K)).bg(p.muted).into_any_element(),
-    };
-    let nav = |on: bool, short: bool| {
-        div()
-            .h(px(if on { 14. } else { 7. }))
-            .when(short, |d| d.w(relative(0.65)))
-            .rounded(px(r * K))
-            .bg(if on { p.sidebar_accent } else { p.muted_foreground.opacity(0.35) })
-    };
-    // (W - 1px border) × 76%, less the main column's padding and the shelf's gaps, in three.
-    let card_w = ((W - 2.) * 0.76 - 24. - 16.) / 3.;
-    let card = || {
-        div()
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .flex_col()
-            .gap(px(5.))
-            .p(px(6.))
-            .border_1()
-            .border_color(p.border)
-            .rounded(px(r * K * 1.4))
-            .bg(p.card)
-            .child(div().h(px(card_w - 14.)).rounded(px(r * K)).bg(p.muted))
-            .child(div().h(px(5.5)).rounded_full().bg(p.muted_foreground.opacity(0.45)))
-            .child(
-                div()
-                    .h(px(5.5))
-                    .w(relative(0.6))
-                    .rounded_full()
-                    .bg(p.muted_foreground.opacity(0.25)),
-            )
-    };
-    div()
-        .w(px(W))
-        .h(px(W * 10. / 16.))
-        .flex_none()
-        .flex()
-        .flex_col()
-        .overflow_hidden()
-        .rounded(px(r * 1.6))
-        .border_1()
-        .border_color(p.border)
-        .bg(p.background)
-        .text_color(p.foreground)
-        .font_family(p.sans.clone())
-        .text_size(px(10.))
-        .child(
-            div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .child(
-                    div()
-                        .w(relative(0.24))
-                        .flex_none()
-                        .flex()
-                        .flex_col()
-                        .gap(px(7.))
-                        .px(px(9.))
-                        .py(px(10.))
-                        .bg(p.sidebar)
-                        .border_r_1()
-                        .border_color(p.sidebar_border)
-                        .child(div().size(px(14.)).mb(px(4.)).rounded_full().bg(p.primary))
-                        .child(nav(true, false))
-                        .child(nav(false, false))
-                        .child(nav(false, true))
-                        .child(nav(false, false)),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap(px(9.))
-                        .overflow_hidden()
-                        .px(px(12.))
-                        .py(px(11.))
-                        // `.main > * { flex-shrink: 0 }`: the shelf runs off the bottom, as a page
-                        // that scrolls on.
-                        .child(
-                            div()
-                                .flex_none()
-                                .truncate()
-                                .font_family(p.heading.clone())
-                                .text_size(px(14.5))
-                                .line_height(px(16.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(t("home.top_picks")),
-                        )
-                        .child(
-                            div().flex_none().flex().child(
-                                div()
-                                    .px(px(10.))
-                                    .py(px(3.5))
-                                    .rounded(px(r * 2.6 * K))
-                                    .bg(p.primary)
-                                    .text_color(p.primary_foreground)
-                                    .text_size(px(9.5))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(t("common.play_all")),
-                            ),
-                        )
-                        .child(
-                            div()
-                                .flex_none()
-                                .flex()
-                                .gap(px(8.))
-                                .child(card())
-                                .child(card())
-                                .child(card()),
-                        ),
-                ),
-        )
-        .child(
-            div()
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(10.))
-                .px(px(12.))
-                .py(px(8.))
-                .border_t_1()
-                .border_color(p.border)
-                .bg(p.card)
-                .child(cover)
-                .child(
-                    div()
-                        .w(relative(0.26))
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap(px(3.5))
-                        .line_height(px(11.5))
-                        .child(div().truncate().font_weight(FontWeight::SEMIBOLD).child(title))
-                        .child(
-                            div()
-                                .truncate()
-                                .text_size(px(8.5))
-                                .text_color(p.muted_foreground)
-                                .child(artist),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .h(px(4.5))
-                        .rounded_full()
-                        .overflow_hidden()
-                        .bg(p.muted)
-                        .child(div().w(relative(0.38)).h_full().rounded_full().bg(p.primary)),
-                )
-                .child(div().size(px(22.)).flex_none().rounded_full().bg(p.primary)),
-        )
-        .into_any_element()
 }
 
 fn hex_of(rgb: [f32; 3]) -> String {

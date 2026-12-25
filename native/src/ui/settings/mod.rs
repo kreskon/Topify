@@ -1,7 +1,5 @@
-//! Settings (`SettingsDialog.svelte`): a rail of tabs with the search over them, the tab's header,
-//! and its sections of rows, in a kit Dialog. Drawn by hand in the web's shapes (`rows.rs`) on kit
-//! controls (switches, inputs, sliders, segmented pickers): the kit's own Settings page could not
-//! take the web's rail, header or cards (D49).
+//! Settings, a page of its own: one list of every section under its heading, with the search at the
+//! top. Drawn by hand (`rows.rs`) on kit controls (switches, inputs, sliders, segmented pickers).
 
 mod about;
 pub(super) mod appearance;
@@ -31,13 +29,13 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use gpui::{
-    div, prelude::*, px, AnyElement, App, Context, Entity, FocusHandle, FontWeight, KeyDownEvent,
-    Pixels, ScrollHandle, SharedString, Subscription, WeakEntity, Window,
+    div, prelude::*, px, AnyElement, App, Context, Div, Entity, FocusHandle, FontWeight,
+    KeyDownEvent, ScrollHandle, SharedString, Subscription, WeakEntity, Window,
 };
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::scroll::ScrollableElement as _;
 use gpui_component::slider::SliderState;
-use gpui_component::{ActiveTheme as _, WindowExt as _};
+use gpui_component::ActiveTheme as _;
 use topify_core::state::AppState;
 
 use super::{motion, widgets};
@@ -46,9 +44,9 @@ use crate::theme;
 use rows::{Lit, Places, Section};
 
 /// Makes every view again, for a change in language (stored strings, and YouTube answers in it).
-type Redraw = Rc<dyn Fn(&mut App)>;
+pub(super) type Redraw = Rc<dyn Fn(&mut App)>;
 
-/// The tabs, in the web's order.
+/// The page's parts, in order.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(super) enum Tab {
     General,
@@ -90,77 +88,25 @@ impl Tab {
         }
     }
 
-    fn icon(self) -> &'static str {
-        match self {
-            Tab::General => "Settings02Icon",
-            Tab::Themes => "PaintBoardIcon",
-            Tab::Playback => "PlayCircleIcon",
-            Tab::Discord => "DiscordIcon",
-            Tab::Scrobbling => "LastFmIcon",
-            Tab::Hotkeys => "KeyboardIcon",
-            Tab::Devices => "ComputerPhoneSyncIcon",
-            Tab::Data => "Database02Icon",
-            Tab::About => "InformationCircleIcon",
-        }
-    }
-
-    /// Which group of the rail it is in: the app, its connections, its upkeep.
-    fn group(self) -> usize {
-        match self {
-            Tab::General | Tab::Themes | Tab::Playback | Tab::Hotkeys => 0,
-            Tab::Discord | Tab::Scrobbling | Tab::Devices => 1,
-            Tab::Data | Tab::About => 2,
-        }
-    }
-
     fn label(self) -> String {
         t(&format!("settings.tabs.{}", self.id()))
     }
-
-    fn hint(self) -> String {
-        t(&format!("settings.tabs.{}_hint", self.id()))
-    }
 }
 
-/// The dialog's width; a narrower window narrows it.
-const WIDTH: Pixels = px(1040.);
+/// The widest the list gets, and the page width from which a part's preview stands beside its rows.
+const MAX_W: f32 = 1040.;
+const ASIDE: f32 = 860.;
 
-/// Settings over the window. A click outside, Esc or the close button shuts it.
-pub(super) fn open(
-    state: Arc<AppState>,
-    redraw: impl Fn(&mut App) + 'static,
-    tab: Tab,
-    land: Option<SharedString>,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let view = cx.new(|cx| {
-        let mut s = Settings::new(state, Rc::new(redraw), tab, window, cx);
-        s.land = land;
-        s
-    });
-    let focus = view.read(cx).focus.clone();
-    window.open_dialog(cx, move |dialog, window, cx| {
-        // One size on every tab: it does not jump as they are gone through.
-        // The rail's tint and the pane end at the surface's own corners.
-        widgets::dialog(dialog, window, cx)
-            .w(WIDTH)
-            .p_0()
-            .close_button(false)
-            .rounded(theme::radius_4xl())
-            .child(view.clone())
-    });
-    // The kit focuses the dialog's own handle on open, above the view: give the keys back to
-    // Settings so "/" reaches its search.
-    focus.focus(window, cx);
+/// A part's heading, by the key search finds it by.
+fn heading_key(tab: Tab) -> SharedString {
+    format!("settings.tabs.{}", tab.id()).into()
 }
 
 pub(super) struct Settings {
     state: Arc<AppState>,
     redraw: Redraw,
-    tab: Tab,
     query: Entity<InputState>,
-    focus: FocusHandle,
+    pub(super) focus: FocusHandle,
     scroll: ScrollHandle,
     /// Where each row was drawn last, by its title key, in the pane's content: search scrolls to
     /// one and lights it.
@@ -202,17 +148,16 @@ pub(super) struct Settings {
     open_select: Option<&'static str>,
     /// Scrobbling: the config being edited, its fields, the profiles, the track editor.
     scrob: scrobbling::Scrobbling,
-    /// Contributing: the account and lists, kept while the dialog is open.
-    /// Devices: the link's page, kept while the dialog is open.
+    /// Contributing: the account and lists, kept while the page is.
+    /// Devices: the link's page, kept while the page is.
     devices: Option<Entity<super::devices::DevicesPage>>,
     _subs: Vec<Subscription>,
 }
 
 impl Settings {
-    fn new(
+    pub(super) fn new(
         state: Arc<AppState>,
         redraw: Redraw,
-        tab: Tab,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -252,7 +197,7 @@ impl Settings {
             cx.observe_global::<super::updates::Updates>(|_, cx| cx.notify()),
             // A hotkey's status, a press lighting its row, a recording.
             cx.observe(&super::hotkeys::entity(cx), |_, _, cx| cx.notify()),
-            // A recording left running when the dialog goes keeps the keys let go: give them back.
+            // A recording left running when the page goes keeps the keys let go: give them back.
             cx.on_release(|_, cx| {
                 super::hotkeys::entity(cx).update(cx, |h, cx| h.stop_recording(cx));
             }),
@@ -263,7 +208,6 @@ impl Settings {
         let mut this = Settings {
             state,
             redraw,
-            tab,
             query,
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
@@ -291,6 +235,8 @@ impl Settings {
             devices: None,
             _subs: subs,
         };
+        this.measure(cx);
+        this.scrob_opened(window, cx);
         this.subscribe_inputs(cx);
         // Its own: the field outlives a change of language, which subscribes the others again.
         let amount = this.backup.amount.clone();
@@ -354,27 +300,19 @@ impl Settings {
         })
     }
 
-    fn go(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
-        if self.tab != tab {
-            self.tab = tab;
-            // A key pressed on another tab is not a new combination.
-            super::hotkeys::entity(cx).update(cx, |h, cx| h.stop_recording(cx));
-            self.scroll.set_offset(gpui::Point::default());
-            self.on_tab(window, cx);
-        }
-        // The results list drew last, so a hit on this same tab measures the tab again.
+    /// Shows `tab`'s part, or the row whose title key is `land`, the search cleared.
+    pub(super) fn show(
+        &mut self,
+        tab: Tab,
+        land: Option<SharedString>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // The results drew last: the list measures its rows again.
         self.places.borrow_mut().clear();
         self.clear_query(window, cx);
+        self.land = Some(land.unwrap_or_else(|| heading_key(tab)));
         cx.notify();
-    }
-
-    /// What a tab measures when it opens.
-    fn on_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match self.tab {
-            Tab::Data => self.measure(cx),
-            Tab::Scrobbling => self.scrob_opened(window, cx),
-            _ => {}
-        }
     }
 
     fn clear_query(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -397,7 +335,7 @@ impl Settings {
     }
 
     /// The first Esc shuts an open picker or list, then clears the search, then shuts the language
-    /// list; only then the dialog.
+    /// list; only then the page.
     fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.look.close_popups() || self.open_select.take().is_some() {
         } else if self.searching(cx) {
@@ -412,204 +350,40 @@ impl Settings {
         true
     }
 
-    fn rail(&self, searching: bool, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let (muted, border) = (cx.theme().muted_foreground, cx.theme().border);
-        // Gap 2px, row 36px: the lit pill glides between them rather than jumping.
-        const STEP: f32 = 38.;
-        // Between two groups of tabs.
-        const BREAK: f32 = 16.;
-        let ix = Tab::ALL.iter().position(|t| *t == self.tab).unwrap_or(0);
-        let y = gpui_base::transition(
-            gpui::ElementId::from("settings-pill-y"),
-            ix as f32 * STEP + self.tab.group() as f32 * BREAK,
-            gpui_base::Transition::new(motion::normal(cx)).easing(motion::moving(cx)),
-            window,
-            cx,
-        );
-        let shown = motion::follow(
-            "settings-pill-on",
-            !searching,
-            motion::fast(cx),
-            motion::enter(cx),
-            false,
-            window,
-            cx,
-        );
-        let theme = cx.theme();
-        // Material You's rail (`[data-settings-nav]`, D130): in the sidebar's colour, the open tab
-        // a secondary pill, every tab 20px round squeezing to 12 under a press.
-        let material = crate::theme::extra(cx).material;
-        let pill =
-            div().absolute().top(px(y)).left_0().w_full().h(px(36.)).opacity(shown).map(|d| {
-                match material {
-                    true => d.rounded(px(20.)).bg(theme.secondary),
-                    false => d.rounded(theme::radius_lg()).bg(theme.foreground.opacity(0.08)),
-                }
-            });
-        let view = cx.entity().downgrade();
-        let tabs = Tab::ALL.into_iter().enumerate().map(|(i, tab)| {
-            let active = !searching && tab == self.tab;
-            let view = view.clone();
-            motion::hovered(("settings-tab", i), move |h, window, cx| {
-                let press = material.then(|| {
-                    gpui_component::material::Press::new(("settings-tab-press", i), window, cx)
-                });
-                let squeeze = press.as_ref().map(|p| {
-                    let id = ("settings-tab-squeeze", i);
-                    gpui_component::material::ease(id, p.on, 260, window, cx)
-                });
-                let theme = cx.theme();
-                let (fg, muted, primary) = match material {
-                    true => (theme.foreground, theme.muted_foreground, theme.secondary_foreground),
-                    false => (theme.foreground, theme.muted_foreground, theme.foreground),
-                };
-                let t = if active { 1. } else { h.t };
-                let ink = if material && active { primary } else { motion::mix(muted, fg, t) };
-                let el =
-                    div()
-                        .id(("settings-tab", i))
-                        .h(px(36.))
-                        .flex_none()
-                        .when(i > 0 && Tab::ALL[i - 1].group() != tab.group(), |d| d.mt(px(BREAK)))
-                        .px_3()
-                        .flex()
-                        .items_center()
-                        .gap(px(10.))
-                        .rounded(match squeeze {
-                            Some(s) => px(motion::lerp(20., 12., s)),
-                            None => theme::radius_lg(),
-                        })
-                        .cursor_pointer()
-                        .text_sm()
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(ink)
-                        .when(!active, |d| d.bg(fg.opacity(0.05 * h.t)))
-                        .child(
-                            widgets::icon(tab.icon()).size(px(17.)).flex_none().text_color(
-                                if active { primary } else { motion::mix(muted, fg, t) },
-                            ),
-                        )
-                        .child(div().truncate().child(tab.label()))
-                        .on_click(move |_, window, cx| {
-                            let _ = view.update(cx, |this, cx| this.go(tab, window, cx));
-                        });
-                let el = match press {
-                    Some(p) => p.track(el),
-                    None => el,
-                };
-                h.track(el).into_any_element()
-            })
-        });
-        let theme = cx.theme();
-        let kbd = div()
-            .rounded(theme::radius_md())
-            .border_1()
-            .border_color(border)
-            .px_1()
-            .text_size(px(10.))
-            .line_height(px(16.))
-            .font_family(theme.mono_font_family.clone())
-            .text_color(muted)
-            .child("/");
-        let search = Input::new(&self.query)
-            .prefix(widgets::icon("Search01Icon").size(px(15.)).text_color(muted))
-            .when(!searching, |i| i.suffix(kbd))
-            .cleanable(searching)
-            .rounded(theme::radius_lg())
-            .text_size(px(13.));
-        let version = crate::version();
-        div()
-            .w(px(224.))
-            .flex_none()
-            .flex()
-            .flex_col()
-            .p_3()
-            .border_r_1()
-            .map(|d| match material {
-                true => d.border_color(theme.transparent).bg(theme.sidebar).rounded_l(px(28.)),
-                false => d
-                    .border_color(theme.transparent)
-                    .bg(theme.foreground.opacity(0.03))
-                    .rounded_l(theme::radius_4xl()),
-            })
-            .child(
-                div()
-                    .px_3()
-                    .pt_1()
-                    .pb_4()
-                    .font_family(theme::heading())
-                    .text_base()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(t("settings.title")),
-            )
-            .child(div().mb(px(10.)).child(search))
-            // Too short for every tab (768 px high at 100%), the rows keep their height and the
-            // list scrolls: squeezed, they drifted off the pill's fixed steps further down.
-            .child(
-                div().id("settings-rail").flex_1().min_h_0().overflow_y_scroll().child(
-                    div()
-                        .relative()
-                        .flex()
-                        .flex_col()
-                        .flex_shrink_0()
-                        .gap(px(2.))
-                        .child(pill)
-                        .children(tabs),
-                ),
-            )
-            .child(
-                div()
-                    .mt_auto()
-                    .px_3()
-                    .pb_1()
-                    .text_size(px(11.))
-                    .text_color(muted)
-                    .child(format!("v{version}")),
-            )
-            .into_any_element()
-    }
-
+    /// The title, and the search at its end.
     fn header(&self, searching: bool, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
-        let (title, hint) = if searching {
-            (t("common.search"), t("settings.search.hint"))
-        } else {
-            (self.tab.label(), self.tab.hint())
-        };
-        let close = widgets::icon_button(
-            "settings-close",
-            "Cancel01Icon",
-            16.,
-            t("common.close"),
-            theme.muted_foreground,
-            cx,
-            |_, window, cx| window.close_dialog(cx),
-        );
+        let muted = theme.muted_foreground;
+        let search = Input::new(&self.query)
+            .prefix(widgets::icon("Search01Icon").size(px(15.)).text_color(muted))
+            .cleanable(searching)
+            .rounded(theme::radius_4xl())
+            .text_sm();
         div()
-            .relative()
             .flex_none()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .px_8()
+            .w_full()
+            .px_6()
             .pt_6()
             .pb_4()
-            .pr(px(64.))
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap_4()
             .child(
                 div()
+                    .min_w_0()
+                    .truncate()
                     .font_family(theme::heading())
-                    .text_size(px(22.))
-                    .line_height(px(28.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(title),
+                    .text_2xl()
+                    .font_weight(FontWeight::BOLD)
+                    .child(t("settings.title")),
             )
-            .child(div().truncate().text_sm().text_color(theme.muted_foreground).child(hint))
-            .child(div().absolute().top(px(12.)).right(px(12.)).child(close))
+            .child(div().w(px(240.)).flex_none().child(search))
             .into_any_element()
     }
 
-    fn content(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<Section> {
-        match self.tab {
+    fn content(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) -> Vec<Section> {
+        match tab {
             Tab::General => self.general(window, cx),
             Tab::Themes => self.appearance(window, cx),
             Tab::Playback => self.playback(window, cx),
@@ -628,6 +402,44 @@ impl Settings {
         }
     }
 
+    /// Every part under its heading. Discord's and scrobbling's cards stand beside their rows, or
+    /// under them where the page is too narrow for both.
+    fn list(&mut self, lit: Lit, width: f32, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let mut parts = Vec::new();
+        for tab in Tab::ALL {
+            let sections = self.content(tab, window, cx);
+            let rows = rows::sections(sections, lit, &self.places, &self.scroll, cx);
+            let aside = match tab {
+                Tab::Discord => Some(self.discord_preview(cx)),
+                Tab::Scrobbling => Some(self.scrobble_preview(cx)),
+                _ => None,
+            };
+            let title = div()
+                .pb_4()
+                .font_family(theme::heading())
+                .text_size(px(22.))
+                .line_height(px(28.))
+                .font_weight(FontWeight::BOLD)
+                .child(tab.label());
+            let title = rows::place(heading_key(tab), title, &self.places, &self.scroll);
+            parts.push(
+                div().child(title).child(
+                    div()
+                        .flex()
+                        .gap_8()
+                        .when(width < ASIDE, |d| d.flex_col())
+                        .child(
+                            rows.min_w_0()
+                                .when(aside.is_some() && width >= ASIDE, |d| d.flex_1())
+                                .when(aside.is_none() || width < ASIDE, |d| d.w_full()),
+                        )
+                        .children(aside),
+                ),
+            );
+        }
+        div().flex().flex_col().gap(px(48.)).children(parts)
+    }
+
     /// The lit search hit, with how far its fade has run; asks for frames while it runs.
     fn lit(&mut self, window: &mut Window) -> Option<(SharedString, u64, f32)> {
         let (key, since) = self.lit.clone()?;
@@ -644,7 +456,7 @@ impl Settings {
     fn land(&mut self, window: &mut Window) {
         let Some(key) = self.land.clone() else { return };
         let Some(at) = self.places.borrow().get(&key).copied() else {
-            // The tab has not drawn yet; once it has, a row it did not draw is not coming.
+            // The list has not drawn yet; once it has, a row it did not draw is not coming.
             if self.places.borrow().is_empty() {
                 window.request_animation_frame();
             } else {
@@ -654,7 +466,10 @@ impl Settings {
         };
         self.land = None;
         let view = self.scroll.bounds();
-        let want = at.origin.y - (view.size.height - at.size.height) / 2.;
+        let want = match key.starts_with("settings.tabs.") {
+            true => at.origin.y,
+            false => at.origin.y - (view.size.height - at.size.height) / 2.,
+        };
         let max = self.scroll.max_offset().y;
         self.scroll.set_offset(gpui::point(px(0.), -want.clamp(px(0.), max)));
         self.lit = Some((key, Instant::now()));
@@ -669,43 +484,23 @@ fn redraw(view: &WeakEntity<Settings>, cx: &mut App) {
 impl Render for Settings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let searching = self.searching(cx);
-        let height = (window.viewport_size().height * 0.86).min(px(720.));
-        let rail = self.rail(searching, window, cx);
+        let width = (super::frame::page_width(window, cx) - 48.).min(MAX_W);
         let header = self.header(searching, cx);
         self.land(window);
         let lit = self.lit(window);
         let body = if searching {
             self.results(cx)
         } else {
-            let sections = self.content(window, cx);
             let lit: Lit = lit.as_ref().map(|(k, n, t)| (k.as_ref(), *n, *t));
-            rows::sections(sections, lit, &self.places, &self.scroll, cx).into_any_element()
+            self.list(lit, width, window, cx).into_any_element()
         };
-        let arrive = motion::arrive(
-            "settings-pane",
-            (self.tab, searching),
-            motion::fast(cx),
-            &motion::enter(cx),
-            window,
-            cx,
-        );
-        // Appearance's preview stands beside its rows and does not scroll with them. In a window too
-        // narrow for both (the web's `lg`) it goes: it would cover the rows.
-        let narrow = window.viewport_size().width < px(1024.);
-        let aside = match self.tab {
-            _ if searching || narrow => None,
-            Tab::Themes => Some(self.preview(cx)),
-            Tab::Discord => Some(self.discord_preview(cx)),
-            Tab::Scrobbling => Some(self.scrobble_preview(cx)),
-            _ => None,
-        };
-        let aside = aside.map(|a| div().h_full().opacity(arrive).child(a));
         // The bar hangs on the still wrapper: inside the scrolled box it sizes itself to its own
         // layout bounds, which move with the offset, so it rode up with the rows.
         let scroller = div()
             .relative()
             .flex_1()
-            .min_w_0()
+            .min_h_0()
+            .w_full()
             .child(
                 div()
                     .id("settings-scroll")
@@ -715,23 +510,16 @@ impl Render for Settings {
                     .size_full()
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
-                    .child(div().px_8().pt_2().pb_8().opacity(arrive).child(body)),
+                    .child(div().w(px(width + 48.)).px_6().pt_2().pb_12().child(body)),
             )
             .vertical_scrollbar(&self.scroll);
-        let pane = div()
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .flex_col()
-            .child(header)
-            .child(div().flex_1().min_h_0().flex().child(scroller).children(aside));
         div()
             .id("settings")
             .key_context("Settings")
             .track_focus(&self.focus)
             .flex()
-            .w_full()
-            .h(height)
+            .flex_col()
+            .size_full()
             .capture_action(cx.listener(|this, _: &gpui_base::actions::Cancel, window, cx| {
                 if this.escape(window, cx) {
                     cx.stop_propagation();
@@ -758,7 +546,7 @@ impl Render for Settings {
                     }
                 }
             }))
-            .child(rail)
-            .child(pane)
+            .child(header)
+            .child(scroller)
     }
 }

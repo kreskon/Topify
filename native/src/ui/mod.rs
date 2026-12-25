@@ -916,6 +916,8 @@ pub struct Shell {
     grid: Option<Entity<GridPage>>,
     /// The folder page on screen, or the last one shown.
     folder: Option<Entity<folders::FolderPage>>,
+    /// While its page shows.
+    settings: Option<Entity<settings::Settings>>,
     queue_list: Entity<QueueList>,
     lyrics_view: Entity<LyricsView>,
     now: Entity<NowPlaying>,
@@ -1191,6 +1193,7 @@ impl Shell {
             stats,
             grid: None,
             folder: None,
+            settings: None,
             queue_list,
             lyrics_view,
             now,
@@ -1261,7 +1264,13 @@ impl Shell {
         hover::BACKDROP.take();
         hover::uncover();
         let page = self.nav.read(cx).page.clone();
+        if page != Page::Settings {
+            self.settings = None;
+        }
         match &page {
+            Page::Settings => {
+                self.settings_view(window, cx);
+            }
             Page::Album(_) | Page::Artist(_) | Page::Playlist(_) => {
                 if self.detail.as_ref().is_none_or(|d| *d.read(cx).page() != page) {
                     let (state, pb) = (self.state.clone(), self.models.playback.clone());
@@ -1294,13 +1303,15 @@ impl Shell {
         cx.notify();
     }
 
-    fn open_settings(
+    /// The settings, made as their page opens.
+    fn settings_view(
         &mut self,
-        tab: settings::Tab,
-        land: Option<SharedString>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> Entity<settings::Settings> {
+        if let Some(view) = &self.settings {
+            return view.clone();
+        }
         let (shell, win) = (cx.entity().downgrade(), window.window_handle());
         let redraw = move |cx: &mut App| {
             let shell = shell.clone();
@@ -1311,7 +1322,31 @@ impl Shell {
                 });
             });
         };
-        settings::open(self.state.clone(), redraw, tab, land, window, cx);
+        let state = self.state.clone();
+        let view =
+            cx.new(|cx| settings::Settings::new(state, std::rc::Rc::new(redraw), window, cx));
+        self.settings = Some(view.clone());
+        view
+    }
+
+    /// Settings at `tab`, or at the row whose title key is `land`.
+    fn open_settings(
+        &mut self,
+        tab: settings::Tab,
+        land: Option<SharedString>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use gpui_component::WindowExt as _;
+        let view = self.settings_view(window, cx);
+        view.update(cx, |s, cx| s.show(tab, land, window, cx));
+        window.close_all_dialogs(cx);
+        if self.panels.read(cx).theater {
+            theater::set_open(false, window, cx);
+        }
+        let focus = view.read(cx).focus.clone();
+        nav::go(Page::Settings, cx);
+        focus.focus(window, cx);
     }
 
     /// Make every view again, for a new language: strings stored when a view was made (input
@@ -1320,9 +1355,9 @@ impl Shell {
     /// plays stay, and so does an open dialog (the kit's root holds it; this Shell is replaced in
     /// place).
     fn rebuild(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let focus = self.focus.clone();
+        let (focus, settings) = (self.focus.clone(), self.settings.take());
         *self = Shell::new(self.models.clone(), window, cx);
-        self.focus = focus;
+        (self.focus, self.settings) = (focus, settings);
         // The library's cards outlive the Shell: read again, they come back in the new words,
         // YouTube's and ours (On Repeat, this machine's playlists).
         let (library, st) = (cx.global::<nav::Ui>().library.clone(), self.state.clone());
@@ -1634,6 +1669,10 @@ impl Render for Shell {
             (Page::Library, _) => AnyView::from(self.library.clone()),
             (Page::History, _) => AnyView::from(self.history.clone()),
             (Page::Stats, _) => AnyView::from(self.stats.clone()),
+            (Page::Settings, _) => self
+                .settings
+                .clone()
+                .map_or_else(|| AnyView::from(self.home.clone()), AnyView::from),
             (Page::Album(_) | Page::Artist(_) | Page::Playlist(_), Some(d)) => {
                 AnyView::from(d.clone())
             }
@@ -1652,6 +1691,8 @@ impl Render for Shell {
             Page::Library => Some(self.library.read(cx).list.clone()),
             Page::History => Some(self.history.read(cx).list.clone()),
             Page::Stats => Some(self.stats.read(cx).list.clone()),
+            // It has a bar of its own.
+            Page::Settings => None,
             Page::Album(_) | Page::Artist(_) | Page::Playlist(_) => {
                 self.detail.as_ref().map(|d| d.read(cx).list.clone())
             }

@@ -25,7 +25,7 @@ use topify_core::state::AppState;
 use super::super::tracks::Hi;
 use super::super::{covers, motion, nav, toast, widgets};
 use super::rows::{self, Row, Section};
-use super::{Settings, Tab};
+use super::Settings;
 use crate::i18n::{t, tf};
 use crate::theme;
 
@@ -237,21 +237,17 @@ impl Scrobbling {
         }));
         let playback = cx.global::<nav::Ui>().playback.clone();
         let follow = |this: &mut super::Settings, cx: &mut Context<super::Settings>| {
-            if this.tab == Tab::Scrobbling {
-                let drawn = this.scrob_drawn(cx);
-                if drawn != this.scrob.drawn {
-                    this.scrob.drawn = drawn;
-                    cx.notify();
-                }
+            let drawn = this.scrob_drawn(cx);
+            if drawn != this.scrob.drawn {
+                this.scrob.drawn = drawn;
+                cx.notify();
             }
         };
         subs.push(cx.observe(&playback, move |this, _, cx| follow(this, cx)));
         subs.push(crate::model::on_tick(&playback, cx, move |this, cx| {
             follow(this, cx);
             // The Discord card's elapsed time.
-            if this.tab == Tab::Discord {
-                cx.notify();
-            }
+            cx.notify();
         }));
         let this = Scrobbling {
             cfg,
@@ -1477,11 +1473,12 @@ impl Settings {
         };
         div()
             .w(px(352.))
-            .h_full()
+            .max_w_full()
             .flex_none()
             .flex()
             .flex_col()
-            .border_l_1()
+            .rounded(theme::radius_2xl())
+            .border_1()
             .border_color(border)
             .bg(cx.theme().muted.opacity(0.3))
             .px_5()

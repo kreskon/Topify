@@ -536,9 +536,7 @@ impl Settings {
             .label(t("settings.data.manage"))
             .on_click(move |_, window, cx| {
                 let _ = view.update(cx, |this, cx| {
-                    // Through `go`: Data's rows leave `places`, or `land` gives up on the key.
-                    this.go(super::Tab::Playback, window, cx);
-                    this.land = Some(super::KARAOKE.into());
+                    this.show(super::Tab::Playback, Some(super::KARAOKE.into()), window, cx);
                 });
             })
             .into_any_element()

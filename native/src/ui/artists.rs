@@ -130,16 +130,6 @@ pub async fn refresh(st: Arc<AppState>, ids: Vec<String>, now: i64) -> HashMap<S
     known
 }
 
-/// One artist, for the Search page's top result: as Home keeps them, else read now. Not kept: the
-/// bell tells a new release from what is kept, and a search is not an artist played.
-pub async fn one(st: &AppState, id: &str, now: i64) -> Option<Known> {
-    if let Some(k) = load().remove(id).filter(|k| now - k.at < KEEP) {
-        return Some(k);
-    }
-    let client = st.clients.get(innertube::METADATA_CLIENT)?;
-    st.it.artist(client, id).await.ok().map(|page| Known::of(&page, now))
-}
-
 /// An artist's newest album or single: the latest year any of their pages' release cards names,
 /// the first such card on a tie (YouTube lists each shelf newest first).
 pub(super) fn newest(page: &ArtistPage) -> Option<BrowseItem> {

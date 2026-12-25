@@ -54,12 +54,6 @@ impl Typeahead {
         *self = Self::default();
     }
 
-    /// What `query` completes to, where the panel already holds the answer.
-    pub(super) fn completions(&self, query: &str) -> Option<Vec<String>> {
-        let s = self.open.as_ref().filter(|s| !s.loading && s.query == query)?;
-        Some(s.found.queries.iter().map(|q| q.text.clone()).collect())
-    }
-
     pub(super) fn is_open(&self) -> bool {
         self.open.is_some() || self.link.is_some()
     }

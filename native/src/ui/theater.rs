@@ -19,21 +19,21 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    canvas, div, linear_color_stop, linear_gradient, prelude::*, px, relative, size, Anchor,
-    AnyView, App, Bounds, Context, Div, Entity, FontWeight, Pixels, Point, ScrollEvent,
-    ScrollSource, SharedString, Stateful, StyleRefinement, Task, Transformation, Window,
+    canvas, div, linear_color_stop, linear_gradient, prelude::*, px, relative, size, AnyView, App,
+    Bounds, Context, Div, Entity, FontWeight, Pixels, Point, ScrollEvent, ScrollSource,
+    SharedString, Stateful, StyleRefinement, Task, Transformation, Window,
 };
 use gpui_base::Easing;
 use gpui_component::button::ButtonVariants as _;
-use gpui_component::menu::{ContextMenuExt as _, DropdownMenu as _};
+use gpui_component::menu::ContextMenuExt as _;
 use gpui_component::slider::SliderState;
-use gpui_component::{ActiveTheme as _, Icon, Sizable as _};
+use gpui_component::{ActiveTheme as _, Icon};
 use innertube::{Rating, SongItem};
 use topify_core::state::AppState;
 
 use super::nav::Ui;
 use super::now::Flash;
-use super::tracks::{self, Hi};
+use super::tracks::Hi;
 use super::widgets::*;
 use super::{bar, engine, motion, room, video, LyricsView, Panels, QueueList};
 use crate::i18n::t;

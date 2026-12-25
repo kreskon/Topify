@@ -2,7 +2,7 @@
 //! A query swaps the tab for the rows that match, grouped by tab; picking one opens its tab, glides
 //! to the row and lights it.
 
-use gpui::{div, prelude::*, px, AnyElement, App, Context, FontWeight, SharedString, Window};
+use gpui::{div, prelude::*, px, AnyElement, App, Context, FontWeight, Window};
 use gpui_component::ActiveTheme as _;
 
 use super::super::{motion, widgets};
@@ -38,6 +38,11 @@ const TABLE: &[(Tab, Option<&str>, &[R])] = &[
     (Tab::Hotkeys, None, &[("settings.tabs.hotkeys", Some("settings.tabs.hotkeys_hint"), None)]),
     (Tab::Devices, None, &[("settings.tabs.devices", Some("settings.tabs.devices_hint"), None)]),
     (Tab::Data, None, &[("settings.tabs.data", Some("settings.tabs.data_hint"), None)]),
+    (
+        Tab::Themes,
+        None,
+        &[("settings.themes.reset_theme", Some("settings.themes.reset_theme_hint"), None)],
+    ),
     (Tab::About, None, &[("settings.tabs.about", Some("settings.tabs.about_hint"), None)]),
     (
         Tab::Hotkeys,
@@ -621,16 +626,11 @@ impl Settings {
     /// Open the hit's tab and glide to its row, lit. A row behind a switch that is off lands on
     /// the switch.
     pub(super) fn open_hit(&mut self, e: Entry, window: &mut Window, cx: &mut Context<Self>) {
-        self.go(e.tab, window, cx);
         let shown = match e.under {
             Some(under) if !self.under_on(under) => under,
             _ => e.title,
         };
-        // A tab's own entry has no row: the tab opening is the answer. Other rows may sit under
-        // no label (the Scrobbling accounts, rules and edits).
-        if e.title != format!("settings.tabs.{}", e.tab.id()) {
-            self.land = Some(SharedString::from(shown));
-        }
+        self.show(e.tab, Some(shown.into()), window, cx);
         self.lit = None;
         cx.notify();
     }

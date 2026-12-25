@@ -1730,7 +1730,9 @@ impl DetailPage {
         let head = parts(a.subtitle.as_deref());
         let year = head.last().filter(|y| is_year(y)).cloned();
         let kind = head.first().filter(|k| !is_year(k)).cloned();
-        let mut badges = vec![badge(kind.unwrap_or_else(|| t("common.album_singular")), cx)];
+        let kicker = kind.unwrap_or_else(|| t("common.album_singular"));
+        let mut badges: Vec<AnyElement> =
+            artist.map(|d| d.into_any_element()).into_iter().collect();
         badges.extend(year.map(|y| badge(y, cx)));
         let counts = parts(a.second_subtitle.as_deref());
         badges.extend(counts.iter().map(|p| badge(p.clone(), cx)));
@@ -1791,7 +1793,6 @@ impl DetailPage {
             }));
         let name = a.title.clone().unwrap_or_default();
         let size = title_size(title_width(&name, window), title_room(width, side), width);
-        let head = div().min_w_0().child(title(name, size)).children(artist.map(|d| d.mt_3()));
         let tools = filter.map(|f| div().flex().child(f));
         let description = self.description(description, true, 2, cx);
         let r_wash = wash.map(|art| {
@@ -1809,10 +1810,11 @@ impl DetailPage {
             .child(div().relative().p_6().pt_10().child(hero(
                 width,
                 art,
-                head,
+                kicker,
+                title(name, size),
+                description,
                 badge_row(badges),
                 controls,
-                description,
                 tools,
             )))
             .into_any_element()
@@ -1957,7 +1959,10 @@ impl DetailPage {
             .map(|k| badge(t(k), cx)),
         );
         // "601 views • 305 tracks • 18+ hours".
-        badges.extend(parts(subtitle.as_deref()).into_iter().map(|part| badge(part, cx)));
+        // On Repeat's line is a sentence: it stands as the description.
+        let on_repeat = id == ON_REPEAT_ID;
+        let facts = if on_repeat { Vec::new() } else { parts(subtitle.as_deref()) };
+        badges.extend(facts.into_iter().map(|part| badge(part, cx)));
         // The newest song's day, once every row is in (a page not yet fetched may hold a newer one).
         let newest = p.items.iter().filter_map(|s| s.added_at).max();
         let updated = newest.filter(|_| p.continuation.is_none()).and_then(|at| {
@@ -1973,6 +1978,9 @@ impl DetailPage {
                 SongItem { artists: o.text.clone(), artist_runs: vec![o], ..Default::default() };
             byline("playlist-owner", &runs, p.owner_thumbnail.clone(), cx)
         });
+        if let Some(owner) = owner {
+            badges.insert(0, owner.into_any_element());
+        }
         let item = BrowseItem {
             kind: "playlist",
             id: id.clone(),
@@ -1983,7 +1991,8 @@ impl DetailPage {
         let none = p.items.is_empty();
         let mine = super::playlists::editable(id, p, cx).then(|| (id.clone(), item.title.clone()));
         let page = cx.entity().downgrade();
-        let description = p.description.clone().filter(|d| !d.is_empty());
+        let description = if on_repeat { subtitle.clone() } else { p.description.clone() };
+        let description = description.filter(|d| !d.is_empty());
         let long = description.as_ref().is_some_and(|d| d.chars().count() > 120);
         let card = BrowseItem { subtitle: subtitle.clone(), ..item.clone() };
         let songs = p.items.clone();
@@ -2093,7 +2102,6 @@ impl DetailPage {
             false => p.title.clone().unwrap_or_default(),
         };
         let size = title_size(title_width(&name, window), title_room(width, side), width);
-        let head = div().min_w_0().child(title(name, size)).children(owner.map(|d| d.mt_3()));
         let description = self.description(description, long, 2, cx);
         let min_h = window.viewport_size().height * 0.38;
         div()
@@ -2110,8 +2118,17 @@ impl DetailPage {
             .children(fade(true, [bg, bg.opacity(0.6), bg.opacity(0.2)]))
             .children(fade(false, [bg, bg.opacity(0.5), bg.opacity(0.)]))
             .child(
-                hero(width, art, head, badge_row(badges), controls, description, Some(tools))
-                    .relative(),
+                hero(
+                    width,
+                    art,
+                    t("common.playlist_singular"),
+                    title(name, size),
+                    description,
+                    badge_row(badges),
+                    controls,
+                    Some(tools),
+                )
+                .relative(),
             )
             .into_any_element()
     }
@@ -3081,11 +3098,11 @@ pub(super) fn title_width(text: &str, window: &Window) -> f32 {
 
 /// The title's size from its width at 64 px: the largest display size whose one line fits
 /// `room`, else the largest whose two lines do (a wrap wastes some of the second), else the
-/// smallest, cut after two lines. A compact page tops out at 44.
+/// smallest, cut after two lines. A compact page tops out at 56.
 pub(super) fn title_size(at_64: f32, room: f32, width: f32) -> f32 {
-    let max = if width >= WIDE { 64. } else { 44. };
+    let max = if width >= WIDE { 80. } else { 56. };
     let fits = |s: &f32, lines: f32| *s <= max && at_64 * s / 64. <= room * lines;
-    [64., 56., 48., 44., 40.]
+    [80., 72., 64., 56., 48., 44., 40.]
         .into_iter()
         .find(|s| fits(s, 1.))
         .or_else(|| [40., 34.].into_iter().find(|s| fits(s, 1.75)))
@@ -3122,47 +3139,45 @@ fn cover_at(
     gpui::Bounds::new(origin, gpui::size(px(dw), px(dh)))
 }
 
-/// The header for the page's width (D66). Wide: the cover beside the title, maker and badges,
-/// whose column ends level with the cover and never rises above its top. Compact: a smaller cover
-/// beside the title and maker, the badges under both. Then the description, and one line of
-/// actions over the songs: Play and its kin at the left, the filter and the sort at the right.
+/// The page's header: the cover beside what the page is, its title, the description and the line of
+/// facts, level at the foot. Under them one line of actions over the songs: Play and its kin at the
+/// left, the filter and the sort at the right.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn hero(
     width: f32,
     art: impl IntoElement,
-    head: Div,
-    badges: Div,
-    controls: Div,
+    kicker: impl IntoElement,
+    name: Div,
     description: Option<Div>,
+    facts: Div,
+    controls: Div,
     tools: Option<Div>,
 ) -> Div {
-    let top = if width >= WIDE {
-        let column = div()
-            .min_w_0()
-            .flex_1()
-            .min_h(px(art_side(width)))
-            .flex()
-            .flex_col()
-            .justify_end()
-            .child(head)
-            .child(badges.mt_4());
-        div().flex().items_start().gap_6().child(art).child(column)
-    } else {
-        div()
-            .flex()
-            .flex_col()
-            .child(div().flex().items_center().gap_5().child(art).child(head.flex_1()))
-            .child(badges.mt_5())
-    };
-    div().flex().flex_col().child(top).children(description.map(|d| d.mt_6())).child(
-        div()
-            .mt_6()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap_3()
-            .child(controls)
-            .children(tools.map(|d| d.ml_auto())),
-    )
+    let column = div()
+        .min_w_0()
+        .flex_1()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(kicker))
+        .child(name.min_w_0())
+        .children(description)
+        .child(facts);
+    let gap = if width >= WIDE { 24. } else { 20. };
+    div()
+        .flex()
+        .flex_col()
+        .child(div().flex().items_end().gap(px(gap)).child(art).child(column))
+        .child(
+            div()
+                .mt_6()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_3()
+                .child(controls)
+                .children(tools.map(|d| d.ml_auto())),
+        )
 }
 
 /// A header's wash of `thumbnail` (`thumb(.., 96)` at 50%, `blur-2xl`, under `from-background
@@ -3232,10 +3247,9 @@ fn byline(id: &'static str, runs: &SongItem, picture: Option<String>, cx: &App) 
         .flex()
         .items_center()
         .gap_2()
-        .text_base()
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(cx.theme().foreground)
-        .when(face.thumbnail.is_some(), |d| d.child(cover(&face, 28., px(14.), 120, cx)))
+        .when(face.thumbnail.is_some(), |d| d.child(cover(&face, 24., px(12.), 120, cx)))
         .child(artist_line(id, runs, None, cx))
 }
 
@@ -3282,7 +3296,8 @@ pub(super) fn badge_row(badges: Vec<AnyElement>) -> Div {
         badges.into_iter().enumerate().map(|(i, fact)| {
             div()
                 .flex()
-                .flex_none()
+                .min_w_0()
+                .max_w_full()
                 .items_center()
                 .gap_1p5()
                 .when(i > 0, |d| d.child("•"))

@@ -1,6 +1,6 @@
 //! The mini player (`MiniPlayer.svelte`, and `mini.rs` in the Tauri app): a small window of its own
-//! that stands in for the main one. Full, 560x180: the cover under what is playing, volume, the
-//! rating and the seek bar, with the next songs or the lyrics beside the transport. Compact,
+//! that stands in for the main one. Full, 320x468: the cover over the name, the seek bar and the
+//! transport, the lyrics or the queue in the cover's place at a press. Compact,
 //! 320x88 (#301): the cover, the title and the transport. Which of the two is the window's width,
 //! as in the Tauri app, so the mode has one copy: [`set_compact`] only resizes the window.
 //!
@@ -50,10 +50,10 @@ use crate::theme;
 
 /// Logical sizes, full and compact, the Tauri app's. Not resizable by hand: the widget's own shrink
 /// and expand buttons are the only way between the two.
-const FULL: (f32, f32) = (560., 180.);
+const FULL: (f32, f32) = (320., 468.);
 const COMPACT: (f32, f32) = (320., 88.);
-/// Narrower than this, the layout is compact (`width < 440`).
-const COMPACT_BELOW: f32 = 440.;
+/// Shorter than this, the layout is compact.
+const COMPACT_BELOW: f32 = 200.;
 /// `"true"` while it is compact: the Tauri app's key, so it opens at the size left in either app.
 const COMPACT_KEY: &str = "mini_compact";
 /// Where it was last left, as logical `"x,y"` (the Tauri app's `mini_position` is physical).
@@ -207,7 +207,11 @@ fn build(models: Models, zoom: f32) -> impl FnOnce(&mut Window, &mut App) -> Ent
             false
         });
         #[cfg(windows)]
-        no_border(window);
+        {
+            no_border(window);
+            // Left where a smaller one fitted.
+            stay_on_screen(window, cx);
+        }
         crate::appicon::dress(window);
         cx.new(|cx| MiniPlayer::new(models, window, cx))
     }
@@ -271,6 +275,49 @@ pub fn back(cx: &mut App) {
 fn set_compact(compact: bool, window: &mut Window, cx: &mut App) {
     nav::state(cx).db.set_setting(COMPACT_KEY, if compact { "true" } else { "false" });
     window.resize(card_size(cx));
+    #[cfg(windows)]
+    stay_on_screen(window, cx);
+}
+
+/// Moves the widget up or left until all of it is on its monitor, once its new size has landed:
+/// the compact one sits low, and the full one grows down from it.
+#[cfg(windows)]
+fn stay_on_screen(window: &Window, cx: &App) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindowRect, SetWindowPos, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
+    };
+
+    // The trait's, not `Window::window_handle`, which is GPUI's own handle and shadows it.
+    let Ok(handle) = HasWindowHandle::window_handle(window) else { return };
+    let RawWindowHandle::Win32(h) = handle.as_raw() else { return };
+    let hwnd = h.hwnd.get();
+    // Outside any update: the move calls straight back into GPUI.
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(Duration::from_millis(60)).await;
+        let mut at = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        // SAFETY: plain Win32 calls on this thread's own window; one closed meanwhile fails them.
+        unsafe {
+            let mut info: MONITORINFO = std::mem::zeroed();
+            info.cbSize = size_of::<MONITORINFO>() as u32;
+            let monitor = MonitorFromWindow(hwnd as _, MONITOR_DEFAULTTONEAREST);
+            if GetWindowRect(hwnd as _, &mut at) == 0 || GetMonitorInfoW(monitor, &mut info) == 0 {
+                return;
+            }
+            let area = info.rcWork;
+            let x = at.left.min(area.right - (at.right - at.left)).max(area.left);
+            let y = at.top.min(area.bottom - (at.bottom - at.top)).max(area.top);
+            if (x, y) != (at.left, at.top) {
+                let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+                SetWindowPos(hwnd as _, std::ptr::null_mut(), x, y, 0, 0, flags);
+            }
+        }
+    })
+    .detach();
 }
 
 /// The card's size, full or compact, in its own pixels (`resize` grows it by the zoom).
@@ -326,46 +373,6 @@ fn fraction(p: &Playback) -> f32 {
     }
 }
 
-/// Dislike the song or take the dislike back. A dislike also skips it if it is playing and drops
-/// its upcoming copies from the queue (`dropDisliked`): no need to open the app for that. Played
-/// rows stay: the history is what happened.
-fn toggle_dislike(song: &SongItem, cx: &mut App) {
-    let next = if rating::rating_of(song, cx) == Rating::Dislike {
-        Rating::Indifferent
-    } else {
-        Rating::Dislike
-    };
-    let id = song.video_id.clone();
-    let done = move |cx: &mut App| {
-        if next != Rating::Dislike {
-            return;
-        }
-        let st = nav::state(cx);
-        // The engine's queue once YouTube took it, not the one at the click: a Next or an edit
-        // meanwhile would otherwise skip or remove another song.
-        topify_core::rt::spawn(async move {
-            let (doomed, playing) = disliked(&st.queue_snapshot().await, &id);
-            for i in doomed {
-                st.remove_from_queue(i).await;
-            }
-            if playing {
-                st.user_skip(true, "mini player").await;
-            }
-        });
-    };
-    rating::rate(song, next, done, cx);
-}
-
-/// In a queue snapshot, the upcoming rows of `id` back to front (only above the playing row, so no
-/// removal renumbers the next one), and whether it is the playing one.
-fn disliked(q: &serde_json::Value, id: &str) -> (Vec<usize>, bool) {
-    let is = |i: usize| q["items"][i]["video_id"].as_str() == Some(id);
-    let len = q["items"].as_array().map_or(0, Vec::len);
-    let current = q["currentIndex"].as_u64().unwrap_or(0) as usize;
-    ((current + 1..len).rev().filter(|&i| is(i)).collect(), is(current))
-}
-
-/// What a square button is drawn in: the icon at rest and under the pointer, and the wash behind it.
 #[derive(Clone, Copy)]
 struct Tint {
     rest: Hsla,
@@ -436,7 +443,7 @@ fn play_button(id: &'static str, side: f32, playing: bool, st: Arc<AppState>) ->
             .flex()
             .items_center()
             .justify_center()
-            .rounded(theme::radius_4xl())
+            .rounded_full()
             .cursor_pointer()
             .bg(motion::mix(theme.primary, theme.primary.opacity(0.8), h.t))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -495,9 +502,10 @@ pub struct MiniPlayer {
     volume_hover: bool,
     /// Wheel travel over the volume not yet turned into a step.
     wheel: Pixels,
-    /// The right column shows the lyrics, not the queue. Not saved, as in the web widget: the queue
-    /// is the cheaper view, and lyrics are only fetched for this.
+    /// The lyrics or the queue stand in the cover's place. Not saved: lyrics are only fetched for
+    /// this.
     lyrics: bool,
+    queue: bool,
     scroll: ScrollHandle,
     /// The song the lyrics were laid out for, and the line the column last moved to.
     laid_out: Option<String>,
@@ -606,6 +614,7 @@ impl MiniPlayer {
             volume_hover: false,
             wheel: px(0.),
             lyrics: false,
+            queue: false,
             scroll: ScrollHandle::new(),
             laid_out: None,
             scrolled: None,
@@ -626,6 +635,7 @@ impl MiniPlayer {
 
     fn toggle_lyrics(&mut self, cx: &mut Context<Self>) {
         self.lyrics = !self.lyrics;
+        self.queue = false;
         (self.laid_out, self.scrolled, self.glide) = (None, None, None);
         let song = self.models.playback.read(cx).now.clone();
         self.want_lyrics(song.as_ref(), cx);
@@ -813,8 +823,7 @@ impl MiniPlayer {
             .into_any_element()
     }
 
-    /// The next four songs; the fourth runs past the bottom and dissolves into it, so the queue
-    /// reads as going on.
+    /// The songs that come next; the last on screen dissolves into the foot of the list.
     fn upcoming(&self, cx: &App) -> AnyElement {
         let card = theme::extra(cx).card;
         let muted = cx.theme().muted_foreground;
@@ -824,7 +833,7 @@ impl MiniPlayer {
             .iter()
             .enumerate()
             .skip(q.current + 1)
-            .take(4)
+            .take(50)
             .map(|(i, s)| (i, s.clone()))
             .collect();
         let empty = rows.is_empty();
@@ -839,7 +848,7 @@ impl MiniPlayer {
                     .items_center()
                     .gap_2()
                     .px(px(6.))
-                    .py(px(2.))
+                    .py(px(4.))
                     .rounded(theme::radius_md())
                     .cursor_pointer()
                     .bg(cx.theme().muted.opacity(h.t))
@@ -850,8 +859,19 @@ impl MiniPlayer {
                     .on_click(move |_, _, _| {
                         engine(&st, move |st| Box::pin(async move { st.play_index(i).await }))
                     })
-                    .child(cover(&song, 24., px(4.), 64, cx))
-                    .child(div().min_w_0().truncate().text_xs().child(song.title.clone()));
+                    .child(cover(&song, 36., px(4.), 64, cx))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .child(div().truncate().text_sm().child(song.title.clone()))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_xs()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(song.artists.clone()),
+                            ),
+                    );
                 h.track(el).into_any_element()
             })
         });
@@ -859,21 +879,27 @@ impl MiniPlayer {
             .relative()
             .flex_1()
             .min_h_0()
-            .flex()
-            .flex_col()
-            .gap(px(2.))
-            .overflow_hidden()
-            .children(rows)
-            .when(empty, |d| {
-                d.child(
-                    div()
-                        .px(px(6.))
-                        .py(px(2.))
-                        .text_xs()
-                        .text_color(muted)
-                        .child(t("player.empty_queue")),
-                )
-            })
+            .child(
+                div()
+                    .id("mini-queue")
+                    .size_full()
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .pb_8()
+                    .children(rows)
+                    .when(empty, |d| {
+                        d.child(
+                            div()
+                                .px(px(6.))
+                                .py(px(2.))
+                                .text_xs()
+                                .text_color(muted)
+                                .child(t("player.empty_queue")),
+                        )
+                    }),
+            )
             .child(div().absolute().left_0().right_0().bottom_0().h(relative(0.22)).bg(
                 linear_gradient(
                     180.,
@@ -895,7 +921,7 @@ impl Render for MiniPlayer {
         // What the kit's root does for its windows; this one has none (see the module's doc).
         window.set_rem_size(cx.theme().font_size);
         let vp = window.viewport_size();
-        let compact = vp.width < px(COMPACT_BELOW);
+        let compact = vp.height < px(COMPACT_BELOW);
         let r = theme::radius_2xl();
         let hover = motion::Hover::new(&ElementId::from("mini"), window, cx);
 
@@ -929,49 +955,46 @@ impl Render for MiniPlayer {
         let card = theme::extra(cx).card;
         let st = self.state.clone();
 
-        // A like pops the thumb, as it pops the bar's heart (`animate-heart-pop`).
+        // A like pops the heart, as it pops the bar's heart (`animate-heart-pop`).
         let pops = cx.global::<rating::Ratings>().pops;
         let p = motion::arrive("mini-pop", pops, motion::POP, &Easing::Linear, window, cx);
         let pop = if motion::still(cx) { 1. } else { motion::pop(p) };
         let liked = rated == Rating::Like;
-        let up = if liked { "ThumbsUpIconFill" } else { "ThumbsUpIcon" };
-        let up_glyph = if pop == 1. {
-            icon(up)
+        let name = if liked { "FavouriteIconFill" } else { "FavouriteIcon" };
+        let glyph = if pop == 1. {
+            icon(name)
         } else {
             // Edges soft enough to grow by fractions of a pixel (front.rs `soften`).
             svg()
-                .path(format!("soft/icons/{up}.svg"))
+                .path(format!("soft/icons/{name}.svg"))
                 .flex_none()
                 .with_transformation(Transformation::scale(size(pop, pop)))
         }
-        .size(px(16.));
-        let down = if rated == Rating::Dislike { "ThumbsDownIconFill" } else { "ThumbsDownIcon" };
-        let (like_song, hate_song) = (song.clone(), song.clone());
+        .size(px(18.));
+        let like_song = song.clone().filter(|_| likeable);
         // Called once, by whichever layout is drawn.
-        let rate_buttons = move |side: f32, tint: Tint| {
-            let like_tint = if liked { Tint { rest: primary, lit: primary, ..tint } } else { tint };
-            [
-                square("mini-like", up_glyph, side, like_tint, None, move |_, cx| {
-                    if let Some(s) = &like_song {
-                        rating::toggle_like(s, cx)
-                    }
-                })
-                .into_any_element(),
-                square("mini-dislike", icon(down).size(px(16.)), side, tint, None, move |_, cx| {
-                    if let Some(s) = &hate_song {
-                        toggle_dislike(s, cx)
-                    }
-                })
-                .into_any_element(),
-            ]
+        let heart = move |cx: &App| {
+            let like = like_song?;
+            let tint = Tint::card(if liked { primary } else { muted }, cx);
+            let label = Some(t("common.like"));
+            let el = square("mini-like", glyph, 32., tint, label, move |_, cx| {
+                rating::toggle_like(&like, cx)
+            });
+            Some(el.into_any_element())
         };
 
         // The cover, crossfading on a change (`{#key} in:fade`), dissolving into the card from
         // `from` of its width: a card-coloured fade over it does what the web's mask does.
-        let art_w = if compact { 88. } else { f32::from(vp.width) * 0.56 };
-        let art_h = f32::from(vp.height);
-        let from = if compact { 0.65 } else { 0.7 };
-        let art = now.as_ref().map(|s| {
+        let art_w = if compact { 88. } else { f32::from(vp.width) };
+        let art_h = if compact { f32::from(vp.height) } else { art_w };
+        let from = 0.65;
+        let corners = move |d: gpui::Div| match compact {
+            true => d.rounded_l(r),
+            false => d.rounded_t(r),
+        };
+        // The lyrics or the queue have the cover's place.
+        let pane = !compact && (self.lyrics || self.queue);
+        let art = now.as_ref().filter(|_| !pane).map(|s| {
             let easing = motion::hover_curve();
             motion::crossfade(
                 "mini-art",
@@ -984,43 +1007,42 @@ impl Render for MiniPlayer {
                 move |art, _, cx| match art {
                     // The box's own shape: left unset, GPUI gives the picture its file's (a 4:3
                     // cover), which stretches it past the window's bottom, rounded corners with it.
-                    Some(a) => motion::art(a)
-                        .w(px(art_w))
-                        .h(px(art_h))
-                        .aspect_ratio(art_w / art_h)
-                        .rounded_tl(r)
-                        .rounded_bl(r)
-                        .into_any_element(),
-                    None if compact => placeholder(px(art_w), px(0.), cx)
-                        .rounded_tl(r)
-                        .rounded_bl(r)
-                        .into_any_element(),
-                    None => div().into_any_element(),
+                    Some(a) => {
+                        let a = motion::art(a).w(px(art_w)).h(px(art_h));
+                        let a = a.aspect_ratio(art_w / art_h);
+                        match compact {
+                            true => a.rounded_l(r).into_any_element(),
+                            false => a.rounded_t(r).into_any_element(),
+                        }
+                    }
+                    None => {
+                        corners(placeholder(px(art_w), px(0.), cx).h(px(art_h))).into_any_element()
+                    }
                 },
             )
         });
         let art = match art {
             Some(a) => a.into_any_element(),
-            None if compact => {
-                placeholder(px(art_w), px(0.), cx).rounded_tl(r).rounded_bl(r).into_any_element()
-            }
-            None => div().into_any_element(),
+            None if pane => div().into_any_element(),
+            None => corners(placeholder(px(art_w), px(0.), cx).h(px(art_h))).into_any_element(),
         };
-        let mut layers = vec![
-            div().absolute().top_0().left_0().child(art).into_any_element(),
-            div()
-                .absolute()
-                .top_0()
-                .bottom_0()
-                .left(px(art_w * from))
-                .w(px(art_w * (1. - from)))
-                .bg(linear_gradient(
-                    90.,
-                    linear_color_stop(card.opacity(0.), 0.),
-                    linear_color_stop(card, 1.),
-                ))
-                .into_any_element(),
-        ];
+        let mut layers = vec![div().absolute().top_0().left_0().child(art).into_any_element()];
+        if compact {
+            layers.push(
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left(px(art_w * from))
+                    .w(px(art_w * (1. - from)))
+                    .bg(linear_gradient(
+                        90.,
+                        linear_color_stop(card.opacity(0.), 0.),
+                        linear_color_stop(card, 1.),
+                    ))
+                    .into_any_element(),
+            );
+        }
 
         if compact {
             let expand = div().absolute().top(px(6.)).right(px(6.)).child(square(
@@ -1032,7 +1054,6 @@ impl Render for MiniPlayer {
                 |window, cx| set_compact(false, window, cx),
             ));
             let card_btn = Tint::card(fg, cx);
-            let rate_tint = Tint::card(muted, cx);
             let content = div()
                 .relative()
                 .flex_1()
@@ -1093,9 +1114,8 @@ impl Render for MiniPlayer {
                                 Box::pin(async move { st.user_skip(true, "mini player").await })
                             }),
                         ))
-                        .when(likeable, |d| {
-                            d.child(div().flex_1()).children(rate_buttons(28., rate_tint))
-                        }),
+                        .child(div().flex_1())
+                        .children(heart(cx)),
                 );
             layers.push(expand.into_any_element());
             layers.push(content.into_any_element());
@@ -1116,40 +1136,31 @@ impl Render for MiniPlayer {
                 );
             }
         } else {
-            let art_tint = Tint::art();
-            // Enough shade to keep white text readable over a bright cover, following the fade so
-            // it never draws an edge of its own. Two pieces: GPUI's gradients take two stops.
-            let (dark, half) = (gpui::black().opacity(0.72), gpui::black().opacity(0.58));
-            layers.push(
-                div()
-                    .absolute()
-                    .top_0()
-                    .bottom_0()
-                    .left_0()
-                    .w(px(art_w * from))
-                    .rounded_tl(r)
-                    .rounded_bl(r)
-                    .bg(linear_gradient(
-                        90.,
-                        linear_color_stop(dark, 0.),
-                        linear_color_stop(half, 1.),
-                    ))
-                    .into_any_element(),
-            );
-            layers.push(
-                div()
-                    .absolute()
-                    .top_0()
-                    .bottom_0()
-                    .left(px(art_w * from))
-                    .w(px(art_w * (1. - from)))
-                    .bg(linear_gradient(
-                        90.,
-                        linear_color_stop(half, 0.),
-                        linear_color_stop(gpui::black().opacity(0.), 1.),
-                    ))
-                    .into_any_element(),
-            );
+            // White over the cover, the card's own ink over the lyrics or the queue.
+            let over = || match pane {
+                true => Tint { rest: muted, lit: fg, wash },
+                false => Tint::art(),
+            };
+            let chrome = if pane { 1. } else { hover.t };
+            if !pane {
+                // Shade for the buttons over a bright cover, in with them.
+                layers.push(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
+                        .h(px(96.))
+                        .rounded_t(r)
+                        .opacity(chrome)
+                        .bg(linear_gradient(
+                            180.,
+                            linear_color_stop(gpui::black().opacity(0.65), 0.),
+                            linear_color_stop(gpui::black().opacity(0.), 1.),
+                        ))
+                        .into_any_element(),
+                );
+            }
 
             // The volume's slider grows out of its icon leftwards, into the row's empty space, so
             // nothing right of it moves; it stays out while it is dragged.
@@ -1198,103 +1209,80 @@ impl Render for MiniPlayer {
                     "mini-mute",
                     icon(if volume == 0 { "VolumeMute02Icon" } else { "VolumeHighIcon" })
                         .size(px(16.)),
-                    24.,
-                    art_tint,
+                    28.,
+                    over(),
                     None,
                     move |_, _| bar::toggle_mute(&vst),
                 ));
+            // Back to the app at the left, the volume and the small size at the right: in with the
+            // pointer, so the cover stands alone at rest.
             let top_row = div()
+                .absolute()
+                .top_2()
+                .left_2()
+                .right_2()
+                .opacity(chrome)
                 .flex()
                 .items_center()
-                .justify_end()
-                .gap(px(2.))
+                .gap_1()
+                .child(square(
+                    "mini-restore",
+                    icon("MaximizeScreenIcon").size(px(16.)),
+                    28.,
+                    over(),
+                    Some(t("common.back")),
+                    |_, cx| cx.defer(back),
+                ))
+                .child(div().flex_1())
                 .child(volume_group)
-                // Between the volume and the ratings, never left of the volume: everything right of
-                // the sliding volume holds still.
                 .child(square(
                     "mini-shrink",
                     icon("MinimizeIcon").size(px(16.)),
-                    24.,
-                    art_tint,
+                    28.,
+                    over(),
                     Some(t("player.mini_shrink")),
                     |window, cx| set_compact(true, window, cx),
-                ))
-                .when(likeable, |d| d.children(rate_buttons(24., art_tint)));
-            let title_block = div()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .child(
-                    div()
-                        .truncate()
-                        .font_family(theme::heading())
-                        .text_size(px(15.2))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .line_height(relative(1.25))
-                        .text_color(gpui::white())
-                        .child(title),
-                )
-                .child(
-                    div()
-                        .truncate()
-                        .text_xs()
-                        .line_height(relative(1.375))
-                        .text_color(gpui::white().opacity(0.75))
-                        .child(artists),
-                );
-            let seek_row = div()
+                ));
+            let title_row = div()
                 .flex()
                 .items_center()
                 .gap_2()
-                .child(square(
-                    "mini-prev",
-                    icon("PreviousIcon").size(px(16.)),
-                    24.,
-                    art_tint,
-                    None,
-                    call(&st, |st| {
-                        Box::pin(async move { st.user_skip(false, "mini player").await })
-                    }),
-                ))
-                .child(if live {
-                    live_badge(cx).into_any_element()
-                } else if theme::extra(cx).material {
-                    gpui::AnyView::from(self.wave.clone())
-                        .cached(gpui::StyleRefinement::default().flex_1().min_w_0().h(px(16.)))
-                        .into_any_element()
-                } else {
-                    range_in(
-                        "mini-seek",
-                        &self.seek,
-                        !can_seek,
-                        self.seeking,
-                        true,
-                        Some(primary),
-                        cx,
-                    )
-                })
-                .child(square(
-                    "mini-next",
-                    icon("NextIcon").size(px(16.)),
-                    24.,
-                    art_tint,
-                    None,
-                    call(&st, |st| {
-                        Box::pin(async move { st.user_skip(true, "mini player").await })
-                    }),
-                ));
-            let left = div()
-                .relative()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .justify_between()
-                .p(px(14.))
-                .pl_4()
-                .child(top_row)
-                .child(title_block)
-                .child(seek_row);
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .truncate()
+                                .font_family(theme::heading())
+                                .text_base()
+                                .font_weight(FontWeight::BOLD)
+                                .line_height(relative(1.3))
+                                .child(title),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .text_xs()
+                                .line_height(relative(1.4))
+                                .text_color(muted)
+                                .when(ai, |d| d.child(super::ai::badge(cx)))
+                                .child(div().min_w_0().truncate().child(artists)),
+                        ),
+                )
+                .children(heart(cx));
+            let seek_row = div().h(px(16.)).flex().items_center().child(if live {
+                div().flex_1().flex().justify_center().child(live_badge(cx)).into_any_element()
+            } else if theme::extra(cx).material {
+                gpui::AnyView::from(self.wave.clone())
+                    .cached(gpui::StyleRefinement::default().flex_1().min_w_0().h(px(16.)))
+                    .into_any_element()
+            } else {
+                range_in("mini-seek", &self.seek, !can_seek, self.seeking, true, Some(primary), cx)
+                    .into_any_element()
+            });
 
             // A podcast episode: shuffle and repeat become the skips (#500), as far as the bar's
             // go. Set there: a menu would not fit this window, which has no kit root to open one.
@@ -1341,59 +1329,95 @@ impl Render for MiniPlayer {
                 )
                 .into_any_element()
             };
-            let me = cx.entity().downgrade();
-            let lyrics_on = self.lyrics;
-            // The lyrics toggle rides the transport row: at 180px a row of its own would cost the
-            // queue a song and a half.
-            let controls = div()
-                .relative()
-                .flex_none()
+            let step = |forward: bool, cx: &App| {
+                square(
+                    if forward { "mini-next" } else { "mini-prev" },
+                    icon(if forward { "NextIcon" } else { "PreviousIcon" }).size(px(18.)),
+                    32.,
+                    Tint::card(fg, cx),
+                    None,
+                    match forward {
+                        true => call(&st, |st| {
+                            Box::pin(async move { st.user_skip(true, "mini player").await })
+                        }),
+                        false => call(&st, |st| {
+                            Box::pin(async move { st.user_skip(false, "mini player").await })
+                        }),
+                    },
+                )
+            };
+            let (lyrics_on, queue_on) = (self.lyrics, self.queue);
+            let view = |lyrics: bool, cx: &mut Context<Self>| {
+                let (me, on) = (cx.entity().downgrade(), if lyrics { lyrics_on } else { queue_on });
+                square(
+                    if lyrics { "mini-lyrics-tab" } else { "mini-queue-tab" },
+                    icon(if lyrics { "Mic01Icon" } else { "Queue01Icon" }).size(px(16.)),
+                    28.,
+                    Tint::card(if on { primary } else { muted }, cx),
+                    Some(t(if lyrics { "player.lyrics" } else { "player.queue" })),
+                    move |_, cx| {
+                        let _ = me.update(cx, |this, cx| match lyrics {
+                            true => this.toggle_lyrics(cx),
+                            false => {
+                                (this.queue, this.lyrics) = (!this.queue, false);
+                                cx.notify();
+                            }
+                        });
+                    },
+                )
+            };
+            let transport = div()
                 .flex()
                 .items_center()
-                .justify_center()
-                .gap(px(10.))
+                .gap(px(6.))
                 .child(side_left)
-                .child(play_button("mini-play", 36., playing, st.clone()))
-                .child(side_right)
-                .child(div().absolute().top_0().bottom_0().right_0().flex().items_center().child(
-                    square(
-                        "mini-lyrics-tab",
-                        icon("Mic01Icon").size(px(16.)),
-                        28.,
-                        Tint::card(if lyrics_on { primary } else { muted }, cx),
-                        None,
-                        move |_, cx| {
-                            let _ = me.update(cx, |this, cx| this.toggle_lyrics(cx));
-                        },
-                    ),
-                ));
-            let list = if self.lyrics { self.lyrics_column(window, cx) } else { self.upcoming(cx) };
-            let right = div()
-                .relative()
-                .w(px(256.))
-                .flex_none()
+                .child(step(false, cx))
+                .child(play_button("mini-play", 40., playing, st.clone()))
+                .child(step(true, cx))
+                .child(side_right);
+            let controls = div()
                 .flex()
-                .flex_col()
-                .gap_2()
-                .py_3()
-                .pl_1()
-                .pr_3()
-                .child(list)
-                .child(controls);
-
-            // Back to the app, shown while the pointer is over the widget: it is the way out, not
-            // part of the design.
-            let restore = div().absolute().top_2().left_2().opacity(hover.t).child(square(
-                "mini-restore",
-                icon("MaximizeScreenIcon").size(px(14.)),
-                24.,
-                Tint { rest: gpui::white().opacity(0.6), ..art_tint },
-                Some(t("common.back")),
-                |_, cx| cx.defer(back),
-            ));
-            layers.push(left.into_any_element());
-            layers.push(right.into_any_element());
-            layers.push(restore.into_any_element());
+                .items_center()
+                .justify_between()
+                .child(view(true, cx))
+                .child(transport)
+                .child(view(false, cx));
+            if pane {
+                let list =
+                    if self.lyrics { self.lyrics_column(window, cx) } else { self.upcoming(cx) };
+                layers.push(
+                    div()
+                        .absolute()
+                        .top(px(44.))
+                        .left_0()
+                        .right_0()
+                        .h(px(art_h - 44.))
+                        .px_2()
+                        .flex()
+                        .flex_col()
+                        .child(list)
+                        .into_any_element(),
+                );
+            }
+            layers.push(
+                div()
+                    .absolute()
+                    .top(px(art_h))
+                    .bottom_0()
+                    .left_0()
+                    .right_0()
+                    .px_4()
+                    .pt_3()
+                    .pb_4()
+                    .flex()
+                    .flex_col()
+                    .justify_between()
+                    .child(title_row)
+                    .child(seek_row)
+                    .child(controls)
+                    .into_any_element(),
+            );
+            layers.push(top_row.into_any_element());
         }
 
         hover
@@ -1429,18 +1453,6 @@ impl Render for MiniPlayer {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_dislike_drops_only_upcoming_copies() {
-        let q = serde_json::json!({
-            "items": [{"video_id": "a"}, {"video_id": "b"}, {"video_id": "a"}, {"video_id": "c"},
-                      {"video_id": "a"}],
-            "currentIndex": 2,
-        });
-        assert_eq!(disliked(&q, "a"), (vec![4], true));
-        assert_eq!(disliked(&q, "b"), (vec![], false));
-        assert_eq!(disliked(&serde_json::json!({}), "a"), (vec![], false));
-    }
 
     #[test]
     fn a_saved_position_reads_back() {

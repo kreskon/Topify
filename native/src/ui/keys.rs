@@ -480,6 +480,7 @@ impl Shell {
                 self.detail = None;
                 self.show_page(window, cx);
             }
+            Page::Settings => {}
             // Read again under what shows: the filter, the sort and the place on the page stay.
             Page::Grid { .. } => {
                 if let Some(g) = &self.grid {

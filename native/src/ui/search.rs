@@ -1,7 +1,7 @@
 //! Search: one field, pinned over the page, that takes the cursor as the page opens, with the
-//! category chips beside it once there is a search. All is a board (`board.rs`): the top result as a
-//! photo card beside ten songs, the videos as a mosaic, then a row of each other kind, under a line
-//! of related searches. A category on its own is a list or a grid that keeps loading as it scrolls
+//! category chips beside it once there is a search. All (`board.rs`) is the top result beside four
+//! songs, then a row of each other kind. A category on its own is a list or a grid that keeps
+//! loading as it scrolls
 //! (`Feed`). As you type, YouTube's own suggestions; under an empty field, the recent searches and
 //! Moods & Genres (`browse.rs`).
 
@@ -35,6 +35,7 @@ use crate::theme;
 mod board;
 mod browse;
 mod top;
+pub(super) use top::play_artist;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Cat {
@@ -191,14 +192,9 @@ enum Row {
     Field,
     /// One block in place of results: the skeleton, an error, a note.
     Body,
-    /// Other searches one press away, on every tab.
-    Related,
-    /// All's board: the top result beside the songs, the videos' mosaic, a row of one kind across
-    /// the page, or the albums and the artists side by side.
+    /// All: the top result beside the songs, then a row of each other kind.
     Top,
-    Videos,
     Shelf(Cat),
-    Pair,
     Song(usize),
     Grid(usize),
     /// The end of what a category has here: drawing it asks for the next page.
@@ -245,9 +241,6 @@ pub struct SearchPage {
     searching: bool,
     error: Option<String>,
     cat: Cat,
-    /// Searches YouTube completes this one to, `None` while they are on their way.
-    related: Option<Vec<String>>,
-    artist: top::TopArtist,
     rows: Vec<Row>,
     /// The window is `lg`: song rows give their plays a column of their own.
     wide: bool,
@@ -325,8 +318,6 @@ impl SearchPage {
             searching: false,
             error: None,
             cat: Cat::All,
-            related: None,
-            artist: Default::default(),
             rows: Vec::new(),
             wide: false,
             list: ListState::new(0, ListAlignment::Top, px(800.)),
@@ -382,7 +373,6 @@ impl SearchPage {
     /// Three searches at once: the unfiltered one (the one that goes to the account's history,
     /// #203), and the first songs and videos, which may fail on their own.
     fn start(&mut self, query: String, cx: &mut Context<Self>) {
-        let related = self.typeahead.completions(&query);
         self.typeahead.close();
         self.latest = query.clone();
         self.searching = true;
@@ -390,7 +380,6 @@ impl SearchPage {
         self.feeds = Default::default();
         self.run += 1;
         let run = self.run;
-        self.load_related(&query, related, cx);
         self.layout();
         cx.notify();
         let st = self.state.clone();
@@ -417,7 +406,7 @@ impl SearchPage {
                             this.feeds[cat as usize].add(page);
                         }
                     }
-                    this.land(want, found, cx)
+                    this.land(want, found)
                 }
                 Err(e) => this.error = Some(e),
             }
@@ -429,7 +418,7 @@ impl SearchPage {
         });
     }
 
-    fn land(&mut self, query: String, found: SearchResults, cx: &mut Context<Self>) {
+    fn land(&mut self, query: String, found: SearchResults) {
         let first = found.top.first().or(found.songs.first()).cloned();
         self.note_recent(&query, first.as_ref());
         self.found = Some(found);
@@ -440,7 +429,6 @@ impl SearchPage {
         if self.cat == Cat::Videos && self.videos.is_empty() {
             self.cat = Cat::All;
         }
-        self.load_top_artist(cx);
     }
 
     /// The first page of the tab on screen, where the search did not bring it.
@@ -628,9 +616,6 @@ impl SearchPage {
         let some = found.is_some_and(|f| {
             !nothing_in(f) || !self.song_rows.is_empty() || !self.videos.is_empty()
         });
-        if (some || self.searching) && self.related.as_ref().is_none_or(|r| !r.is_empty()) {
-            rows.push(Row::Related);
-        }
         let ai = some && self.hidden_here() > 0;
         if ai && self.cat != Cat::All {
             rows.push(Row::AiFold);
@@ -691,7 +676,6 @@ impl SearchPage {
     fn grid_columns(&self, width: f32) -> usize {
         match self.cat {
             Cat::Videos => cards::wide_columns(width),
-            Cat::Playlists => cards::banner_columns(width),
             _ => cards::columns(width),
         }
     }
@@ -701,7 +685,6 @@ impl SearchPage {
         let (w, cols) = (self.width, self.grid_columns(self.width));
         match self.cat {
             Cat::Videos => skeleton::wide(rows, cols, w, true),
-            Cat::Playlists => skeleton::wide(rows, cols, w, false),
             _ => skeleton::grid(rows * cols, w),
         }
     }
@@ -919,14 +902,14 @@ impl SearchPage {
         })
     }
 
-    /// A song row, lit while it plays.
+    /// A song row, lit while it plays. Beside the top result there is no room for its plays.
     fn song(&self, key: &str, ix: usize, song: &SongItem, wide: bool, cx: &App) -> AnyElement {
         let play = song.clone();
         let active = self.now.as_deref() == Some(song.video_id.as_str());
         track_row(
             SharedString::from(format!("{key}-{ix}")),
             song,
-            RowOpts { active, plays: true, wide, ..RowOpts::default() },
+            RowOpts { active, plays: key != "songs", wide, ..RowOpts::default() },
             From::List,
             cx,
             move |_, cx| cards::play_song(play.clone(), cx),
@@ -943,26 +926,10 @@ impl SearchPage {
         match row {
             Row::Field => div().h(px(self.head_h)).into_any_element(),
             Row::Body => pad(div().child(self.body(cx))),
-            Row::Related => pad(self.related_row(cx)),
-            Row::Top => pad(div().pb_10().child(self.board_top(window, cx))),
-            Row::Videos => {
-                let el = pad(div().pb_10().child(self.board_videos(cx)));
-                rise(1, el, window, cx)
-            }
+            Row::Top => pad(div().pb_10().child(self.board_top(cx))),
             Row::Shelf(cat) => {
-                let el = pad(div().pb_10().child(self.board_shelf(cat, self.width, window, cx)));
-                rise(ix.saturating_sub(2), el, window, cx)
-            }
-            Row::Pair => {
-                let w = ((self.width - board::GAP) / 2.).floor();
-                let half = |d: Div| div().w(px(w)).flex_none().child(d);
-                let row = div()
-                    .pb_10()
-                    .flex()
-                    .gap(px(board::GAP))
-                    .child(half(self.board_shelf(Cat::Albums, w, window, cx)))
-                    .child(half(self.board_shelf(Cat::Artists, w, window, cx)));
-                rise(2, pad(row), window, cx)
+                let el = pad(div().pb_10().child(self.board_shelf(cat, cx)));
+                rise(ix.saturating_sub(1), el, window, cx)
             }
             Row::Song(i) => {
                 let Some(song) = self.song_rows.get(i) else { return div().into_any_element() };
@@ -971,7 +938,7 @@ impl SearchPage {
                 rise(i, el.into_any_element(), window, cx)
             }
             Row::Grid(r) => {
-                let el = pad(self.grid_row(r, window, cx));
+                let el = pad(self.grid_row(r, cx));
                 rise(r, el, window, cx)
             }
             Row::More => pad(div().child(self.more(cx))),

@@ -10,9 +10,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    canvas, div, img, linear_color_stop, linear_gradient, point, prelude::*, px, AnyElement, App,
-    BoxShadow, ClickEvent, Context, Corners, Div, ElementId, Entity, FontWeight, Hsla, MouseButton,
-    Pixels, RenderImage, Rgba, ScrollEvent, ScrollHandle, SharedString, Stateful, Window,
+    canvas, div, img, point, prelude::*, px, AnyElement, App, ClickEvent, Context, Corners, Div,
+    ElementId, Entity, FontWeight, Hsla, MouseButton, Pixels, RenderImage, Rgba, ScrollEvent,
+    ScrollHandle, SharedString, Stateful, Window,
 };
 use gpui_component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem, StripButton};
 use gpui_component::{ActiveTheme as _, Icon};
@@ -33,7 +33,7 @@ use crate::i18n::{t, tf};
 use crate::theme;
 
 mod spotlight;
-pub(super) use spotlight::{layer, picture_of as shot};
+pub(super) use spotlight::layer;
 
 /// A card's slot (`w-40`, the web UI's medium card size).
 pub const CARD_W: f32 = 160.;
@@ -98,6 +98,9 @@ pub(super) async fn play_mix(st: &Arc<AppState>, id: String, name: String) -> bo
 pub fn play_item(item: &BrowseItem, shuffle: bool, card: Option<ElementId>, cx: &mut App) {
     if item.kind == "song" {
         return play_song(as_song(item), cx);
+    }
+    if item.kind == "artist" {
+        return super::search::play_artist(item, cx);
     }
     if let Some(card) = &card {
         hover::hold(cx, card, true);
@@ -555,74 +558,55 @@ where
         .into_any_element()
 }
 
-/// A banner (D62): the cover filling a 16:9 card, its own colour running down from the top where
-/// the title sits in the heading face; play and the ⋯ over the picture's foot.
-fn banner(item: &BrowseItem, tint: Hsla, w: f32, id: ElementId, cx: &App) -> AnyElement {
-    surface(item, id, cx, move |item, id, look, live, on, cx| {
-        banner_face(item, tint, w, id, look, live, on, cx)
-    })
-}
-
-#[allow(clippy::too_many_arguments)]
-fn banner_face(
+/// A wide plate `w` by `h` holding the picture over `words` (Search's top result), with the card's
+/// own Play at its corner.
+pub(super) fn plate(
     item: &BrowseItem,
-    tint: Hsla,
+    id: ElementId,
     w: f32,
-    id: &ElementId,
-    look: Look,
-    live: bool,
-    on: bool,
+    h: f32,
     cx: &App,
-) -> Stateful<Div> {
-    let theme = cx.theme();
-    let (bg, fg, primary) = (theme.background, theme.foreground, theme.primary);
-    let (radius, white) = (theme::radius_xl(), gpui::white());
-    let h = (w * 9. / 16.).round();
-    let wash = linear_gradient(
-        180.,
-        linear_color_stop(tint.opacity(0.95), 0.),
-        linear_color_stop(tint.opacity(0.), 0.7),
-    );
-    let sub = item.subtitle.clone().filter(|s| !s.is_empty());
-    let open = item.clone();
-    div()
-        .id(id.clone())
-        .relative()
-        .w(px(w))
-        .h(px(h))
-        .flex_none()
-        .rounded(radius)
-        // Opaque, so the hover layer's copy covers the card under it.
-        .bg(tint)
-        .when(live, |d| d.cursor_pointer().on_click(move |_, _, cx| open_item(&open, cx)))
-        .child(div().absolute().inset_0().child(photo(item, w, h, radius, "MusicNote01Icon", cx)))
-        .child(div().absolute().inset_0().rounded(radius).bg(wash))
-        .when(!live, |d| d.child(dim(radius, look.t)))
-        .child(
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .right_0()
-                .px_4()
-                .pt_3()
-                .flex()
-                .flex_col()
-                .gap_0p5()
-                .child(
-                    div()
-                        .font_family(theme::heading())
-                        .text_lg()
-                        .font_weight(FontWeight::BOLD)
-                        .line_clamp(2)
-                        .text_color(if on { primary } else { white })
-                        .child(item.title.clone()),
-                )
-                .children(sub_line(item, sub, white.opacity(0.75), cx).map(|d| d.text_xs())),
-        )
-        .child(play_spot(item, id, live, look, cx))
-        .child(more_spot(id, live, look.t, 8., h - 40., bg.opacity(0.9), fg))
-        .child(if on { ring(radius, primary) } else { hairline(radius, white) })
+    words: impl Fn(&BrowseItem, bool, &App) -> Div + 'static,
+) -> AnyElement {
+    const ART: f32 = 92.;
+    surface(item, id, cx, move |item, id, look, live, on, cx| {
+        let theme = cx.theme();
+        let fg = theme.foreground;
+        let radius = if item.kind == "artist" { px(ART / 2.) } else { theme::radius_lg() };
+        let song = SongItem { thumbnail: item.thumbnail.clone(), ..Default::default() };
+        let open = item.clone();
+        div()
+            .id(id.clone())
+            .relative()
+            .w(px(w))
+            .h(px(h))
+            .flex_none()
+            .p_5()
+            .flex()
+            .flex_col()
+            .justify_between()
+            .rounded(theme::radius_xl())
+            // Opaque, so the hover layer's copy covers the plate under it.
+            .bg(theme.background.blend(fg.opacity(0.05 + 0.05 * look.t)))
+            .when(live, |d| d.cursor_pointer().on_click(move |_, _, cx| open_item(&open, cx)))
+            .child(
+                div()
+                    .relative()
+                    .size(px(ART))
+                    .flex_none()
+                    .child(cover(&song, ART, radius, 400, cx))
+                    .child(hairline(radius, fg)),
+            )
+            .child(words(item, on, cx).min_w_0().pr_12())
+            .child(
+                div()
+                    .absolute()
+                    .right_3()
+                    .bottom_3()
+                    .size(px(PLAY + 16.))
+                    .child(play_spot(item, id, live, look, cx)),
+            )
+    })
 }
 
 /// The Library's list view: an album, artist or playlist as a row. The cover (round for an artist)
@@ -777,7 +761,7 @@ fn face(
     } else {
         photo(item, w, h, radius, "Video01Icon", cx)
     };
-    let play = (!round).then(|| play_spot(item, id, live, look, cx));
+    let play = play_spot(item, id, live, look, cx);
     let cover_box = div()
         .relative()
         .w(px(w))
@@ -788,7 +772,7 @@ fn face(
         .child(if on { ring(radius, primary) } else { hairline(radius, fg) })
         .when(on, |d| d.child(now_badge(cx)))
         .children(tag_on(tag, item, look.t, cx))
-        .children(play);
+        .child(play);
     let open = item.clone();
     div()
         .id(id.clone())
@@ -814,88 +798,6 @@ fn watched(item: &BrowseItem) -> BrowseItem {
     let line = [item.subtitle.as_deref(), item.play_count.as_deref()];
     let line = line.into_iter().flatten().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" • ");
     BrowseItem { subtitle: Some(line).filter(|l| !l.is_empty()), ..item.clone() }
-}
-
-/// A video as its own picture, `w` by `h`, the name and the channel set on the foot of it: what a
-/// mosaic of them is built from (Search's All). The whole tile plays it.
-pub(super) fn video_tile(item: &BrowseItem, w: f32, h: f32, id: ElementId, cx: &App) -> AnyElement {
-    surface(item, id, cx, move |item, id, look, live, on, cx| {
-        video_face(item, w, h, id, look, live, on, cx)
-    })
-}
-
-#[allow(clippy::too_many_arguments)]
-fn video_face(
-    item: &BrowseItem,
-    w: f32,
-    h: f32,
-    id: &ElementId,
-    look: Look,
-    live: bool,
-    on: bool,
-    cx: &App,
-) -> Stateful<Div> {
-    let theme = cx.theme();
-    let (radius, white, black) = (theme::radius_xl(), gpui::white(), gpui::black());
-    let big = w >= 400.;
-    // YouTube sends a list's still 400 px wide; the big one asks for the whole of it.
-    let still = item.thumbnail.as_deref().filter(|u| big && u.contains("i.ytimg.com"));
-    let still = still.and_then(|u| u.split('?').next()).map(str::to_owned);
-    let art = BrowseItem { thumbnail: still.or(item.thumbnail.clone()), ..item.clone() };
-    let scrim = linear_gradient(
-        180.,
-        linear_color_stop(black.opacity(0.), if big { 0.4 } else { 0.2 }),
-        linear_color_stop(black.opacity(0.88), 1.),
-    );
-    let line = watched(item).subtitle;
-    let open = item.clone();
-    div()
-        .id(id.clone())
-        .relative()
-        .w(px(w))
-        .h(px(h))
-        .flex_none()
-        .rounded(radius)
-        // Opaque, so the hover layer's copy covers the tile under it.
-        .bg(theme.muted)
-        .when(live, |d| d.cursor_pointer().on_click(move |_, _, cx| open_item(&open, cx)))
-        .child(div().absolute().inset_0().child(photo(&art, w, h, radius, "Video01Icon", cx)))
-        .child(div().absolute().inset_0().rounded(radius).bg(scrim))
-        .when(!live, |d| {
-            d.child(dim(radius, look.t)).child(motion::reveal(
-                div().absolute().inset_0().flex().items_center().justify_center().child(
-                    icon("PlayIcon").size(px(if big { 40. } else { 28. })).text_color(white),
-                ),
-                look.t,
-            ))
-        })
-        .child(
-            div()
-                .absolute()
-                .left(px(if big { 18. } else { 12. }))
-                .bottom(px(if big { 16. } else { 10. }))
-                .right(px(60.))
-                .min_w_0()
-                .text_color(white)
-                .child(
-                    div()
-                        .map(|d| match big {
-                            true => d.font_family(theme::heading()).text_xl().line_clamp(2),
-                            false => d.text_sm().truncate(),
-                        })
-                        .font_weight(if big { FontWeight::BOLD } else { FontWeight::SEMIBOLD })
-                        .when(on, |d| d.text_color(theme.primary))
-                        .child(item.title.clone()),
-                )
-                .children(
-                    line.map(|l| {
-                        div().text_xs().truncate().text_color(white.opacity(0.75)).child(l)
-                    }),
-                ),
-        )
-        .children(tag_on(Tag::Length, item, look.t, cx))
-        .child(more_spot(id, live, look.t, 8., h - 40., black.opacity(0.5), white))
-        .child(if on { ring(radius, theme.primary) } else { hairline(radius, white) })
 }
 
 /// The line round a cover: the ink at a tenth over the picture's edge, so it takes the
@@ -972,137 +874,8 @@ pub(super) fn dim(radius: Pixels, t: f32) -> Div {
     div().absolute().inset_0().rounded(radius).bg(gpui::black().opacity(0.25 * t))
 }
 
-/// An artist's card in a shelf (`PortraitCard.svelte`): the photograph in a tall frame with the
-/// name set on it. A name under a circle crops the one picture worth seeing down to a face; the
-/// poster keeps it, and puts the words where the eye already is.
-pub fn portrait(item: &BrowseItem, w: f32, id: impl Into<ElementId>, cx: &App) -> AnyElement {
-    surface(item, id.into(), cx, move |item, id, look, live, _, cx| {
-        portrait_face(item, w, id, look, live, cx)
-    })
-}
-
-fn portrait_face(
-    item: &BrowseItem,
-    w: f32,
-    id: &ElementId,
-    look: Look,
-    live: bool,
-    cx: &App,
-) -> Stateful<Div> {
-    let theme = cx.theme();
-    let bg = theme.background;
-    let radius = theme::radius_2xl();
-    let h = (w * 4. / 3.).round();
-    let art = photo(item, w, h, radius, "UserCircleIcon", cx);
-    // The photograph stays clear at rest; the web's scrim (black/85 via black/20 to clear) comes
-    // in with the hover, and the name holds on a soft shadow of its own meanwhile.
-    let t = look.t;
-    let scrim = super::detail::fade(
-        true,
-        [
-            gpui::black().opacity(0.85 * t),
-            gpui::black().opacity(0.2 * t),
-            gpui::black().opacity(0.),
-        ],
-    );
-    // GPUI has no text shadow; a box's shadow fills under the box too, so a soft one on the
-    // block the words take is one.
-    let words = div()
-        .min_w_0()
-        .rounded(theme::radius_md())
-        .shadow(vec![BoxShadow {
-            color: gpui::black().opacity(0.55),
-            offset: point(px(0.), px(2.)),
-            blur_radius: px(14.),
-            spread_radius: px(0.),
-            inset: false,
-        }])
-        .child(
-            div()
-                .font_family(theme::heading())
-                .text_sm()
-                .font_weight(FontWeight::SEMIBOLD)
-                .line_clamp(2)
-                .text_color(gpui::white())
-                .child(item.title.clone()),
-        )
-        .when_some(item.subtitle.clone().filter(|s| !s.is_empty()), |d, sub| {
-            d.child(
-                div()
-                    .mt_0p5()
-                    .text_xs()
-                    .truncate()
-                    .text_color(gpui::white().opacity(0.8))
-                    .child(sub),
-            )
-        });
-    // `items_start`: the shadow takes the words' width, not the card's.
-    let name = div()
-        .absolute()
-        .left_0()
-        .right_0()
-        .bottom_0()
-        .p_3()
-        .flex()
-        .flex_col()
-        .items_start()
-        .child(words);
-    let open = item.clone();
-    div()
-        .id(id.clone())
-        .relative()
-        .w(px(w))
-        .flex_none()
-        .flex()
-        .flex_col()
-        .rounded(radius)
-        .when(!live, |d| d.bg(bg))
-        .when(live, |d| d.cursor_pointer().on_click(move |_, _, cx| open_item(&open, cx)))
-        .child(
-            div()
-                .relative()
-                .w(px(w))
-                .h(px(h))
-                .flex_none()
-                .rounded(radius)
-                .overflow_hidden()
-                .bg(theme.muted)
-                .child(art)
-                .when(t > 0., |d| d.children(scrim))
-                .when(!live, |d| d.child(dim(radius, t)))
-                .child(hairline(radius, gpui::white()))
-                .child(name)
-                .child(more_spot(
-                    id,
-                    live,
-                    look.t,
-                    8.,
-                    8.,
-                    gpui::black().opacity(0.5),
-                    gpui::white(),
-                )),
-        )
-}
-
 /// A cover decoded and its aura (`aura`): what an aura card draws once its cover has loaded.
 pub(super) type Lit = (Arc<RenderImage>, Arc<RenderImage>);
-
-/// A subtitle over a cover's colour, after YouTube's explicit mark when the item has one, as a
-/// card's caption shows it; the line shows for the mark alone.
-fn sub_line(item: &BrowseItem, sub: Option<String>, ink: Hsla, cx: &App) -> Option<Div> {
-    let ai = super::ai::card_is(item, cx);
-    (item.explicit || ai || sub.is_some()).then(|| {
-        div()
-            .flex()
-            .items_center()
-            .gap_1()
-            .text_color(ink)
-            .when(item.explicit, |d| d.child(explicit_mark(12., ink)))
-            .when(ai, |d| d.child(super::ai::badge(cx)))
-            .children(owner(item, cx))
-            .when_some(sub, |d, sub| d.child(div().min_w_0().truncate().child(sub)))
-    })
-}
 
 /// The face of who made the card (`BrowseItem::avatar`, a community playlist's owner), a small
 /// circle before the byline that names them first (D69). YouTube Music sets it on the cover's
@@ -1298,8 +1071,7 @@ pub(super) fn more_spot(
     .into_any_element()
 }
 
-/// A card's play button over its picture's bottom-left corner, the ⋯ taking the other one: the
-/// page's card keeps a bare hit area, the layer's copy the button, the loader while the playlist
+/// A card's play button over its bottom right corner: the page's card keeps a bare hit area, the layer's copy the button, the loader while the playlist
 /// is starting.
 fn play_spot(item: &BrowseItem, id: &ElementId, live: bool, look: Look, cx: &App) -> AnyElement {
     if live {
@@ -1748,18 +1520,6 @@ pub fn grid_row(
     grid_of(key, items, r, cols, width, |item, id, w| sized(item, id, w, w, Tag::None, cx))
 }
 
-/// [`grid_row`] of artists' posters, as a shelf of them.
-pub fn poster_row(
-    key: &str,
-    items: &[BrowseItem],
-    r: usize,
-    cols: usize,
-    width: f32,
-    cx: &App,
-) -> Div {
-    grid_of(key, items, r, cols, width, |item, id, w| portrait(item, w, id, cx))
-}
-
 /// [`grid_row`] of music videos' 16:9 cards, `cols` from [`wide_columns`].
 pub fn video_row(
     key: &str,
@@ -1772,29 +1532,6 @@ pub fn video_row(
     grid_of(key, items, r, cols, width, |item, id, w| {
         sized(item, id, w, (w * 9. / 16.).round(), Tag::Length, cx)
     })
-}
-
-/// [`grid_row`] of banners (D62), a playlist's four covers edge to edge under its name: `cols`
-/// from [`banner_columns`].
-pub(super) fn banner_row(
-    key: &str,
-    items: &[BrowseItem],
-    r: usize,
-    cols: usize,
-    width: f32,
-    window: &mut Window,
-    cx: &mut App,
-) -> Div {
-    let start = (r * cols).min(items.len());
-    let row = &items[start..(start + cols).min(items.len())];
-    let tints: Vec<Hsla> = row.iter().map(|i| tint_of(i, window, cx)).collect();
-    let tint = |id: &str| row.iter().position(|i| i.id == id).map_or(tints[0], |i| tints[i]);
-    grid_of(key, items, r, cols, width, |item, id, w| banner(item, tint(&item.id), w, id, cx))
-}
-
-/// How many banners fit across `width`.
-pub(super) fn banner_columns(width: f32) -> usize {
-    (((width + GRID_GAP) / (280. + GRID_GAP)).floor() as usize).max(1)
 }
 
 /// How many 16:9 cards fit across `width`.

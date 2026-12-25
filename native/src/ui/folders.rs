@@ -1064,13 +1064,8 @@ impl FolderPage {
         let (side, r) = (art_side(width), theme::radius_xl());
         let art = art_frame(r, picture(&f.id, f.cover.clone(), side, r, cx), cx);
         let size = title_size(title_width(&f.name, window), title_room(width, side), width);
-        let head = div()
-            .min_w_0()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .child(crumbs(&all, &f, cx))
-            .child(title(f.name.clone(), size));
+        let kicker = crumbs(&all, &f, cx);
+        let name = title(f.name.clone(), size);
         let mut badges: Vec<AnyElement> = Kind::ALL
             .into_iter()
             .filter(|k| self.totals[*k as usize] > 0)
@@ -1130,10 +1125,11 @@ impl FolderPage {
             .child(div().relative().p_6().pt_10().child(hero(
                 width,
                 art,
-                head,
+                kicker,
+                name,
+                None,
                 badge_row(badges),
                 controls,
-                None,
                 tools,
             )))
             .into_any_element()
