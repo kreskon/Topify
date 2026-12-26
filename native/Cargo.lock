@@ -4366,7 +4366,7 @@ dependencies = [
 
 [[package]]
 name = "innertube"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "base64",
  "futures-util",
@@ -4615,7 +4615,7 @@ dependencies = [
 
 [[package]]
 name = "karaoke"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "anyhow",
  "flacenc",
@@ -5124,7 +5124,7 @@ checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "listen-protocol"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -6673,7 +6673,7 @@ checksum = "19f132c84eca552bf34cab8ec81f1c1dcc229b811638f9d283dceabe58c5569e"
 
 [[package]]
 name = "player"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "anyhow",
  "libc",
@@ -9176,7 +9176,7 @@ checksum = "756daf9b1013ebe47a8776667b466417e2d4c5679d441c26230efd9ef78692db"
 
 [[package]]
 name = "topify-core"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "any_ascii",
  "base64",
@@ -9223,7 +9223,7 @@ dependencies = [
 
 [[package]]
 name = "topify-native"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "anyhow",
  "ashpd",
