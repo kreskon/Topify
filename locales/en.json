@@ -2118,7 +2118,7 @@
 	"notifications": {
 		"title": "Notifications",
 		"empty": "You're all caught up",
-		"empty_hint": "New releases from artists you subscribe to, app updates and what reviewers decide about your lyrics show up here.",
+		"empty_hint": "New releases from artists you subscribe to and app updates show up here.",
 		"new_release": "New from {artist}",
 		"updated": "Updated to {version}",
 		"updated_hint": "See what's new in this version",
