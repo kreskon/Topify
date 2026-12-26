@@ -13,6 +13,8 @@ REPO="kreskon/Topify"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+# jq on Windows ends its lines with CR LF.
+jq() { command jq "$@" | tr -d '\r'; }
 die() { echo "$*" >&2; exit 1; }
 
 show() { jq -r '"\(.version)", (.platforms | keys[] as $k | "  \($k)")' "$1"; }
