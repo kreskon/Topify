@@ -285,6 +285,10 @@ impl TopSearch {
     pub(super) fn focused(&self, window: &Window, cx: &App) -> bool {
         self.input.read(cx).focus_handle(cx).is_focused(window)
     }
+
+    pub(super) fn is_empty(&self, cx: &App) -> bool {
+        self.input.read(cx).value().is_empty()
+    }
 }
 
 impl Host for TopSearch {
