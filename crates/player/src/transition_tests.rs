@@ -687,7 +687,7 @@ fn ended(events: &mut UnboundedReceiver<PlayerEvent>, count: &mut usize) {
 }
 
 /// Crossfade turned off mid-song with the next track already preloaded on the other deck (the
-/// Settings switch, #694). `set_crossfade(None)` drops that preload, and the app re-primes:
+/// lyric editor opening, #694). `set_crossfade(None)` drops that preload, and the app re-primes:
 /// `clear_playlist` then `enqueue`, which must now append to the deck playing. The song then ends
 /// with no fade and mpv goes straight into the next one on the same deck, never idle.
 #[test]
@@ -732,7 +732,7 @@ fn crossfade_turned_off_mid_song_reprimes_as_a_gapless_append() {
     p.stop().unwrap();
 }
 
-/// The reverse (turning it back on mid-song): the next track was appended to mpv's playlist, and
+/// The reverse (leaving the editor mid-song): the next track was appended to mpv's playlist, and
 /// after the flip the re-prime puts it on the other deck, so the song fades into it.
 #[test]
 fn crossfade_turned_on_mid_song_reprimes_as_a_preload() {

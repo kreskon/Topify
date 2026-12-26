@@ -1,0 +1,1244 @@
+//! The themes (`theme.css`), as the gpui-component theme every view reads its colors from. The
+//! presets are read out of that file in cascade order, so a color changed there changes here on the
+//! next build. Never a color literal in a view.
+
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{LazyLock, RwLock};
+
+use gpui::{px, App, Global, Hsla, Pixels, SharedString};
+use gpui_component::{oklch, Theme, ThemeConfig, ThemeMode};
+
+const CSS: &str = include_str!("theme.css");
+
+/// The presets in the picker. The labels are names, the same in every language.
+pub const PRESETS: &[(&str, &str)] =
+    &[("default", "Default"), ("amoled", "AMOLED"), ("material", "Material You")];
+
+/// Presets no longer offered, still drawn: someone's saved look keeps its colours.
+pub const HIDDEN: &[(&str, &str)] = &[
+    ("lofi", "Lo-fi"),
+    ("nocturne", "Nocturne"),
+    ("citypop", "City Pop"),
+    ("vinyl", "Vinyl"),
+    ("ambient", "Ambient"),
+    ("acoustic", "Acoustic"),
+];
+
+/// A preset this app draws, offered or not, by its id: the id and its name.
+pub fn known(preset: &str) -> Option<&'static (&'static str, &'static str)> {
+    PRESETS.iter().chain(HIDDEN).find(|(id, _)| *id == preset)
+}
+
+/// The settings this app keeps its look under. The web UI keeps its own in the webview's storage,
+/// where this app cannot read it, so the two pick their themes separately.
+pub const THEME_KEY: &str = "native_theme";
+pub const MODE_KEY: &str = "native_mode";
+
+/// The faces offered, bundled by `native/fonts.py`: the name theme.css has for each, and ours.
+const FACES: &[(&str, &str)] = &[
+    ("Onest Variable", "Onest"),
+    ("Inter Variable", "Inter"),
+    ("Open Sans Variable", "Open Sans"),
+    ("Montserrat Variable", "Montserrat"),
+    ("Nunito Variable", "Nunito"),
+    ("IBM Plex Sans Variable", "IBM Plex Sans"),
+    ("Roboto Condensed Variable", "Roboto Condensed"),
+    ("Exo 2 Variable", "Exo 2"),
+    ("JetBrains Mono Variable", "JetBrains Mono"),
+    ("Google Sans Variable", "Google Sans"),
+];
+
+/// The bundled faces by name, in the web's font list order (`FONTS` in theme.svelte.ts).
+pub fn bundled_faces() -> impl Iterator<Item = &'static str> {
+    FACES.iter().map(|(_, ours)| *ours)
+}
+
+// Starts at the default (0.45rem) so a configured zero stays zero.
+static RADIUS: AtomicU32 = AtomicU32::new(7.2f32.to_bits());
+static HEADING: RwLock<Option<SharedString>> = RwLock::new(None);
+
+/// `--radius` and the steps the web UI derives from it (`@theme inline` in layout.css).
+fn radius() -> f32 {
+    f32::from_bits(RADIUS.load(Ordering::Relaxed)).max(0.)
+}
+// Four steps for the whole app, each with one job: 4, 6 and 12 px at the default roundness, and
+// the pill.
+/// A mark inside a row: a check box, a key cap.
+pub fn radius_sm() -> Pixels {
+    px(radius() * 0.6)
+}
+/// What lies on a surface: a cover, a row, a tile, a menu's item.
+pub fn radius_md() -> Pixels {
+    px(radius() / 1.2)
+}
+/// A surface: a plate, a card, a menu, a dialog. A 6 px inset leaves `radius_md` for what is in it.
+pub fn radius_xl() -> Pixels {
+    px(radius() / 0.6)
+}
+/// A pill: a button, a chip, a one-line field.
+pub fn radius_4xl() -> Pixels {
+    px(radius() * 2.6)
+}
+
+/// `--font-heading`: titles, lyrics, panel headers.
+pub fn heading() -> SharedString {
+    HEADING.read().unwrap().clone().unwrap_or_else(|| "Onest".into())
+}
+
+/// Tokens the web UI has and gpui-component's palette does not.
+pub struct Extra {
+    /// `--card`: the player bar and the side panels.
+    pub card: Hsla,
+    /// Material You is on: the shell draws its frame and pill shapes (`.theme-material` rules).
+    pub material: bool,
+}
+
+impl Global for Extra {}
+
+pub fn extra(cx: &App) -> &Extra {
+    cx.global::<Extra>()
+}
+
+/// Tailwind's `color/60`: scales the color's own alpha, so dark `--border` (white at 10%) at
+/// `/60` stays a faint 6% rule instead of a bright 60% one.
+fn alpha(c: Hsla, a: f32) -> Hsla {
+    Hsla { a: c.a * a, ..c }
+}
+
+/// The hover wash of rows, cards and menu items: a tenth of the neutral `--hover`. Never the accent,
+/// which marks Play, progress, the playing track and likes alone.
+fn hover_wash(hover: Hsla) -> Hsla {
+    alpha(hover, 0.1)
+}
+
+/// A `--name: value` pair of theme.css.
+type Token = (&'static str, &'static str);
+
+/// The `--name: value` lines of every rule in theme.css, in order, by its exact selector. A rule
+/// can be split across two blocks with the same selector (`.dark` is): both count. Read once: the
+/// file is part of the build, and the Appearance page asks for every preset each time it draws.
+static RULES: LazyLock<HashMap<&'static str, Vec<Token>>> = LazyLock::new(|| {
+    let mut rules: HashMap<_, Vec<Token>> = HashMap::new();
+    let mut lines = CSS.lines();
+    while let Some(line) = lines.next() {
+        let Some(selector) = line.trim_end().strip_suffix(" {") else { continue };
+        // A copy of the iterator, so a rule nested in this one is read too.
+        let block = lines.clone().map(str::trim).take_while(|line| !line.starts_with('}'));
+        rules.entry(selector).or_default().extend(block.filter_map(|line| {
+            let (name, value) = line.strip_prefix("--")?.trim_end_matches(';').split_once(':')?;
+            Some((name.trim(), value.trim()))
+        }));
+    }
+    rules
+});
+
+/// The tokens of the rule whose selector is exactly `selector`.
+fn rule(selector: &str) -> &'static [Token] {
+    RULES.get(selector).map_or(&[], Vec::as_slice)
+}
+
+/// Every token of `preset` in `dark` or light, in the order the CSS cascade applies them (a later
+/// one wins): the default palette, `.dark`, the preset, the preset's dark block.
+fn tokens(preset: &str, dark: bool) -> Vec<Token> {
+    let mut out = rule(".theme-default").to_vec();
+    if dark {
+        out.extend(rule(".dark"));
+    }
+    if preset != "default" {
+        out.extend(rule(&format!(".theme-{preset}")));
+        if dark {
+            out.extend(rule(&format!(".dark.theme-{preset}")));
+        }
+    }
+    out
+}
+
+/// What a preset's values read: its tokens, and the numbers the app sets over them, as
+/// theme.svelte.ts sets inline vars (the hue, the artwork's hue, Material You's seed).
+struct Vars<'a> {
+    tokens: &'a [(&'a str, &'a str)],
+    set: &'a [(&'static str, f32)],
+}
+
+impl Vars<'_> {
+    /// The last value of `name` in cascade order.
+    fn token(&self, name: &str) -> Option<&str> {
+        self.tokens.iter().rev().find(|(n, _)| *n == name).map(|(_, v)| *v)
+    }
+
+    /// A number: a literal, `var(--x)` or `var(--x, fallback)`, or `calc(a op b)`.
+    fn num(&self, s: &str) -> Option<f32> {
+        let s = s.trim();
+        if let Some(e) = s.strip_prefix("calc(").and_then(|e| e.strip_suffix(')')) {
+            let [a, op, b] = words(e)[..] else { return None };
+            let (a, b) = (self.num(a)?, self.num(b)?);
+            return match op {
+                "*" => Some(a * b),
+                "+" => Some(a + b),
+                "-" => Some(a - b),
+                _ => None,
+            };
+        }
+        if let Some(v) = s.strip_prefix("var(--").and_then(|v| v.strip_suffix(')')) {
+            let (name, fallback) = v.split_once(',').map_or((v, None), |(n, f)| (n, Some(f)));
+            let name = name.trim();
+            return self
+                .set
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, v)| *v)
+                .or_else(|| self.num(self.token(name)?))
+                .or_else(|| self.num(fallback?));
+        }
+        s.parse().ok()
+    }
+
+    /// The colour token `name`.
+    fn color(&self, name: &str) -> Option<Hsla> {
+        let v = self.token(name)?;
+        match v.strip_prefix("var(--").and_then(|v| v.strip_suffix(')')) {
+            Some(other) => self.color(other),
+            None => color(v, self),
+        }
+    }
+}
+
+/// `s` split on whitespace outside parentheses: `0.4955 calc(0.135 * var(--m3-c)) 294` is three.
+fn words(s: &str) -> Vec<&str> {
+    let (mut out, mut depth, mut start) = (Vec::new(), 0, None);
+    for (i, ch) in s.char_indices() {
+        match ch {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            _ => {}
+        }
+        match (ch.is_whitespace() && depth == 0, start) {
+            (true, Some(st)) => {
+                out.push(&s[st..i]);
+                start = None;
+            }
+            (false, None) => start = Some(i),
+            _ => {}
+        }
+    }
+    out.extend(start.map(|st| &s[st..]));
+    out
+}
+
+/// `oklch(L C H)` or `oklch(L C H / A%)`, each part a number `vars` reads.
+fn color(value: &str, vars: &Vars) -> Option<Hsla> {
+    let inner = value.strip_prefix("oklch(")?.strip_suffix(')')?;
+    let parts = words(inner);
+    let (lch, a) = match parts.iter().position(|p| *p == "/") {
+        Some(i) => (&parts[..i], parts.get(i + 1)?.trim()),
+        None => (&parts[..], "100%"),
+    };
+    let [l, c, h] = lch else { return None };
+    let (l, c, h) = (vars.num(l)?, vars.num(c)?, vars.num(h)?);
+    let a = match a.strip_suffix('%') {
+        Some(p) => p.parse::<f32>().ok()? / 100.,
+        None => a.parse().ok()?,
+    };
+    Some(alpha(oklch(l, c, h), a))
+}
+
+/// Material You's seed from a colour (red, green and blue 0..1): its OKLCH hue, and the chroma its
+/// primary is drawn at against the preset's own (`m3Seed`, `hexToOklch`). A grey keeps the violet.
+pub fn m3_seed(rgb: [f32; 3]) -> (f32, f32) {
+    let (_, c, h) = to_oklch(rgb);
+    (if c < 0.004 { 294. } else { h }, (c / 0.1305).clamp(0.15, 1.35))
+}
+
+/// Red, green and blue 0..1 as OKLCH: lightness, chroma and the hue in degrees.
+fn to_oklch([r, g, b]: [f32; 3]) -> (f32, f32, f32) {
+    let lin = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+    let (r, g, b) = (lin(r), lin(g), lin(b));
+    let l = (0.412_221_47 * r + 0.536_332_55 * g + 0.051_445_99 * b).cbrt();
+    let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
+    let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).cbrt();
+    let ok_a = 1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s;
+    let ok_b = 0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s;
+    let light = 0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s;
+    (light, ok_a.hypot(ok_b), ok_b.atan2(ok_a).to_degrees().rem_euclid(360.))
+}
+
+/// The palettes that take a background colour of the user's; the others are their background.
+pub fn takes_background(preset: &str) -> bool {
+    matches!(preset, "default" | "material")
+}
+
+/// WCAG's contrast between two opaque colours.
+fn contrast(a: Hsla, b: Hsla) -> f32 {
+    let lum = |c: Hsla| {
+        let c = gpui::Rgba::from(c);
+        let lin = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+        0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
+    };
+    let (a, b) = (lum(a), lum(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+/// The surfaces and the text a background colour gives, by token. One colour serves both modes: the
+/// one it belongs to shows it as picked, the other mirrors its lightness, and either way it stays
+/// in the mode's band, so light stays light and dark stays dark. The other surfaces step off it as
+/// the default palette's do, and the text moves, in lightness only, until it holds 4.5:1 on each.
+fn grounds(preset: &str, dark: bool, custom: &Custom) -> Vec<(&'static str, Hsla)> {
+    // Each surface's step in lightness from the page: in light, in dark.
+    const STEPS: [(&str, f32, f32); 7] = [
+        ("background", 0., 0.),
+        ("sidebar", 0., 0.),
+        ("card", 0., 0.04),
+        ("popover", 0., 0.05),
+        ("muted", -0.045, 0.075),
+        ("secondary", -0.035, 0.07),
+        ("sidebar-accent", -0.055, 0.065),
+    ];
+    let picked = custom.background.as_deref().filter(|_| takes_background(preset));
+    let Some(picked) = picked.and_then(parse_hex) else { return Vec::new() };
+    let rgb = gpui::Rgba::from(picked);
+    let (l0, c, h) = to_oklch([rgb.r, rgb.g, rgb.b]);
+    let own = (l0 >= 0.6) != dark;
+    let l = if own { l0 } else { 1.1 - l0 };
+    let l = if dark { l.clamp(0., 0.4) } else { l.clamp(0.8, 1.) };
+    let kept = own && l == l0;
+    // Moved to another lightness, a loud colour leaves the screen's range and comes back darker.
+    let c = if kept { c } else { c.min(0.07) };
+    let at = |step: f32| match step == 0. && kept {
+        true => picked,
+        false => oklch((l + step).clamp(0., 1.), c, h),
+    };
+    let mut out: Vec<_> = STEPS
+        .iter()
+        .map(|(n, light, night)| (*n, at(if dark { *night } else { *light })))
+        .collect();
+    let readable = |mut l: f32, c: f32, on: &[(&str, Hsla)]| loop {
+        let ink = oklch(l, c, h);
+        if !(0.0..=1.).contains(&l) || on.iter().all(|(_, g)| contrast(ink, *g) >= 4.5) {
+            return ink;
+        }
+        l += if dark { 0.01 } else { -0.01 };
+    };
+    let text = readable(if dark { 0.985 } else { 0.145 }, c.min(0.03), &out);
+    // Muted text sits on the page, the cards and the muted fill.
+    let quiet = readable(if dark { 0.71 } else { 0.51 }, c.min(0.04), &[out[0], out[2], out[4]]);
+    // Lines are a step below the surfaces in light; dark keeps its white wash.
+    if !dark {
+        out.extend(["border", "input", "sidebar-border"].map(|n| (n, at(-0.08))));
+    }
+    out.extend(
+        [
+            "foreground",
+            "card-foreground",
+            "popover-foreground",
+            "sidebar-foreground",
+            "secondary-foreground",
+            "sidebar-accent-foreground",
+        ]
+        .map(|n| (n, text)),
+    );
+    out.push(("muted-foreground", quiet));
+    out
+}
+
+/// The numbers theme.svelte.ts sets inline over `preset` (`apply`): the hue, the artwork's hue,
+/// and in Material You the seed, from the artwork's colour while it is on, else the custom accent.
+/// The artwork's seed also takes the hue; the accent's only while no hue of the user's is set.
+fn inline(
+    preset: &str,
+    token_hue: Option<f32>,
+    custom: &Custom,
+    art: Option<[f32; 3]>,
+) -> Vec<(&'static str, f32)> {
+    let rgb = |c: Hsla| {
+        let c = gpui::Rgba::from(c);
+        [c.r, c.g, c.b]
+    };
+    let seed = (preset == "material")
+        .then(|| art.or_else(|| custom.accent.as_deref().and_then(parse_hex).map(rgb)))
+        .flatten()
+        .map(m3_seed);
+    let painted = custom.background.as_deref().filter(|_| takes_background(preset));
+    let ground = painted.and_then(parse_hex).map(|c| to_oklch(rgb(c)).2);
+    let hue = match seed {
+        _ if art.is_none() && ground.is_some() => ground.unwrap_or_default(),
+        Some((h, _)) if art.is_some() || custom.hue.is_none() => h,
+        _ => custom.hue.or(token_hue).unwrap_or(350.),
+    };
+    let mut set = vec![("hue", hue), ("art-h", art.map_or(0., |a| rgb_hsv(a).0))];
+    if let Some((h, c)) = seed {
+        set.extend([("m3-seed-h", h), ("m3-c", c)]);
+    }
+    // The default greys are pure until a hue is chosen: then they take the chroma it shows in.
+    if custom.hue.is_some() {
+        set.extend(rule(".hue-tint").iter().filter_map(|(n, v)| Some((*n, v.parse().ok()?))));
+    }
+    set
+}
+
+/// The bundled face a `--font-*` value names first, or None for the system's.
+pub(crate) fn face(value: &str) -> Option<&'static str> {
+    let first = value.split(',').next()?.trim().trim_matches('\'');
+    FACES.iter().find(|(css, _)| *css == first).map(|(_, ours)| *ours)
+}
+
+/// A bundled face as the CSS stack a theme file names it by; None for any other.
+pub fn face_css(family: &str) -> Option<String> {
+    let kind = if family.contains("Mono") { "monospace" } else { "sans-serif" };
+    let (css, _) = FACES.iter().find(|(_, ours)| *ours == family)?;
+    Some(format!("'{css}', {kind}"))
+}
+
+macro_rules! fonts {
+    ($($file:literal),* $(,)?) => {
+        [$(Cow::Borrowed(include_bytes!(concat!("../assets/fonts/", $file)).as_slice())),*]
+    };
+}
+
+/// Each bundled family's bold face, which the lyrics also read glyph outlines from (their glow).
+const BOLD: [(&str, &[u8]); 10] = [
+    ("Onest", include_bytes!("../assets/fonts/Onest-700.ttf")),
+    ("Inter", include_bytes!("../assets/fonts/Inter-700.ttf")),
+    ("Open Sans", include_bytes!("../assets/fonts/OpenSans-700.ttf")),
+    ("Montserrat", include_bytes!("../assets/fonts/Montserrat-700.ttf")),
+    ("Nunito", include_bytes!("../assets/fonts/Nunito-700.ttf")),
+    ("IBM Plex Sans", include_bytes!("../assets/fonts/IBMPlexSans-700.ttf")),
+    ("Roboto Condensed", include_bytes!("../assets/fonts/RobotoCondensed-700.ttf")),
+    ("Exo 2", include_bytes!("../assets/fonts/Exo2-700.ttf")),
+    ("JetBrains Mono", include_bytes!("../assets/fonts/JetBrainsMono-700.ttf")),
+    ("Google Sans", include_bytes!("../assets/fonts/GoogleSans-700.ttf")),
+];
+
+/// Each bundled family's semibold face: the background vocals' and readings' outlines.
+const SEMIBOLD: [(&str, &[u8]); 10] = [
+    ("Onest", include_bytes!("../assets/fonts/Onest-600.ttf")),
+    ("Inter", include_bytes!("../assets/fonts/Inter-600.ttf")),
+    ("Open Sans", include_bytes!("../assets/fonts/OpenSans-600.ttf")),
+    ("Montserrat", include_bytes!("../assets/fonts/Montserrat-600.ttf")),
+    ("Nunito", include_bytes!("../assets/fonts/Nunito-600.ttf")),
+    ("IBM Plex Sans", include_bytes!("../assets/fonts/IBMPlexSans-600.ttf")),
+    ("Roboto Condensed", include_bytes!("../assets/fonts/RobotoCondensed-600.ttf")),
+    ("Exo 2", include_bytes!("../assets/fonts/Exo2-600.ttf")),
+    ("JetBrains Mono", include_bytes!("../assets/fonts/JetBrainsMono-600.ttf")),
+    ("Google Sans", include_bytes!("../assets/fonts/GoogleSans-600.ttf")),
+];
+
+/// A bundled family's bold face, as the file has it.
+pub fn bold_face(family: &str) -> Option<&'static [u8]> {
+    BOLD.iter().find(|(name, _)| *name == family).map(|(_, bytes)| *bytes)
+}
+
+/// The bundled faces of a weight, in the order a script the first one lacks falls back through.
+fn outline_faces(weight: gpui::FontWeight) -> &'static [(&'static str, &'static [u8])] {
+    if weight.0 >= 700. {
+        &BOLD
+    } else {
+        &SEMIBOLD
+    }
+}
+
+/// Whether `face` draws `letter` at all.
+fn draws(face: &[u8], letter: char) -> bool {
+    ttf_parser::Face::parse(face, 0).ok().and_then(|f| f.glyph_index(letter)).is_some()
+}
+
+/// The face a crest or a halo cuts `letter` from: `family`'s own when it draws that character, else
+/// the first bundled one that does. A letter with no outline is left clear with nothing over it.
+pub fn outline_face(family: &str, weight: gpui::FontWeight, letter: char) -> &'static [u8] {
+    let all = outline_faces(weight);
+    let own = all.iter().find(|(f, _)| *f == family).unwrap_or(&all[0]).1;
+    if draws(own, letter) {
+        return own;
+    }
+    all.iter().map(|(_, face)| *face).find(|face| draws(face, letter)).unwrap_or(own)
+}
+
+/// Load the bundled faces. Once, at startup.
+pub fn load_fonts(cx: &mut App) {
+    let fonts = fonts!(
+        "Onest-400.ttf",
+        "Onest-500.ttf",
+        "Inter-400.ttf",
+        "Inter-500.ttf",
+        "OpenSans-400.ttf",
+        "OpenSans-500.ttf",
+        "Montserrat-400.ttf",
+        "Montserrat-500.ttf",
+        "Nunito-400.ttf",
+        "Nunito-500.ttf",
+        "IBMPlexSans-400.ttf",
+        "IBMPlexSans-500.ttf",
+        "RobotoCondensed-400.ttf",
+        "RobotoCondensed-500.ttf",
+        "Exo2-400.ttf",
+        "Exo2-500.ttf",
+        "JetBrainsMono-400.ttf",
+        "JetBrainsMono-500.ttf",
+        "GoogleSans-400.ttf",
+        "GoogleSans-500.ttf",
+        "Syne-800.ttf",
+    );
+    let bold = BOLD.iter().chain(&SEMIBOLD).map(|(_, b)| Cow::Borrowed(*b));
+    if let Err(e) = cx.text_system().add_fonts(fonts.into_iter().chain(bold).collect()) {
+        tracing::warn!("bundled fonts not loaded, using the system's: {e}");
+    }
+}
+
+/// Font files the user loaded (Settings ▸ Appearance), copied into the data dir: the original can
+/// be moved or deleted and the face stays. The folder is the list; nothing else records it.
+pub(crate) fn fonts_dir() -> std::path::PathBuf {
+    crate::data_dir().join("fonts")
+}
+
+/// The loaded files and the family each one adds, by family. Read by the font lists.
+static USER_FONTS: RwLock<Vec<(String, std::path::PathBuf)>> = RwLock::new(Vec::new());
+
+/// The family a font file adds, as the text system names it: the typographic family (16) when the
+/// file has one, so "Inter Thin" files under "Inter", else the plain family (1). English first.
+fn file_family(bytes: &[u8]) -> Option<String> {
+    let face = ttf_parser::Face::parse(bytes, 0).ok()?;
+    let id = |id: u16| {
+        let names = || face.names().into_iter().filter(move |n| n.name_id == id);
+        names()
+            .find(|n| n.language() == ttf_parser::Language::English_UnitedStates)
+            .and_then(|n| n.to_string())
+            .or_else(|| names().find_map(|n| n.to_string()))
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty())
+    };
+    id(ttf_parser::name_id::TYPOGRAPHIC_FAMILY).or_else(|| id(ttf_parser::name_id::FAMILY))
+}
+
+/// The families the user loaded, each once, sorted.
+pub fn user_families() -> Vec<String> {
+    let mut out: Vec<String> = USER_FONTS.read().unwrap().iter().map(|(f, _)| f.clone()).collect();
+    out.sort_by_key(|f| f.to_lowercase());
+    out.dedup();
+    out
+}
+
+/// The loaded files, with their families, sorted by family.
+pub fn user_font_files() -> Vec<(String, std::path::PathBuf)> {
+    let mut out = USER_FONTS.read().unwrap().clone();
+    out.sort_by_key(|(f, p)| (f.to_lowercase(), p.clone()));
+    out
+}
+
+/// Load the files in the fonts folder. Once, at startup, after the bundled faces.
+pub fn load_user_fonts(cx: &mut App) {
+    let Ok(dir) = std::fs::read_dir(fonts_dir()) else { return };
+    let mut bytes = Vec::new();
+    let mut list = USER_FONTS.write().unwrap();
+    for path in dir.flatten().map(|e| e.path()) {
+        let Ok(b) = std::fs::read(&path) else { continue };
+        match file_family(&b) {
+            Some(family) => {
+                list.push((family, path));
+                bytes.push(Cow::Owned(b));
+            }
+            None => tracing::warn!("{}: not a font, skipped", path.display()),
+        }
+    }
+    if let Err(e) = cx.text_system().add_fonts(bytes) {
+        tracing::warn!("loaded font files not loaded: {e}");
+    }
+}
+
+/// Copy the font file at `path` into `dir` (the fonts folder), before the app starts: the family
+/// it adds, or why it was refused. A file of that name already there is kept, and read.
+pub(crate) fn adopt_font_file(
+    path: &std::path::Path,
+    dir: &std::path::Path,
+) -> Result<String, String> {
+    let name = path.file_name().ok_or_else(|| path.display().to_string())?;
+    let copy = dir.join(name);
+    let from = if copy.exists() { &copy } else { path };
+    let bytes = std::fs::read(from).map_err(|e| format!("{}: {e}", path.display()))?;
+    let family = file_family(&bytes).ok_or_else(|| format!("{}: not a font", path.display()))?;
+    if !copy.exists() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        std::fs::write(&copy, &bytes).map_err(|e| e.to_string())?;
+    }
+    Ok(family)
+}
+
+/// Load the font file at `path`: copied into the fonts folder, then into the text system. The
+/// family it adds, or why it was refused.
+pub fn add_font_file(path: &std::path::Path, cx: &mut App) -> Result<String, String> {
+    let name = path.file_name().ok_or_else(|| path.display().to_string())?;
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    // shortcut: no WOFF or WOFF2 (the web loads both); the text system reads TrueType and OpenType
+    // only. Decode them here if anyone asks.
+    let family = file_family(&bytes).ok_or_else(|| {
+        crate::i18n::tf("toasts.font_not_a_font", &[("name", &name.to_string_lossy())])
+    })?;
+    let dir = fonts_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let copy = dir.join(name);
+    if copy != path {
+        std::fs::write(&copy, &bytes).map_err(|e| e.to_string())?;
+    }
+    cx.text_system().add_fonts(vec![Cow::Owned(bytes)]).map_err(|e| e.to_string())?;
+    let mut list = USER_FONTS.write().unwrap();
+    // The same file name again replaces the old copy.
+    list.retain(|(_, p)| *p != copy);
+    list.push((family.clone(), copy));
+    Ok(family)
+}
+
+/// Forget a loaded file and delete its copy. The face stays drawable until the next launch: the
+/// text system cannot drop a font. Its family, when no other file still adds it.
+pub fn remove_font_file(path: &std::path::Path) -> Option<String> {
+    if let Err(e) = std::fs::remove_file(path) {
+        tracing::warn!("{}: not removed: {e}", path.display());
+    }
+    let mut list = USER_FONTS.write().unwrap();
+    let i = list.iter().position(|(_, p)| p == path)?;
+    let (family, _) = list.remove(i);
+    (!list.iter().any(|(f, _)| *f == family)).then_some(family)
+}
+
+/// Whether `mode` (the `native_mode` setting) means dark. Dark unless set to light, as the web UI
+/// starts: "system" asks the window's appearance.
+pub fn is_dark(mode: Option<&str>, cx: &App) -> bool {
+    match mode {
+        Some("light") => false,
+        Some("system") => !matches!(
+            cx.window_appearance(),
+            gpui::WindowAppearance::Light | gpui::WindowAppearance::VibrantLight
+        ),
+        _ => true,
+    }
+}
+
+/// The user's own layer over a preset (`Custom` in theme.svelte.ts): `None` leaves the preset's.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Custom {
+    /// `#rrggbb`: the primary and the hover wash.
+    pub accent: Option<String>,
+    /// `#rrggbb`: the page's colour, the other surfaces and the text worked out from it
+    /// ([`grounds`]). For the palettes [`takes_background`] names.
+    pub background: Option<String>,
+    /// 0..360: tints the default palette's neutrals (`--hue`). Kept for a look saved before
+    /// there was a background colour; picking one drops it.
+    pub hue: Option<f32>,
+    /// rem, as `--radius`.
+    pub radius: Option<f32>,
+    /// Family names; "System" or none is the preset's.
+    pub sans: Option<String>,
+    pub heading: Option<String>,
+}
+
+/// Where the custom layer is kept. Native keys: the web keeps its own in the webview's storage.
+pub const ACCENT_KEY: &str = "native_accent";
+pub const BACKGROUND_KEY: &str = "native_background";
+pub const HUE_KEY: &str = "native_hue";
+pub const RADIUS_KEY: &str = "native_radius";
+pub const SANS_KEY: &str = "native_font_sans";
+pub const HEADING_KEY: &str = "native_font_heading";
+/// "Adapt colors to artwork" (`appearance.artworkAccent`), "1" or "0"; off unless set.
+pub const ARTWORK_KEY: &str = "native_artwork_accent";
+
+impl Custom {
+    pub fn load(db: &topify_core::db::Db) -> Self {
+        let num = |k: &str| {
+            db.get_setting(k).and_then(|v| v.parse::<f32>().ok()).filter(|v| v.is_finite())
+        };
+        let text = |k: &str| db.get_setting(k).filter(|v| !v.trim().is_empty());
+        Custom {
+            accent: text(ACCENT_KEY).filter(|h| parse_hex(h).is_some()),
+            background: text(BACKGROUND_KEY).filter(|h| parse_hex(h).is_some()),
+            hue: num(HUE_KEY).map(|h| h.clamp(0., 360.)),
+            radius: num(RADIUS_KEY).map(|r| r.clamp(0., 1.5)),
+            sans: text(SANS_KEY),
+            heading: text(HEADING_KEY),
+        }
+    }
+}
+
+/// `#rrggbb` as a colour.
+pub fn parse_hex(hex: &str) -> Option<Hsla> {
+    let h = hex.strip_prefix('#')?;
+    if h.len() != 6 {
+        return None;
+    }
+    let v = u32::from_str_radix(h, 16).ok()?;
+    Some(gpui::rgb(v).into())
+}
+
+/// Perceived brightness of red, green and blue 0..1 (`brightness` in color.ts).
+fn brightness([r, g, b]: [f32; 3]) -> f32 {
+    (0.299 * r * r + 0.587 * g * g + 0.114 * b * b).sqrt()
+}
+
+/// Text on an accent fill: the web's `onAccent`, dark on a light colour.
+pub fn on_accent(c: Hsla) -> Hsla {
+    let rgb = gpui::Rgba::from(c);
+    if brightness([rgb.r, rgb.g, rgb.b]) > 0.6 {
+        oklch(0.205, 0., 0.)
+    } else {
+        oklch(0.985, 0., 0.)
+    }
+}
+
+/// The colours, corner and faces a preview needs, for a preset in light or dark with a custom
+/// layer on top: what [`apply`] would draw the app in.
+pub struct Palette {
+    pub background: Hsla,
+    pub foreground: Hsla,
+    pub card: Hsla,
+    pub muted: Hsla,
+    pub muted_foreground: Hsla,
+    pub primary: Hsla,
+    pub primary_foreground: Hsla,
+    pub border: Hsla,
+    pub sidebar: Hsla,
+    pub sidebar_accent: Hsla,
+    pub sidebar_border: Hsla,
+    /// `--radius` in pixels.
+    pub radius: f32,
+    /// `--hue`: what tints the default palette's neutrals.
+    pub hue: f32,
+    pub sans: SharedString,
+    pub heading: SharedString,
+}
+
+pub fn palette(preset: &str, dark: bool, custom: &Custom) -> Palette {
+    let all = tokens(preset, dark);
+    let get = |name: &str| all.iter().rev().find(|(n, _)| *n == name).map(|(_, v)| *v);
+    let set = inline(preset, get("hue").and_then(|h| h.parse().ok()), custom, None);
+    let vars = Vars { tokens: &all, set: &set };
+    let over = grounds(preset, dark, custom);
+    let c = |name: &str| {
+        let mine = over.iter().find(|(n, _)| *n == name).map(|(_, v)| *v);
+        mine.or_else(|| vars.color(name)).unwrap_or_default()
+    };
+    // Material You's accent seeds its palette rather than replacing the primary.
+    let accent = custom.accent.as_deref().and_then(parse_hex).filter(|_| preset != "material");
+    let (sans, heading) = faces(&get, custom);
+    Palette {
+        background: c("background"),
+        foreground: c("foreground"),
+        card: c("card"),
+        muted: c("muted"),
+        muted_foreground: c("muted-foreground"),
+        primary: accent.unwrap_or_else(|| c("primary")),
+        primary_foreground: accent.map_or_else(|| c("primary-foreground"), on_accent),
+        border: c("border"),
+        sidebar: c("sidebar"),
+        sidebar_accent: c("sidebar-accent"),
+        sidebar_border: c("sidebar-border"),
+        radius: rem(&get, custom) * 16.,
+        hue: vars.num("var(--hue)").unwrap_or(350.),
+        sans: sans.unwrap_or_else(|| SYSTEM_FACE.into()),
+        heading,
+    }
+}
+
+/// GPUI's name for the system's interface face.
+const SYSTEM_FACE: &str = ".SystemUIFont";
+
+/// `--radius` in rem: the custom one, else the preset's.
+fn rem<'a>(get: &impl Fn(&str) -> Option<&'a str>, custom: &Custom) -> f32 {
+    custom
+        .radius
+        .or_else(|| get("radius").and_then(|r| r.strip_suffix("rem")?.parse::<f32>().ok()))
+        .unwrap_or(0.45)
+}
+
+/// The interface face (None: the system's) and the heading face, the custom ones over the
+/// preset's. A heading the preset leaves out is the interface face.
+fn faces<'a>(
+    get: &impl Fn(&str) -> Option<&'a str>,
+    custom: &Custom,
+) -> (Option<SharedString>, SharedString) {
+    let pick = |mine: &Option<String>, token: &str| {
+        mine.as_deref().map_or_else(|| get(token).and_then(face).map(SharedString::from), family)
+    };
+    let sans = pick(&custom.sans, "font-sans");
+    let heading = pick(&custom.heading, "font-heading")
+        .or_else(|| sans.clone())
+        .unwrap_or_else(|| SYSTEM_FACE.into());
+    (sans, heading)
+}
+
+/// The bundled faces a preset names for its interface and headings, None for the system's: what
+/// a font picker shows while no face of the user's own is set.
+pub fn preset_faces(preset: &str) -> (Option<&'static str>, Option<&'static str>) {
+    let all = tokens(preset, false);
+    let get = |name: &str| all.iter().rev().find(|(n, _)| *n == name).map(|(_, v)| *v);
+    (get("font-sans").and_then(face), get("font-heading").and_then(face))
+}
+
+/// A preset's own background and accent, for its chip.
+pub fn swatch(preset: &str, dark: bool) -> (Hsla, Hsla) {
+    let p = palette(preset, dark, &Custom::default());
+    (p.background, p.primary)
+}
+
+/// A dot split corner to corner, `bg` above and `primary` below (the web's preset chips).
+pub fn split_dot(bg: Hsla, primary: Hsla, side: Pixels, ring: Hsla) -> gpui::Div {
+    use gpui::{linear_color_stop, linear_gradient, Styled as _};
+    gpui::div()
+        .size(side)
+        .flex_none()
+        .rounded_full()
+        .border_1()
+        .border_color(ring)
+        .bg(linear_gradient(135., linear_color_stop(bg, 0.5), linear_color_stop(primary, 0.5)))
+}
+
+/// The storage bar's five kinds (`--storage-N`): fixed hues in every theme, a step apart in dark.
+pub fn storage(dark: bool) -> Vec<Hsla> {
+    let mut out = rule(":root").to_vec();
+    if dark {
+        out.extend(rule(".dark"));
+    }
+    (1..=5)
+        .filter_map(|i| {
+            let name = format!("storage-{i}");
+            out.iter().rev().find(|(n, _)| *n == name).and_then(|(_, v)| parse_hex(v))
+        })
+        .collect()
+}
+
+/// The saved preset, mode and custom layer, applied.
+pub fn apply_saved(db: &topify_core::db::Db, cx: &mut App) {
+    let preset = db.get_setting(THEME_KEY).unwrap_or_else(|| "default".into());
+    let dark = is_dark(db.get_setting(MODE_KEY).as_deref(), cx);
+    *CUSTOM.write().unwrap() = Some(Custom::load(db));
+    apply(&preset, dark, cx);
+}
+
+static CUSTOM: RwLock<Option<Custom>> = RwLock::new(None);
+
+/// The playing cover's colour (red, green and blue 0..1) while "Adapt colors to artwork" is on and
+/// the cover has one: `art` in theme.svelte.ts. Never saved; the next song replaces it.
+static ART: RwLock<Option<[f32; 3]>> = RwLock::new(None);
+
+/// Follow a cover's colour, or the theme's own with None. True when it changed: the caller applies
+/// the theme again.
+pub fn set_art(rgb: Option<[f32; 3]>) -> bool {
+    let mut art = ART.write().unwrap();
+    let changed = *art != rgb;
+    *art = rgb;
+    changed
+}
+
+/// The cover's colour pulled to the brightness the mode needs (`toAccent` in artcolor.ts): one that
+/// reads on a light page is mud on a dark one (#137). Value gets there for most hues; one too dark
+/// even at full value (a deep blue) gives up as little saturation as it must.
+pub fn to_accent(rgb: [f32; 3], dark: bool) -> [f32; 3] {
+    let (h, s, _) = rgb_hsv(rgb);
+    let target = if dark { 0.65 } else { 0.39 };
+    let at = |s: f32, v: f32| brightness(hsv_rgb(h, s, v));
+    let mut s = s.clamp(0.45, 0.85);
+    if at(s, 1.) < target {
+        // s = 0 is white, always bright enough: bisect for the most colour that still reaches it.
+        let (mut lo, mut hi) = (0., s);
+        for _ in 0..12 {
+            let mid = (lo + hi) / 2.;
+            if at(mid, 1.) < target {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        s = lo;
+    }
+    // Brightness is linear in value at a fixed hue and saturation.
+    let full = at(s, 1.);
+    hsv_rgb(h, s, if full > 0. { (target / full).min(1.) } else { 1. })
+}
+
+/// `h` in degrees, `s` and `v` 0..1, to red, green and blue 0..1.
+pub fn hsv_rgb(h: f32, s: f32, v: f32) -> [f32; 3] {
+    let f = |n: f32| {
+        let k = (n + h / 60.).rem_euclid(6.);
+        v - v * s * k.min(4. - k).clamp(0., 1.)
+    };
+    [f(5.), f(3.), f(1.)]
+}
+
+pub fn rgb_hsv([r, g, b]: [f32; 3]) -> (f32, f32, f32) {
+    let max = r.max(g).max(b);
+    let d = max - r.min(g).min(b);
+    let h = if d == 0. {
+        0.
+    } else if max == r {
+        60. * ((g - b) / d).rem_euclid(6.)
+    } else if max == g {
+        60. * ((b - r) / d + 2.)
+    } else {
+        60. * ((r - g) / d + 4.)
+    };
+    (h, if max == 0. { 0. } else { d / max }, max)
+}
+
+/// The custom layer applied now.
+pub fn custom() -> Custom {
+    CUSTOM.read().unwrap().clone().unwrap_or_default()
+}
+
+/// A family the user named: a bundled face by its name, else the system's by that name.
+fn family(name: &str) -> Option<SharedString> {
+    let name = name.trim().trim_matches('\'');
+    (!name.is_empty() && name != "System").then(|| SharedString::from(name.to_owned()))
+}
+
+/// Draw everything in `preset`, light or dark. An unknown preset is the default one.
+pub fn apply(preset: &str, dark: bool, cx: &mut App) {
+    let preset = known(preset).map_or("default", |(id, _)| id);
+    let custom = custom();
+    let art = *ART.read().unwrap();
+    // AMOLED stays black in light mode, so the artwork's fills and accent stay in the dark band.
+    let art_dark = dark || preset == "amoled";
+    // Material You takes the artwork as its seed instead (`setArtVars`): no fills, no accent.
+    let material = preset == "material";
+    let mut all = tokens(preset, dark);
+    if art.is_some() && !material {
+        // The artwork's fills over whichever preset (`.art-tint` in layout.css).
+        let light = "html.art-tint:not(.dark):not(.theme-amoled)";
+        all.extend(rule(if art_dark { "html.art-tint.theme-amoled" } else { light }));
+    }
+    let get = |name: &str| all.iter().rev().find(|(n, _)| *n == name).map(|(_, v)| *v);
+    let set = inline(preset, get("hue").and_then(|h| h.parse().ok()), &custom, art);
+    let vars = Vars { tokens: &all, set: &set };
+    // The artwork's colours, while they are on, are the surfaces' too.
+    let over = if art.is_some() { Vec::new() } else { grounds(preset, dark, &custom) };
+    let c = |name: &str| {
+        let mine = over.iter().find(|(n, _)| *n == name).map(|(_, v)| *v);
+        mine.or_else(|| vars.color(name)).unwrap_or_default()
+    };
+
+    RADIUS.store((rem(&get, &custom) * 16.).to_bits(), Ordering::Relaxed);
+    let (sans, heading) = faces(&get, &custom);
+    *HEADING.write().unwrap() = Some(heading);
+    // The custom accent replaces the primary and its hover wash (`setAccentVars`); the artwork's,
+    // while it is on, replaces both.
+    let accent = art
+        .map(|a| {
+            let [r, g, b] = to_accent(a, art_dark);
+            gpui::Rgba { r, g, b, a: 1. }.into()
+        })
+        .or_else(|| custom.accent.as_deref().and_then(parse_hex))
+        .filter(|_| !material);
+
+    cx.set_global(Extra { card: c("card"), material });
+
+    // Through the kit's own theme file, so every color its controls derive (button hovers, tab
+    // bars, switches, the dialog overlay) follows ours. Setting `theme.colors` alone leaves those
+    // at the kit's defaults.
+    let (bg, fg, secondary, muted, input) =
+        (c("background"), c("foreground"), c("secondary"), c("muted"), c("input"));
+    let primary = accent.unwrap_or_else(|| c("primary"));
+    let primary_fg = accent.map_or_else(|| c("primary-foreground"), on_accent);
+    let wash = hover_wash(c("hover"));
+    let mut cfg = ThemeConfig::default();
+    cfg.name = preset.into();
+    cfg.mode = if dark { ThemeMode::Dark } else { ThemeMode::Light };
+    cfg.font_family = Some(sans.unwrap_or_else(|| SYSTEM_FACE.into()));
+    let k = &mut cfg.colors;
+    for (field, value) in [
+        (&mut k.background, bg),
+        (&mut k.foreground, fg),
+        (&mut k.border, c("border")),
+        (&mut k.input, input),
+        (&mut k.ring, c("ring")),
+        (&mut k.caret, fg),
+        (&mut k.selection, alpha(primary, 0.35)),
+        (&mut k.primary, primary),
+        (&mut k.primary_foreground, primary_fg),
+        // shadcn's `hover:bg-primary/80` and `hover:bg-secondary/80`.
+        (&mut k.primary_hover, bg.blend(alpha(primary, 0.8))),
+        // The step to take is in the text's colour; the accent is for Play (`widgets::play`).
+        (&mut k.button_primary, fg),
+        (&mut k.button_primary_foreground, bg),
+        (&mut k.button_primary_hover, bg.blend(alpha(fg, 0.88))),
+        (&mut k.button_primary_active, bg.blend(alpha(fg, 0.8))),
+        (&mut k.button_success, primary),
+        (&mut k.button_success_foreground, primary_fg),
+        (&mut k.button_success_hover, bg.blend(alpha(primary, 0.88))),
+        (&mut k.button_success_active, bg.blend(alpha(primary, 0.8))),
+        (&mut k.secondary, secondary),
+        (&mut k.secondary_foreground, c("secondary-foreground")),
+        (&mut k.secondary_hover, bg.blend(alpha(secondary, 0.8))),
+        (&mut k.muted, muted),
+        (&mut k.muted_foreground, c("muted-foreground")),
+        // `accent` is the web UI's hover wash, `bg-accent/10` with the text left as it is: rows,
+        // cards and the kit's menu items all hover with it.
+        (&mut k.accent, wash),
+        (&mut k.accent_foreground, fg),
+        (&mut k.list_hover, wash),
+        (&mut k.list_active, wash),
+        (&mut k.danger, c("destructive")),
+        // The web UI's toast icons: success in primary, a notice in muted text.
+        (&mut k.success, primary),
+        (&mut k.info, c("muted-foreground")),
+        (&mut k.popover, c("popover")),
+        (&mut k.popover_foreground, c("popover-foreground")),
+        // shadcn's Tabs: a muted track, the open tab on the background, the others dimmed.
+        (&mut k.tab_bar_segmented, muted),
+        // `text-foreground/60`, in dark `text-muted-foreground`.
+        (&mut k.tab_foreground, if dark { c("muted-foreground") } else { alpha(fg, 0.6) }),
+        (&mut k.tab_active_foreground, fg),
+        // shadcn's Switch is `bg-input` until it is on; the dialogs' overlay is black at 60%.
+        (&mut k.switch, input),
+        (&mut k.overlay, Hsla { h: 0., s: 0., l: 0., a: 0.6 }),
+        // The web's `::-webkit-scrollbar`: the kit's own thumb is the hover wash, unseen on the page.
+        (&mut k.scrollbar, gpui::transparent_black()),
+        (&mut k.scrollbar_thumb, alpha(c("muted-foreground"), 0.35)),
+        (&mut k.scrollbar_thumb_hover, alpha(c("muted-foreground"), 0.55)),
+        (&mut k.sidebar, c("sidebar")),
+        (&mut k.sidebar_foreground, c("sidebar-foreground")),
+        (&mut k.sidebar_primary, c("sidebar-primary")),
+        (&mut k.sidebar_primary_foreground, c("sidebar-primary-foreground")),
+        (&mut k.sidebar_accent, c("sidebar-accent")),
+        (&mut k.sidebar_accent_foreground, c("sidebar-accent-foreground")),
+        (&mut k.sidebar_border, c("sidebar-border")),
+        // `Titlebar.svelte`: the page's background over a faint rule; Material You's frame, none.
+        (&mut k.title_bar, if material { c("sidebar") } else { bg }),
+        (&mut k.title_bar_border, alpha(c("border"), if material { 0. } else { 0.6 })),
+    ] {
+        *field = Some(hex(value));
+    }
+    Theme::update(cx, |theme| {
+        theme.apply_config(&Rc::new(cfg));
+        // The config takes whole pixels; the web UI's steps are fractional.
+        theme.radius = radius_md();
+        theme.radius_lg = radius_xl();
+        // Centred over the player bar's card; `toast::show` sets the bottom margin from the card.
+        theme.notification.placement = gpui::Anchor::BottomCenter;
+        theme.notification.width = gpui::px(400.);
+        // No 3 px halo round a focused control (maintainer, 2026-12-13): a field's border takes
+        // the ring colour instead, and a borderless control shows its line on keyboard focus only.
+        theme.focus_ring = false;
+        theme.material = material.then(|| c("outline"));
+        motion(&mut theme.motion);
+    });
+}
+
+/// The web UI's timings for the kit's controls and the app's transitions (`ui::motion`): Svelte's
+/// `fade` 150 / `fly` 220 / the player's 320 ms, its `cubicOut` both ways (Svelte runs an outro as
+/// `1 - cubicOut(t)`, so leaving decelerates too), layout.css's `cubic-bezier(0.2, 0, 0, 1)` for
+/// moves. The kit's springs (tab indicator, switch) stay its own.
+fn motion(m: &mut gpui_component::theme::MotionTokens) {
+    use std::time::Duration;
+    let curve = |a, b, c, d| gpui_base::Easing::cubic_bezier(a, b, c, d).expect("a valid curve");
+    m.duration_fast = Duration::from_millis(150);
+    m.duration_normal = Duration::from_millis(220);
+    m.duration_slow = Duration::from_millis(320);
+    m.easing_enter = curve(0.33, 1., 0.68, 1.);
+    m.easing_exit = curve(0.33, 1., 0.68, 1.);
+    m.easing_move = curve(0.2, 0., 0., 1.);
+    // Only the dialogs travel on it: 6px of settle under their fade, the web's zoom-in-95 in a
+    // shape GPUI can draw (it scales no element). Shorter steps visibly on whole pixels (D25).
+    m.distance_short = gpui::rems(0.375);
+}
+
+/// `#rrggbbaa`, the form the kit's theme file reads.
+fn hex(c: Hsla) -> SharedString {
+    let c = gpui::Rgba::from(c);
+    let b = |v: f32| (v.clamp(0., 1.) * 255.).round() as u8;
+    format!("#{:02x}{:02x}{:02x}{:02x}", b(c.r), b(c.g), b(c.b), b(c.a)).into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_font_file_is_named_by_its_family() {
+        // The bundled faces are renamed to these by fonts.py, as a loaded file would be named.
+        for ((_, ours), face) in FACES.iter().zip(&SEMIBOLD) {
+            assert_eq!(file_family(face.1).as_deref(), Some(*ours));
+        }
+        assert_eq!(file_family(b"not a font"), None);
+    }
+
+    /// The subsets `fonts.py` merges repeat a few letters, and the merge used to swap each for its
+    /// unhinted copy: A, B and C a pixel short beside the other capitals.
+    #[test]
+    fn no_bundled_face_swaps_a_plain_letter() {
+        use ttf_parser::gsub::SubstitutionSubtable as Sub;
+        for (family, face) in SEMIBOLD.iter().chain(&BOLD) {
+            let face = ttf_parser::Face::parse(face, 0).unwrap();
+            let Some(gsub) = face.tables().gsub else { continue };
+            let latin = gsub.scripts.find(ttf_parser::Tag::from_bytes(b"latn"));
+            let Some(lang) = latin.and_then(|s| s.default_language) else { continue };
+            for feature in lang.feature_indices.into_iter().filter_map(|i| gsub.features.get(i)) {
+                if feature.tag != ttf_parser::Tag::from_bytes(b"locl") {
+                    continue;
+                }
+                let lookups = feature.lookup_indices.into_iter();
+                for lookup in lookups.filter_map(|i| gsub.lookups.get(i)) {
+                    for sub in lookup.subtables.into_iter::<Sub>() {
+                        for c in ('A'..='Z').chain('a'..='z') {
+                            let glyph = face.glyph_index(c).unwrap();
+                            assert!(sub.coverage().get(glyph).is_none(), "{family}: {c}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Every background picked, however bright or loud, leaves both modes themselves and the text
+    /// readable on every surface.
+    #[test]
+    fn a_picked_background_keeps_the_text_readable() {
+        for hex in ["#1e2a44", "#f3e9dc", "#ff0000", "#00ff66", "#808080", "#ffffff", "#000000"] {
+            for dark in [false, true] {
+                let look = Custom { background: Some(hex.into()), ..Default::default() };
+                let p = palette("default", dark, &look);
+                for on in [p.background, p.card, p.muted, p.sidebar_accent] {
+                    assert!(contrast(p.foreground, on) >= 4.5, "{hex} dark={dark}");
+                }
+                for on in [p.background, p.card, p.muted] {
+                    assert!(contrast(p.muted_foreground, on) >= 4.5, "{hex} dark={dark}");
+                }
+                let bg = gpui::Rgba::from(p.background);
+                let (l, ..) = to_oklch([bg.r, bg.g, bg.b]);
+                assert!(if dark { l < 0.42 } else { l > 0.78 }, "{hex} dark={dark}: {l}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_background_shows_as_picked_in_its_own_mode_and_only_where_it_is_taken() {
+        let look = Custom { background: Some("#1e2a44".into()), ..Default::default() };
+        assert_eq!(palette("default", true, &look).background, parse_hex("#1e2a44").unwrap());
+        let plain = palette("amoled", true, &Custom::default()).background;
+        assert_eq!(palette("amoled", true, &look).background, plain);
+    }
+
+    #[test]
+    fn alpha_scales_a_translucent_color() {
+        let border = Hsla { h: 0., s: 0., l: 1., a: 0.1 };
+        assert!((alpha(border, 0.6).a - 0.06).abs() < 1e-6);
+    }
+
+    /// Over every preset's page, the hover moves some channel by at least 5 steps of 255: AMOLED's
+    /// moved 3 (#1027).
+    #[test]
+    fn a_hovered_row_can_be_seen_in_every_preset() {
+        for (id, _) in PRESETS.iter().chain(HIDDEN) {
+            for dark in [false, true] {
+                let all = tokens(id, dark);
+                let vars = Vars { tokens: &all, set: &[] };
+                let c = |name: &str| vars.color(name).unwrap();
+                let bg = c("background");
+                let lit = bg.blend(hover_wash(c("hover"))).to_rgb();
+                let bg = bg.to_rgb();
+                let moved = [(lit.r, bg.r), (lit.g, bg.g), (lit.b, bg.b)]
+                    .iter()
+                    .fold(0f32, |m, (a, b)| m.max((a - b).abs()));
+                assert!(moved * 255. >= 5., "{id} dark={dark}: {}", moved * 255.);
+            }
+        }
+    }
+
+    #[test]
+    fn presets_read_out_of_layout_css() {
+        let get = |preset: &str, dark: bool, name: &str| {
+            tokens(preset, dark).iter().rev().find(|(n, _)| *n == name).map(|(_, v)| *v)
+        };
+        assert_eq!(
+            get("default", true, "background"),
+            Some("oklch(0.185 var(--tint-1) var(--hue))")
+        );
+        assert_eq!(get("default", false, "background"), Some("oklch(1 0 0)"));
+        assert_eq!(get("default", true, "border"), Some("oklch(1 0 0 / 10%)"));
+        assert_eq!(get("material", true, "radius"), Some("0.75rem"));
+        // A preset's light block overrides `.dark` where its dark block says nothing (the cascade).
+        assert_ne!(get("lofi", true, "background"), get("default", true, "background"));
+        let set = [("hue", 350.), ("art-h", 0.)];
+        for (id, _) in PRESETS.iter().chain(HIDDEN) {
+            for dark in [false, true] {
+                let all = tokens(id, dark);
+                let vars = Vars { tokens: &all, set: &set };
+                for name in ["background", "foreground", "card", "primary", "muted", "border"] {
+                    let v = get(id, dark, name).unwrap_or_else(|| panic!("{id} {name}"));
+                    assert!(vars.color(name).is_some(), "{id} {name}: {v}");
+                }
+            }
+        }
+        assert_eq!(face("'Montserrat Variable', sans-serif"), Some("Montserrat"));
+        assert_eq!(face("ui-sans-serif, system-ui"), None);
+        let half = color("oklch(1 0 0 / 15%)", &Vars { tokens: &[], set: &[] }).unwrap();
+        assert!((half.a - 0.15).abs() < 1e-6);
+        // What `apply` hands the kit, the kit reads back.
+        let back = gpui_component::try_parse_color(&hex(half)).unwrap();
+        assert!((back.a - 0.15).abs() < 0.01 && back.l > 0.99);
+    }
+
+    #[test]
+    fn the_default_greys_are_pure_until_a_hue_is_chosen() {
+        let grey = |custom: &Custom| {
+            let c = gpui::Rgba::from(palette("default", true, custom).card);
+            (c.r - c.b).abs().max((c.r - c.g).abs())
+        };
+        assert!(grey(&Custom::default()) < 0.004, "{}", grey(&Custom::default()));
+        assert!(grey(&Custom { hue: Some(260.), ..Default::default() }) > 0.02);
+    }
+
+    #[test]
+    fn every_offered_face_draws_cyrillic() {
+        for (family, face) in BOLD.iter().chain(&SEMIBOLD) {
+            for letter in ['о', 'б', 'л', 'ы', 'Я', 'ґ', 'є'] {
+                assert!(draws(face, letter), "{family}: {letter}");
+            }
+        }
+    }
+
+    #[test]
+    fn artwork_fills_read_out_of_layout_css() {
+        for sel in ["html.art-tint.theme-amoled", "html.art-tint:not(.dark):not(.theme-amoled)"] {
+            let out = rule(sel);
+            let get = |name: &str| out.iter().find(|(n, _)| *n == name).map(|(_, v)| *v);
+            for name in ["background", "card", "popover", "muted", "sidebar"] {
+                let v = get(name).unwrap_or_else(|| panic!("{sel} {name}"));
+                let vars = Vars { tokens: &[], set: &[("hue", 0.), ("art-h", 200.)] };
+                assert!(v.contains("var(--art-h)") && color(v, &vars).is_some(), "{v}");
+            }
+        }
+    }
+
+    #[test]
+    fn material_you_reads_its_seed() {
+        // Unseeded: the preset's violet, as the web draws it before any accent or cover.
+        let p = palette("material", false, &Custom::default());
+        let want = oklch(0.4955, 0.135, 294.);
+        assert!((p.primary.h - want.h).abs() < 1e-3 && (p.primary.s - want.s).abs() < 1e-3);
+        assert_ne!(p.card, p.background, "card is the surface container, not the page");
+        // An accent seeds the hue and keeps the preset's lightness; it never replaces the primary.
+        let green = Custom { accent: Some("#2e9e44".into()), ..Default::default() };
+        let g = palette("material", true, &green);
+        let (h, c) = m3_seed([46. / 255., 158. / 255., 68. / 255.]);
+        assert!((g.hue - h).abs() < 1e-3 && (130. ..160.).contains(&h), "{h}");
+        // `.dark.theme-material`'s primary at the seed.
+        let want = oklch(0.835, 0.098 * c, h);
+        assert!((g.primary.h - want.h).abs() < 1e-3 && (g.primary.l - want.l).abs() < 1e-3);
+        // A grey seed keeps the violet; the chroma scale stays in the web's bounds.
+        assert_eq!(m3_seed([0.5, 0.5, 0.5]), (294., 0.15));
+        assert!(m3_seed([1., 0., 0.]).1 <= 1.35);
+        // A hue of the user's wins over the accent's.
+        let both = Custom { hue: Some(20.), ..green };
+        assert_eq!(palette("material", true, &both).hue, 20.);
+    }
+
+    #[test]
+    fn an_artwork_accent_lands_in_its_band_and_keeps_its_hue() {
+        // A deep blue cannot reach the dark band at full value: it gives up saturation instead.
+        for rgb in [[0.05, 0.1, 0.6], [0.9, 0.85, 0.1], [0.7, 0.1, 0.2]] {
+            for (dark, target) in [(true, 0.65), (false, 0.39)] {
+                let out = to_accent(rgb, dark);
+                assert!((brightness(out) - target).abs() < 0.01, "{rgb:?} {dark}: {out:?}");
+                let (h, s, _) = rgb_hsv(out);
+                assert!((h - rgb_hsv(rgb).0).abs() < 1. && s > 0.2, "{rgb:?}: {out:?}");
+            }
+        }
+    }
+}

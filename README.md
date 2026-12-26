@@ -7,7 +7,7 @@
 
 ### YouTube Music, made for your desktop.
 
-Native and light: Rust and Tauri, no Electron, no ads in your music.
+Native and light: Rust, drawn on the graphics card, no browser inside, no ads in your music.
 
 **[Download](https://github.com/kreskon/Topify/releases/latest)** &nbsp;·&nbsp; [Website](https://topify.kreskon.com/) &nbsp;·&nbsp; [What's new](https://github.com/kreskon/Topify/releases)
 
@@ -64,8 +64,8 @@ Mini player, fullscreen theater mode, tray icon and media keys. `Ctrl+K` to sear
 
 ### Make it yours
 
-Nine themes, light and dark, colors from the playing cover or your wallpaper, your own
-accent, fonts and app icon. 33 languages.
+Light and dark, your own themes with their accent, background, corners and fonts, colors from
+the playing cover, your own app icon. 33 languages.
 
 </td>
 <td valign="top">
@@ -81,11 +81,10 @@ progress bar.
 
 <div align="center">
 
-<img alt="Search, in light mode" src="assets/readme/search-light.png" width="32%">&nbsp;
-<img alt="The nine themes in Settings" src="assets/readme/themes.png" width="32%">&nbsp;
-<img alt="The player in the City Pop theme" src="assets/readme/city-pop.png" width="32%">
+<img alt="Your own theme in Settings" src="assets/readme/themes.png" width="49%">&nbsp;
+<img alt="Full screen, with the lyrics" src="assets/readme/full-screen.png" width="49%">
 
-<sub>Search in light mode &nbsp;·&nbsp; Nine themes &nbsp;·&nbsp; City Pop</sub>
+<sub>Your own theme &nbsp;·&nbsp; Full screen</sub>
 
 </div>
 
@@ -94,11 +93,10 @@ progress bar.
 | Platform | File | Notes |
 |---|---|---|
 | Windows | `-setup.exe` | Updates itself |
-| Windows | `.msi` | Plain installer, no auto-update |
 | Linux | `.AppImage` | Updates itself, libmpv included. Needs glibc 2.39+ (Ubuntu 24.04+, Debian 13+, Fedora 40+) |
-| Ubuntu / Debian | `.deb` | Ubuntu 24.04+ or Debian 13+; apt pulls in libmpv and webkit2gtk. No auto-update |
-| Fedora / RHEL | `.rpm` | Needs `mpv-libs` (`sudo dnf install mpv-libs`). No auto-update |
-| macOS 15+ (Apple Silicon) | `.dmg` | Updates itself. Unsigned: the first launch needs `xattr -dr com.apple.quarantine /Applications/topify.app` |
+| Ubuntu / Debian | `.deb` | Ubuntu 24.04+ or Debian 13+; apt pulls in what it needs. No auto-update |
+| Fedora / RHEL | `.rpm` | No auto-update |
+| macOS 15+ (Apple Silicon) | `.dmg` | Updates itself. Unsigned: the first launch needs `xattr -dr com.apple.quarantine /Applications/Topify.app` |
 | macOS (Intel) | — | Build from source, see [docs/BUILD-PLATFORMS.md](docs/BUILD-PLATFORMS.md) |
 
 Every release is listed on the [releases page](https://github.com/kreskon/Topify/releases), numbered by
@@ -106,10 +104,9 @@ Every release is listed on the [releases page](https://github.com/kreskon/Topify
 
 ## Themes
 
-Default, Lo-fi, Nocturne, City Pop, Vinyl, Ambient, Acoustic, AMOLED and Material You, each in light
-and dark. Pick one in **Settings ▸ Themes**, then change the accent, the background tint, the corner
-radius or the fonts on top of it. The interface fonts on offer all cover Cyrillic: Onest (the default),
-Inter, Open Sans, Montserrat, Nunito, IBM Plex Sans, Roboto Condensed, Exo 2 and JetBrains Mono.
+Default, AMOLED and Material You, each in light and dark, and up to five of your own. Make one in
+**Settings ▸ Appearance**: the accent, the background colour, how round the corners are, the fonts.
+Themes can be saved to a file and brought back from one.
 
 ## Lyrics
 
@@ -130,11 +127,11 @@ marked experimental.
 
 ## Scrobbling & Discord
 
-- **Last.fm**: click the Last.fm mark in the title bar and approve Topify in your browser. Tracks scrobble
+- **Last.fm**: connect it in **Settings ▸ Scrobbling** and approve Topify in your browser. Tracks scrobble
   at the halfway point or after four minutes, Last.fm's own rule.
 - **ListenBrainz**: paste your token from [listenbrainz.org/settings](https://listenbrainz.org/settings/)
   in **Settings ▸ Scrobbling**.
-- **Discord**: click the Discord mark. Your status shows the track, the cover and a progress bar, and goes
+- **Discord**: switch it on in **Settings ▸ Discord**. Your status shows the track, the cover and a progress bar, and goes
   away when you pause.
 
 ## Something not working?
@@ -145,26 +142,25 @@ is in **Settings ▸ About ▸ Service status**. If everything there is green, o
 
 ## Build from source
 
-Fedora:
+The app is in `native/`, a workspace of its own; its sign-in window is built from the root:
 
 ```bash
-sudo dnf install mpv-libs mpv-libs-devel webkit2gtk4.1-devel \
-  gcc gcc-c++ make openssl-devel librsvg2-devel
-cd ui && pnpm install && cd ..
-cargo tauri build --no-bundle
+cargo build --release -p topify-login
+cd native && cargo build --release
 ```
 
-Windows and macOS: [docs/BUILD-PLATFORMS.md](docs/BUILD-PLATFORMS.md). Last.fm needs your own API key in
-`src-tauri/lastfm.keys` (`TOPIFY_LASTFM_API_KEY=…` and `TOPIFY_LASTFM_API_SECRET=…`), or at runtime the same two
-names in the environment or in a `lastfm.keys` in the app's config directory; without them the rest builds and runs. Translations live in `ui/src/lib/locales/`, see [CONTRIBUTING.md](CONTRIBUTING.md#translations).
+What each system needs first is in [native/README.md](native/README.md). Last.fm needs your own API key in
+`crates/core/lastfm.keys` (`TOPIFY_LASTFM_API_KEY=…` and `TOPIFY_LASTFM_API_SECRET=…`); without it the rest
+builds and runs. Translations live in `locales/`, see [CONTRIBUTING.md](CONTRIBUTING.md#translations).
 
 ## How it works
 
 - A Rust crate speaks YouTube's InnerTube API as several official clients and falls back between them.
-- The obfuscated JavaScript that guards stream URLs runs where it expects to, in a hidden webview, never
-  near the interface.
+- The obfuscated JavaScript that guards stream URLs runs in a sandbox of its own, never near the
+  interface.
 - Audio plays through libmpv: gapless, cached on disk, normalized by YouTube's own loudness data.
-- The interface is a SvelteKit app that only talks to the Rust core, never to YouTube.
+- The interface is drawn with [GPUI](https://www.gpui.rs/); there is no web page in it. A browser window
+  opens only to sign in.
 
 ## License
 

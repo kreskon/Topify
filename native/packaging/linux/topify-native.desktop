@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Topify
+GenericName=Music Player
+Comment=Desktop YouTube Music client
+Exec=topify-native %u
+Icon=topify-native
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+MimeType=x-scheme-handler/topify;
+StartupWMClass=topify-native

@@ -1,0 +1,19 @@
+{
+	"name": "topify-native-assets",
+	"private": true,
+	"description": "What icons.mjs and fonts.py read. The app itself needs no Node.",
+	"devDependencies": {
+		"@fontsource-variable/exo-2": "^5.3.0",
+		"@fontsource-variable/google-sans": "^5.3.2",
+		"@fontsource-variable/ibm-plex-sans": "^5.2.8",
+		"@fontsource-variable/inter": "^5.3.0",
+		"@fontsource-variable/jetbrains-mono": "^5.3.0",
+		"@fontsource-variable/montserrat": "^5.3.0",
+		"@fontsource-variable/nunito": "^5.3.0",
+		"@fontsource-variable/onest": "^5.3.0",
+		"@fontsource-variable/open-sans": "^5.3.0",
+		"@fontsource-variable/roboto-condensed": "^5.3.0",
+		"@fontsource-variable/syne": "^5.3.0",
+		"lucide": "^1.83.0"
+	}
+}

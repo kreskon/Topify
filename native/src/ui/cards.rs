@@ -1,0 +1,1664 @@
+//! Browse results as the web UI draws them: a card (`MediaCard.svelte`), a shelf of cards or of
+//! song rows (`Shelf.svelte`), a grid of cards (`.card-grid`), and what a click on one does
+//! (`browse.ts`: open it, play it, queue it).
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::ops::Range;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use gpui::{
+    canvas, div, img, point, prelude::*, px, AnyElement, App, ClickEvent, Context, Corners, Div,
+    ElementId, Entity, FontWeight, Hsla, MouseButton, Pixels, RenderImage, Rgba, ScrollEvent,
+    ScrollHandle, SharedString, Stateful, Window,
+};
+use gpui_component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem, StripButton};
+use gpui_component::{ActiveTheme as _, Icon};
+use image::imageops::FilterType;
+use innertube::{BrowseItem, SongItem};
+use topify_core::state::{AppState, ON_REPEAT_ID};
+use topify_core::writes::LIKED_MUSIC_ID;
+
+use crate::model::Library;
+
+use super::detail::Source;
+use super::hover::{self, Draw, Look};
+use super::nav::{self, Page};
+use super::tracks::{self, Hi};
+use super::widgets::*;
+use super::{covers, motion, room};
+use crate::i18n::{t, tf};
+use crate::theme;
+
+mod spotlight;
+pub(super) use spotlight::layer;
+
+/// A card's slot (`w-40`, the web UI's medium card size).
+pub const CARD_W: f32 = 160.;
+/// A music video's card: its 16:9 picture.
+const WIDE_W: f32 = 256.;
+const WIDE_H: f32 = WIDE_W * 9. / 16.;
+
+/// A song card as the queue takes it (`asSong`): the links, the album and the upload flag ride
+/// along, or the player bar's artist and the menu's "Go to album" have nothing to open.
+pub fn as_song(i: &BrowseItem) -> SongItem {
+    SongItem {
+        video_id: i.id.clone(),
+        title: i.title.clone(),
+        artists: i.subtitle.clone().unwrap_or_default(),
+        artist_runs: i.artist_runs.clone(),
+        artist_id: i.artist_runs.iter().find_map(|r| r.id.clone()),
+        duration: i.duration.clone(),
+        album_id: i.album_id.clone(),
+        thumbnail: i.thumbnail.clone(),
+        explicit: i.explicit,
+        is_upload: i.is_upload,
+        ..Default::default()
+    }
+}
+
+/// The primary click: a song plays, everything else opens its page (`openItem`).
+pub fn open_item(item: &BrowseItem, cx: &mut App) {
+    let id = item.id.clone();
+    match item.kind {
+        "song" => play_song(as_song(item), cx),
+        // Files on disk have no channel behind them: a local artist opens as an album page.
+        "artist" if id.starts_with(topify_core::local::ARTIST_PREFIX) => {
+            nav::go(Page::Album(id), cx)
+        }
+        "artist" => nav::go(Page::Artist(id), cx),
+        "album" => nav::go(Page::Album(id), cx),
+        _ => nav::go(Page::Playlist(id), cx),
+    }
+}
+
+pub fn play_song(song: SongItem, cx: &mut App) {
+    nav::open_player(cx);
+    nav::run(cx, move |st| Box::pin(async move { st.play_song(song).await }));
+}
+
+/// Play on a personal mix deals a new run of it (`AppState::play_mix`): its page's rows top down
+/// open on the songs just played from it. False when YouTube would not deal one, for the caller to
+/// play the page instead.
+pub(super) async fn play_mix(st: &Arc<AppState>, id: String, name: String) -> bool {
+    match st.play_mix(id, Some(name)).await {
+        Ok(()) => true,
+        Err(e) => {
+            tracing::warn!("mix play failed, playing its page instead: {e}");
+            false
+        }
+    }
+}
+
+/// Play the whole thing without opening it (`playItem`): an album or playlist is fetched first and
+/// becomes the queue, its radio seeding autoplay; the player opens once it is in hand. From a
+/// card's play button (`card`), that button shows the loader until the first song has started.
+pub fn play_item(item: &BrowseItem, shuffle: bool, card: Option<ElementId>, cx: &mut App) {
+    if item.kind == "song" {
+        return play_song(as_song(item), cx);
+    }
+    if item.kind == "artist" {
+        return super::search::play_artist(item, cx);
+    }
+    if let Some(card) = &card {
+        hover::hold(cx, card, true);
+    }
+    let (kind, id, title) = (item.kind, item.id.clone(), item.title.clone());
+    let art = item.thumbnail.clone();
+    let st = nav::state(cx);
+    let source = item.clone();
+    let mix = !shuffle && topify_core::state::personal_mix_id(&id).is_some();
+    let fetch = {
+        let (st, title) = (st.clone(), title.clone());
+        topify_core::rt::spawn(async move {
+            if mix && play_mix(&st, id.clone(), title).await {
+                return Ok(None);
+            }
+            let got = if kind == "album" {
+                topify_core::pages::album(&st, id.clone())
+                    .await
+                    .map(|a| (a.items, a.playlist_id, a.continuation))
+            } else {
+                // On Repeat is built here: it has no radio to seed autoplay with.
+                let source = (id != ON_REPEAT_ID).then(|| id.clone());
+                topify_core::pages::playlist(&st, id.clone(), None, None)
+                    .await
+                    .map(|p| (p.items, source, p.continuation))
+            };
+            got.map(Some).map_err(|e| {
+                tracing::warn!("could not play {id}: {e}");
+                t("toasts.could_not_play")
+            })
+        })
+    };
+    cx.spawn(async move |cx| {
+        let failed = match fetch.await.unwrap_or_else(|e| Err(e.to_string())) {
+            Ok(rows) => {
+                // Only a play that started goes to Jump back in.
+                super::home::note_recent(&st, &source);
+                cx.update(|cx| {
+                    super::queue::remember_art(&title, art, cx);
+                    nav::open_player(cx)
+                });
+                // A mix is playing already.
+                let (items, from, more) = rows.unwrap_or_default();
+                if !items.is_empty() {
+                    let _ = topify_core::rt::spawn(async move {
+                        st.play_tracks(items, None, from, Some(title), shuffle, more, None).await
+                    })
+                    .await;
+                }
+                None
+            }
+            Err(e) => Some(e),
+        };
+        cx.update(|cx| {
+            if let Some(card) = &card {
+                hover::hold(cx, card, false);
+            }
+            if let Some(e) = failed {
+                super::toast::error(cx, e);
+            }
+        });
+    })
+    .detach();
+}
+
+/// Queue the whole thing without opening it (`enqueueItem`): next, or at the end.
+fn enqueue_item(item: &BrowseItem, next: bool, cx: &mut App) {
+    if item.kind == "song" {
+        return nav::enqueue(cx, vec![as_song(item)], next, None, None);
+    }
+    let (kind, id, title) = (item.kind, item.id.clone(), item.title.clone());
+    // Its block in the queue is named as the card is, so its heading and "Playing from" find this.
+    super::queue::remember_art(&title, item.thumbnail.clone(), cx);
+    nav::try_run(cx, move |st| async move {
+        let got = if kind == "album" {
+            topify_core::pages::album(&st, id.clone())
+                .await
+                .map(|a| (a.items, a.playlist_id, a.continuation))
+        } else {
+            let source = (id != ON_REPEAT_ID).then(|| id.clone());
+            topify_core::pages::playlist(&st, id.clone(), None, None)
+                .await
+                .map(|p| (p.items, source, p.continuation))
+        };
+        let (items, source, more) = got.map_err(|e| {
+            tracing::warn!("could not queue {id}: {e}");
+            t("toasts.could_not_queue")
+        })?;
+        Ok(enqueue(&st, (items, source, title, more), next).await)
+    });
+}
+
+/// A page's own list in the queue, next or at the end, as a card's is.
+pub(super) fn enqueue_list(src: Source, next: bool, cx: &App) {
+    if !src.0.is_empty() {
+        nav::try_run(cx, move |st| async move { Ok(enqueue(&st, src, next).await) });
+    }
+}
+
+/// A whole list into the queue as one block. Answers the toast to show, if any.
+async fn enqueue(
+    st: &Arc<AppState>,
+    (items, source, title, more): Source,
+    next: bool,
+) -> Option<String> {
+    // Into an empty queue (after Clear entire queue) it plays as the queue, as Play would:
+    // queued, it would have no playlist behind it for autoplay's radio or dynamic shuffle.
+    if st.playback_snapshot().await["now"].is_null() && !st.lt.is_guest().await {
+        st.play_tracks(items, None, source, Some(title), false, more, None).await;
+        return None;
+    }
+    nav::add(st, items, next, Some(title), more).await
+}
+
+/// A card's menu (`ItemMenu.svelte`): a song's is the track menu; an album's or playlist's plays,
+/// shuffles, queues it or starts its radio; an artist's starts the artist's radio. Saving it to the
+/// library and Share sit in a strip of buttons on top when both are there, Share is last otherwise.
+pub fn item_menu(
+    menu: PopupMenu,
+    item: &BrowseItem,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
+    item_menu_and(menu, item, |m| m, window, cx)
+}
+
+/// [`item_menu`] with `more` (the sidebar's Pin to top) after its own entries.
+pub fn item_menu_and(
+    menu: PopupMenu,
+    item: &BrowseItem,
+    more: impl FnOnce(PopupMenu) -> PopupMenu,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
+    let library = library_button(item, cx);
+    item_menu_with(menu, item, library, None, more, window, cx)
+}
+
+/// What a page's own menu asks for the whole list: Play (true: shuffled), or the queue (true: next).
+#[derive(Clone, Copy)]
+pub enum Whole {
+    Play(bool),
+    Queue(bool),
+}
+
+/// Runs a [`Whole`] on the page, in the sort on screen, instead of fetching the list anew.
+pub type OnPage = Rc<dyn Fn(Whole, &mut App)>;
+
+/// A card's library button (`PlaylistMenu.svelte`): save it or take it back out. Signed in, that
+/// is the account's library; signed out, this machine's (`topify_core::saved`), and a card saved
+/// here can always leave it. Your own playlists, uploads and Liked Music are in the library by being
+/// what they are, and so is an artist in Library > Artists, which is built from your songs: those
+/// offer none.
+fn library_button(item: &BrowseItem, cx: &App) -> Option<StripButton> {
+    let st = nav::state(cx);
+    let onyt = !item.id.starts_with("LOCAL") && item.id != ON_REPEAT_ID;
+    if !onyt || !topify_core::saved::savable(item.kind) {
+        return None;
+    }
+    let library = cx.global::<nav::Ui>().library.clone();
+    let lib = library.read(cx);
+    let here = lib.saved.iter().any(|s| s.id == item.id);
+    let owned = !here
+        && st.it.is_logged_in()
+        && (item.id == LIKED_MUSIC_ID
+            || item.is_upload
+            || item.kind == "artist"
+            || (item.kind == "playlist" && {
+                let me =
+                    st.account_snapshot()["name"].as_str().map(str::trim).unwrap_or("").to_owned();
+                // The library's own row wins: a card from a home shelf carries a different subtitle.
+                let row = lib.playlists.iter().find(|p| p.id == item.id).unwrap_or(item);
+                !me.is_empty()
+                    && super::playlists::owned_by(row.subtitle.as_deref().unwrap_or(""), &me)
+            }));
+    let saved = lib.has(item);
+    if saved && owned {
+        return None;
+    }
+    let (label, icon) = match saved {
+        false => ("library.save_to_library", "BookPlusIcon"),
+        true => ("library.remove_from_library", "BookmarkCheck02Icon"),
+    };
+    let card = item.clone();
+    Some(StripButton::new(Hi(icon), t(label), saved, move |_, _, cx| {
+        set_in_library(card.clone(), !saved, library.clone(), cx)
+    }))
+}
+
+/// Save a card to the library or take it out (`addToLibrary`, `removeFromLibrary`): the library's
+/// lists change at once. Signed out it is this machine's library, and done. Signed in it is the
+/// account's, a row saved on this machine going with it, and all of it goes back if YouTube says
+/// no.
+pub(super) fn set_in_library(card: BrowseItem, save: bool, library: Entity<Library>, cx: &mut App) {
+    let st = nav::state(cx);
+    let account = st.it.is_logged_in();
+    let here = library.read(cx).saved.iter().any(|s| s.id == card.id);
+    let local = !account || (here && !save);
+    if local {
+        topify_core::saved::set(&st.db, &card, save);
+    }
+    // What changed, to undo: the card added, or the library's own row taken out and where it was
+    // (a home card can carry another subtitle).
+    let (added, removed) = library.update(cx, |l, cx| {
+        if local {
+            l.saved = topify_core::saved::list(&st.db);
+        }
+        let at = l.list_mut(card.kind).iter().position(|i| i.id == card.id);
+        let added = save && at.is_none();
+        if added && local {
+            l.merge_saved();
+        } else if added {
+            l.list_mut(card.kind).push(card.clone());
+        }
+        let removed = at.filter(|_| !save).map(|at| (at, l.list_mut(card.kind).remove(at)));
+        cx.notify();
+        (added, removed)
+    });
+    let done =
+        |save| t(if save { "library.saved_to_library" } else { "toasts.removed_from_library" });
+    if !account {
+        super::toast::success(cx, done(save));
+        return;
+    }
+    let (kind, id) = (card.kind, card.id.clone());
+    let job = topify_core::rt::spawn(async move {
+        topify_core::writes::set_in_library(&st, kind, &id, save).await
+    });
+    cx.spawn(async move |cx| {
+        let answer = job.await.unwrap_or_else(|e| Err(e.to_string()));
+        let _ = cx.update(|cx| match answer {
+            Ok(_) if !save => super::toast::success(cx, done(false)),
+            Ok(true) => super::toast::success(cx, done(true)),
+            Ok(false) => super::toast::success(cx, t("toasts.already_in_library")),
+            Err(e) => {
+                let db = nav::state(cx).db.clone();
+                if local {
+                    topify_core::saved::set(&db, &card, true);
+                }
+                library.update(cx, |l, cx| {
+                    if local {
+                        l.saved = topify_core::saved::list(&db);
+                    }
+                    let list = l.list_mut(card.kind);
+                    if added {
+                        list.retain(|i| i.id != card.id);
+                    }
+                    // Not over a save made since, which already put it back.
+                    if let Some((at, row)) =
+                        removed.filter(|_| !list.iter().any(|i| i.id == card.id))
+                    {
+                        list.insert(at.min(list.len()), row);
+                    }
+                    cx.notify();
+                });
+                super::toast::error(cx, e);
+            }
+        });
+    })
+    .detach();
+}
+
+/// A page's ⋮: the item's own entries, played and queued by the page itself, then what only the page can act on (`page`): "Save to
+/// playlist" for a whole album or list, the library row for a playlist.
+pub fn item_menu_then(
+    menu: PopupMenu,
+    item: &BrowseItem,
+    on_page: OnPage,
+    page: impl FnOnce(PopupMenu) -> PopupMenu,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
+    item_menu_with(menu, item, None, Some(on_page), page, window, cx)
+}
+
+/// The menu of `item`, with `library` beside Share in the strip.
+fn item_menu_with(
+    menu: PopupMenu,
+    item: &BrowseItem,
+    library: Option<StripButton>,
+    on_page: Option<OnPage>,
+    page: impl FnOnce(PopupMenu) -> PopupMenu,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
+    if item.kind == "song" {
+        return tracks::track_menu(menu, &as_song(item), tracks::From::List, window, cx);
+    }
+    let share = super::share::ShareItem::from(item);
+    let strip = library.map(|library| {
+        let share = share.clone();
+        PopupMenuItem::Strip(vec![
+            library,
+            StripButton::new(Hi("Share08Icon"), t("player.share"), false, move |_, window, cx| {
+                super::share::open(&share, window, cx)
+            }),
+        ])
+    });
+    let entry = |label: String, icon: &'static str, f: Rc<dyn Fn(&mut App)>| {
+        PopupMenuItem::new(label)
+            .icon(Icon::new(Hi(icon)))
+            .on_click(move |_: &ClickEvent, _: &mut Window, cx: &mut App| f(cx))
+    };
+    let has_strip = strip.is_some();
+    let mut menu = menu.min_w(px(240.));
+    if let Some(strip) = strip {
+        menu = menu.item(strip).separator();
+    }
+    let local = item.id.starts_with("LOCAL");
+    if item.kind != "artist" {
+        let name = tracks::clip(&item.title);
+        let named = |key: &str| tf(key, &[("name", &name)]);
+        for (label, icon, shuffle) in [
+            (named("player.play_named"), "PlayIcon", false),
+            (named("player.shuffle_named"), "ShuffleIcon", true),
+        ] {
+            let (it, page) = (item.clone(), on_page.clone());
+            let play = Rc::new(move |cx: &mut App| match &page {
+                Some(page) => page(Whole::Play(shuffle), cx),
+                None => play_item(&it, shuffle, None, cx),
+            });
+            menu = menu.item(entry(label, icon, play));
+        }
+        menu = menu.separator();
+        for (label, icon, next) in [
+            (t("player.play_next"), "ArrowUpNarrowWideIcon", true),
+            (t("player.add_to_queue"), "ArrowDownWideNarrowIcon", false),
+        ] {
+            let (it, page) = (item.clone(), on_page.clone());
+            let add = Rc::new(move |cx: &mut App| match &page {
+                Some(page) => page(Whole::Queue(next), cx),
+                None => enqueue_item(&it, next, cx),
+            });
+            menu = menu.item(entry(label, icon, add));
+        }
+    }
+    if !local && item.id != ON_REPEAT_ID {
+        let (kind, id, name) = (item.kind, item.id.clone(), item.title.clone());
+        menu = menu.item(entry(
+            t("player.start_radio"),
+            "Radio02Icon",
+            Rc::new(move |cx| nav::start_radio(cx, kind, id.clone(), Some(name.clone()))),
+        ));
+    }
+    // Artist cards only (the web's `kind === 'artist'`): an album or playlist card's artist line
+    // is a composed subtitle, and there is no reliable identity in it to block by.
+    if !local && item.kind == "artist" {
+        let (id, name) = (Some(item.id.clone()), item.title.clone());
+        // One the lists missed, while the filter is on (D128).
+        if super::ai::on(cx) && !super::ai::card_is(item, cx) {
+            let (id, name) = (id.clone(), name.clone());
+            menu = menu.item(entry(
+                t("ai.mark"),
+                "AiAudioIcon",
+                Rc::new(move |cx| super::ai::mark(cx, id.clone(), name.clone())),
+            ));
+        }
+        menu = menu.item(entry(
+            t("player.block_artist"),
+            "UserBlock01Icon",
+            Rc::new(move |cx| nav::block_artist(cx, id.clone(), name.clone())),
+        ));
+    }
+    menu = super::shortcuts::menu_entry(menu, item, cx);
+    menu = super::folders::menu_entry(menu, item, window, cx);
+    // An album's artist, where a card or a page names one with a page of its own.
+    menu = menu.separator();
+    let artist = item.artist_runs.iter().find_map(|r| r.id.clone());
+    if let Some(id) = artist.filter(|_| item.kind == "album") {
+        let go = Rc::new(move |cx: &mut App| nav::go(Page::Artist(id.clone()), cx));
+        menu = menu.item(entry(t("player.go_to_artist"), "UserListIcon", go));
+    }
+    menu = super::share::copy_entry(menu, share.clone());
+    let artists = item.artist_runs.iter().filter(|r| r.id.is_some()).map(|r| r.text.clone());
+    menu = super::share::copy_names(
+        menu,
+        std::iter::once(item.title.clone()).chain(artists),
+        window,
+        cx,
+    );
+    let menu = page(menu);
+    if has_strip {
+        return menu;
+    }
+    super::share::share_entry(menu, share)
+}
+
+/// A card (D57): the cover filling the card's width (round for an artist) under a
+/// hairline, the title and the subtitle under it. A click opens it; a right-click or the ⋯ opens
+/// its menu. A playlist is a card like any other: the stack of sheets behind it is gone.
+///
+/// The page draws it at rest and never redraws it for the pointer: the hover is drawn over it by
+/// the hover layer (`hover.rs`): the picture dims a little and the play button (bottom left) and
+/// the ⋯ (bottom right) fade in over it. Nothing zooms, lifts or moves. Where the buttons are
+/// drawn, the page's card keeps two bare, unseen hit areas: no kit button and no hover style, since
+/// either makes GPUI redraw the whole page when the pointer crosses it (D24).
+///
+/// Its picture is `w` by `h`: a music video's is 16:9, as wide as the frame it came in.
+fn sized(item: &BrowseItem, id: ElementId, w: f32, h: f32, tag: Tag, cx: &App) -> AnyElement {
+    surface(item, id, cx, move |item, id, look, live, on, cx| {
+        face(item, id, look, live, on, w, h, tag, cx)
+    })
+}
+
+/// A word on a card's picture, at its bottom right as YouTube's LIVE (D63).
+#[derive(Clone, Copy, PartialEq)]
+enum Tag {
+    None,
+    /// STATION, in the danger red: a live stream (Stations).
+    Station,
+    /// `item.duration`, where a video's picture has it.
+    Length,
+}
+
+/// `tag` on a picture whose ⋯ fades in over the same corner: it fades out as the ⋯ comes, `fade` of
+/// the way in.
+fn tag_on(tag: Tag, item: &BrowseItem, fade: f32, cx: &App) -> Option<Div> {
+    let theme = cx.theme();
+    let (word, fill, ink) = match tag {
+        Tag::None => return None,
+        Tag::Station => (t("home.station").to_uppercase(), theme.danger, theme.danger_foreground),
+        Tag::Length => (item.duration.clone()?, gpui::black().opacity(0.6), gpui::white()),
+    };
+    Some(
+        div()
+            .absolute()
+            .bottom_2()
+            .right_2()
+            .px_1p5()
+            .py_0p5()
+            .rounded(theme::radius_sm())
+            .bg(fill)
+            .text_size(px(10.5))
+            .font_weight(FontWeight::BOLD)
+            .text_color(ink)
+            .opacity(1. - fade)
+            .child(word),
+    )
+}
+
+/// A card surface whose face, at rest and as the hover layer's lit copy, is one function:
+/// `face(item, id, look, live, on, cx)` (D24). `on` is read here, while the page builds its row,
+/// so the lit copy marks what its card marked.
+fn surface<F>(item: &BrowseItem, id: ElementId, cx: &App, face: F) -> AnyElement
+where
+    F: Fn(&BrowseItem, &ElementId, Look, bool, bool, &App) -> Stateful<Div> + 'static,
+{
+    let face = Rc::new(face);
+    let (copy, key, on, f) = (item.clone(), id.clone(), playing(item), face.clone());
+    let draw: Draw =
+        Rc::new(move |look, _, cx| f(&copy, &key, look, false, on, cx).into_any_element());
+    let menu = item.clone();
+    hover::report_card(face(item, &id, Look::REST, true, on, cx), id, draw)
+        .context_menu(move |m, window, cx| item_menu(m, &menu, window, cx))
+        .into_any_element()
+}
+
+/// A wide plate `w` by `h` holding the picture over `words` (Search's top result), with the card's
+/// own Play at its corner.
+pub(super) fn plate(
+    item: &BrowseItem,
+    id: ElementId,
+    w: f32,
+    h: f32,
+    cx: &App,
+    words: impl Fn(&BrowseItem, bool, &App) -> Div + 'static,
+) -> AnyElement {
+    const ART: f32 = 92.;
+    surface(item, id, cx, move |item, id, look, live, on, cx| {
+        let theme = cx.theme();
+        let fg = theme.foreground;
+        let radius = if item.kind == "artist" { px(ART / 2.) } else { theme::radius_md() };
+        let song = SongItem { thumbnail: item.thumbnail.clone(), ..Default::default() };
+        let open = item.clone();
+        div()
+            .id(id.clone())
+            .relative()
+            .w(px(w))
+            .h(px(h))
+            .flex_none()
+            .p_5()
+            .flex()
+            .flex_col()
+            .justify_between()
+            .rounded(theme::radius_xl())
+            // Opaque, so the hover layer's copy covers the plate under it.
+            .bg(theme.background.blend(fg.opacity(0.05 + 0.05 * look.t)))
+            .when(live, |d| d.cursor_pointer().on_click(move |_, _, cx| open_item(&open, cx)))
+            .child(
+                div()
+                    .relative()
+                    .size(px(ART))
+                    .flex_none()
+                    .child(cover(&song, ART, radius, 400, cx))
+                    .child(hairline(radius, fg)),
+            )
+            .child(words(item, on, cx).min_w_0().pr_12())
+            .child(
+                div()
+                    .absolute()
+                    .right_3()
+                    .bottom_3()
+                    .size(px(PLAY + 16.))
+                    .child(play_spot(item, id, live, look, cx)),
+            )
+    })
+}
+
+/// The Library's list view: an album, artist or playlist as a row. The cover (round for an artist)
+/// plays it, the rest of the row opens it, and `note` (when it was last played, how often) sits
+/// before the ⋯. A row's hover, not a card's: a pointer crosses many on its way down (D24).
+pub fn list_row(
+    item: &BrowseItem,
+    id: impl Into<ElementId>,
+    note: Option<String>,
+    cx: &App,
+) -> AnyElement {
+    let id = id.into();
+    let (copy, key, on, said) = (item.clone(), id.clone(), playing(item), note.clone());
+    let draw: Draw = Rc::new(move |look, _, cx| {
+        list_face(&copy, &key, look, false, on, said.as_deref(), cx).into_any_element()
+    });
+    let menu = item.clone();
+    hover::report(list_face(item, &id, Look::REST, true, on, note.as_deref(), cx), id, draw)
+        .context_menu(move |m, window, cx| item_menu(m, &menu, window, cx))
+        .into_any_element()
+}
+
+/// How tall a [`list_row`] is, and its cover's side.
+pub const LIST_H: f32 = 64.;
+const LIST_ART: f32 = 48.;
+
+fn list_face(
+    item: &BrowseItem,
+    id: &ElementId,
+    look: Look,
+    live: bool,
+    on: bool,
+    note: Option<&str>,
+    cx: &App,
+) -> Stateful<Div> {
+    let theme = cx.theme();
+    let (bg, fg, muted) = (theme.background, theme.foreground, theme.muted_foreground);
+    let round = item.kind == "artist";
+    let radius = if round { px(LIST_ART / 2.) } else { theme::radius_md() };
+    let art = if item.id == ON_REPEAT_ID {
+        div()
+            .size(px(LIST_ART))
+            .rounded(radius)
+            .bg(bg.blend(theme.button_primary.opacity(0.1)))
+            .flex()
+            .items_center()
+            .justify_center()
+            // The speaker takes its place while it plays.
+            .when(!on, |d| {
+                d.child(icon("ListRestartIcon").size(px(20.)).text_color(theme.button_primary))
+            })
+            .into_any_element()
+    } else {
+        let song = SongItem { thumbnail: item.thumbnail.clone(), ..Default::default() };
+        cover(&song, LIST_ART, radius, 120, cx)
+    };
+    let (it, card) = (item.clone(), id.clone());
+    let cover_box = div()
+        .relative()
+        .size(px(LIST_ART))
+        .flex_none()
+        .child(div().absolute().inset_0().child(art))
+        // The copy's play mark takes the speaker's place.
+        .when(on, |d| d.child(playing_shade(radius, if live || round { 18. } else { 0. })))
+        .child(hairline(radius, fg))
+        // The page's row: the cover is the play button, a bare hit area (an artist opens, as its
+        // card does). The copy: a bare white mark on the dimmed cover, as Quick picks' tiles.
+        .when(live && !round, |d| {
+            d.child(
+                div()
+                    .id(SharedString::from(format!("{id}-play")))
+                    .cursor_pointer()
+                    .absolute()
+                    .inset_0()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        if !hover::held(cx, &card) {
+                            play_item(&it, false, Some(card.clone()), cx)
+                        }
+                    }),
+            )
+        })
+        .when(!live && !round, |d| {
+            let mark = match look.busy {
+                Some(since) => {
+                    motion::loader(since, 20., gpui::white(), motion::still(cx)).into_any_element()
+                }
+                None => icon("PlayIcon").size(px(18.)).text_color(gpui::white()).into_any_element(),
+            };
+            d.child(
+                div().absolute().inset_0().rounded(radius).bg(gpui::black().opacity(0.45 * look.t)),
+            )
+            .child(motion::reveal(
+                div().absolute().inset_0().flex().items_center().justify_center().child(mark),
+                look.play.max(look.busy.map_or(0., |_| 1.)),
+            ))
+        });
+    let open = item.clone();
+    div()
+        .id(id.clone())
+        .relative()
+        .w_full()
+        .h(px(LIST_H))
+        .px_2()
+        .flex()
+        .items_center()
+        .gap_3()
+        .rounded(theme::radius_md())
+        // Opaque over the row it covers, the accent's wash over it as the pointer comes (D24).
+        .when(!live, |d| d.bg(bg.blend(theme.accent.opacity(look.t))))
+        .when(live, |d| d.cursor_pointer().on_click(move |_, _, cx| open_item(&open, cx)))
+        .child(cover_box)
+        .child(div().flex_1().min_w_0().child(caption(item, true, on, cx)))
+        // Clear of the ⋯, which fades in over the row's end.
+        .children(
+            note.map(|n| div().flex_none().pr_10().text_xs().text_color(muted).child(n.to_owned())),
+        )
+        .when(note.is_none(), |d| d.child(div().flex_none().w_10()))
+        .child(more_spot(id, live, look.t, 8., (LIST_H - 32.) / 2., bg.opacity(0.9), fg))
+}
+
+/// A card drawn at `look`, its picture `w` by `h`. `live` is the page's card: it takes the clicks
+/// and holds the real buttons, see-through. Otherwise it is the hover layer's copy: opaque, so it
+/// covers the card under it exactly, and inert, its buttons only drawn. `on`: what it holds is
+/// playing (`playing`).
+#[allow(clippy::too_many_arguments)]
+fn face(
+    item: &BrowseItem,
+    id: &ElementId,
+    look: Look,
+    live: bool,
+    on: bool,
+    w: f32,
+    h: f32,
+    tag: Tag,
+    cx: &App,
+) -> Stateful<Div> {
+    let theme = cx.theme();
+    let (bg, fg) = (theme.background, theme.foreground);
+    let round = item.kind == "artist" && w == h;
+    let radius = if round { px(w / 2.) } else { theme::radius_md() };
+    let art = if item.id == ON_REPEAT_ID {
+        div()
+            .size(px(w))
+            .rounded(radius)
+            .bg(bg.blend(theme.button_primary.opacity(0.1)))
+            .flex()
+            .items_center()
+            .justify_center()
+            .when(!on, |d| {
+                d.child(icon("ListRestartIcon").size(px(40.)).text_color(theme.button_primary))
+            })
+            .into_any_element()
+    } else if w == h {
+        let song = SongItem { thumbnail: item.thumbnail.clone(), ..Default::default() };
+        cover(&song, w, radius, 400, cx)
+    } else {
+        photo(item, w, h, radius, "Video01Icon", cx)
+    };
+    let play = play_spot(item, id, live, look, cx);
+    let cover_box = div()
+        .relative()
+        .w(px(w))
+        .h(px(h))
+        .flex_none()
+        .child(div().absolute().inset_0().child(art))
+        .when(!live, |d| d.child(dim(radius, look.t)))
+        .when(on, |d| d.child(playing_shade(radius, 32.)))
+        .child(hairline(radius, fg))
+        .children(tag_on(tag, item, look.t, cx))
+        .child(play);
+    let open = item.clone();
+    div()
+        .id(id.clone())
+        .relative()
+        .w(px(w))
+        .flex_none()
+        .flex()
+        .flex_col()
+        .gap_2()
+        // Opaque over the card it covers; over Home's header canvas the layer paints the base (D24).
+        .when(!live && !hover::under(), |d| d.bg(bg))
+        .when(live, |d| d.cursor_pointer().on_click(move |_, _, cx| open_item(&open, cx)))
+        .child(cover_box)
+        .child(match tag {
+            Tag::Length => caption(&watched(item), true, on, cx),
+            _ => caption(item, true, on, cx),
+        })
+}
+
+/// `item` with its views after its channel, as a search's videos have them: for a caption only,
+/// since a card that plays is named by its subtitle.
+fn watched(item: &BrowseItem) -> BrowseItem {
+    let line = [item.subtitle.as_deref(), item.play_count.as_deref()];
+    let line = line.into_iter().flatten().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" • ");
+    BrowseItem { subtitle: Some(line).filter(|l| !l.is_empty()), ..item.clone() }
+}
+
+/// The line round a cover: the ink at a tenth over the picture's edge, so it takes the
+/// cover's own colour and sets it off the page. Drawn over the picture: GPUI paints a box's own
+/// border under its children.
+pub(super) fn hairline(radius: Pixels, ink: Hsla) -> Div {
+    div().absolute().inset_0().rounded(radius).border_1().border_color(ink.opacity(0.1))
+}
+
+/// What plays: its cover darkened, with a speaker in the middle `mark` wide (none at 0).
+fn playing_shade(radius: Pixels, mark: f32) -> Div {
+    let speaker = || icon("VolumeHighIcon").size(px(mark)).text_color(gpui::white());
+    div()
+        .absolute()
+        .inset_0()
+        .rounded(radius)
+        .bg(gpui::black().opacity(0.6))
+        .flex()
+        .items_center()
+        .justify_center()
+        .when(mark > 0., |d| d.child(speaker()))
+}
+
+thread_local! {
+    /// What plays, as the shell last saw it (`set_now`): every card on every page reads it for
+    /// its mark.
+    static NOW: RefCell<Now> = RefCell::new(Now::default());
+    /// Set by Home around its rows: a row that falls short of the page's right edge grows its cards
+    /// until it reaches it (D68). Read where the row is built: a lit copy keeps the size it was
+    /// given.
+    pub static FILL: Cell<bool> = const { Cell::new(false) };
+}
+
+/// What plays: the song, the album it is from, and the playlist the queue plays from until
+/// autoplay has moved past its end (`sidebar::playing_from`).
+#[derive(Clone, Default, PartialEq)]
+pub struct Now {
+    pub song: Option<String>,
+    pub album: Option<String>,
+    pub from: Option<String>,
+}
+
+/// Keeps what plays for the cards, and redraws every window when it changed: a song change, or a
+/// play started from another playlist (rare enough that one full redraw costs nothing).
+pub(super) fn set_now(now: Now, cx: &mut App) {
+    if NOW.with_borrow(|n| *n != now) {
+        NOW.set(now);
+        cx.refresh_windows();
+    }
+}
+
+/// Whether `item` is what plays: the song, the album it is from, or the playlist the queue
+/// plays from (a playlist card's id may carry YouTube's `VL` where the queue's does not).
+pub(super) fn playing(item: &BrowseItem) -> bool {
+    let bare = |id: &str| id.strip_prefix("VL").unwrap_or(id).to_owned();
+    NOW.with_borrow(|now| match item.kind {
+        "song" => now.song.as_deref() == Some(item.id.as_str()),
+        "album" => now.album.as_deref() == Some(item.id.as_str()),
+        "playlist" => now.from.as_deref().is_some_and(|f| bare(f) == bare(&item.id)),
+        _ => false,
+    })
+}
+
+/// The shade a lit card's picture takes, `t` of the way in.
+pub(super) fn dim(radius: Pixels, t: f32) -> Div {
+    div().absolute().inset_0().rounded(radius).bg(gpui::black().opacity(0.25 * t))
+}
+
+/// A cover decoded and its aura (`aura`): what an aura card draws once its cover has loaded.
+pub(super) type Lit = (Arc<RenderImage>, Arc<RenderImage>);
+
+/// The face of who made the card (`BrowseItem::avatar`, a community playlist's owner), a small
+/// circle before the byline that names them first (D69). YouTube Music sets it on the cover's
+/// corner, where it hides the art and reads as a badge, not a person.
+fn owner(item: &BrowseItem, cx: &App) -> Option<AnyElement> {
+    let song = SongItem { thumbnail: item.avatar.clone(), ..Default::default() };
+    item.avatar.is_some().then(|| cover(&song, 16., px(8.), 64, cx))
+}
+
+thread_local! {
+    /// Top picks' panel colours by cover, worked out once: a cover's colour never changes.
+    static TINTS: RefCell<HashMap<String, Hsla>> = RefCell::default();
+}
+
+/// The colour of the panel under `item`'s cover in Top picks; the muted ink, darkened as a cover's
+/// would be, until the cover has loaded or when it has none.
+pub(super) fn tint_of(item: &BrowseItem, window: &mut Window, cx: &mut App) -> Hsla {
+    let none = shade(cx.theme().muted_foreground);
+    let Some(url) = item.thumbnail.clone() else { return none };
+    if let Some(c) = TINTS.with_borrow(|t| t.get(&url).copied()) {
+        return c;
+    }
+    let song = SongItem { thumbnail: Some(url.clone()), ..Default::default() };
+    let Some(Some(art)) = motion::resolve(&cover_for(&song, 400, 64., 64.), window, cx) else {
+        return none;
+    };
+    let c = tint(&art).unwrap_or(none);
+    TINTS.with_borrow_mut(|t| {
+        // shortcut: starts over past a few thousand covers, not least-recently-used; a long
+        // session browses that many only rarely, and a tint costs one bottom-quarter mean again.
+        if t.len() >= 4096 {
+            t.clear();
+        }
+        t.insert(url, c)
+    });
+    c
+}
+
+/// The mean colour of a decoded cover's bottom quarter (GPUI keeps it BGRA), shaded.
+fn tint(art: &RenderImage) -> Option<Hsla> {
+    let size = art.size(0);
+    let (w, h) = (size.width.0.max(0) as usize, size.height.0.max(0) as usize);
+    let bytes = art.as_bytes(0)?;
+    let mut sum = [0u64; 3];
+    for p in bytes.get(w * (h * 3 / 4) * 4..w * h * 4)?.chunks_exact(4) {
+        for (s, b) in sum.iter_mut().zip([p[2], p[1], p[0]]) {
+            *s += b as u64;
+        }
+    }
+    let n = (w * (h - h * 3 / 4)).max(1) as f32 * 255.;
+    let [r, g, b] = sum.map(|s| s as f32 / n);
+    Some(shade(Rgba { r, g, b, a: 1. }.into()))
+}
+
+/// `c`, dark and calm enough for white text over it: its hue kept, its lightness and saturation
+/// capped.
+pub(super) fn shade(c: Hsla) -> Hsla {
+    Hsla { s: c.s.min(0.6), l: c.l.min(0.28), a: 1., ..c }
+}
+
+/// The side of the cover on an aura card `h` tall.
+fn lead_side(h: f32) -> f32 {
+    h - 2. * (h * 0.08).round()
+}
+
+/// The cover at `url` decoded for a card `w` by `h`, and its aura, once it has loaded (read in the
+/// render that draws it, D51). Twice the pixels it is drawn at: it zooms on hover (`zoomed_cover`).
+pub(super) fn lit_of(
+    url: Option<&str>,
+    w: f32,
+    h: f32,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Lit> {
+    let url = url?;
+    let song = SongItem { thumbnail: Some(url.to_owned()), ..Default::default() };
+    let side = 2. * lead_side(h);
+    let art = motion::resolve(&cover_for(&song, 400, side, side), window, cx)??;
+    // Shapes a quarter apart share a light: the stretch between them does not show.
+    let shape = (w / h * 4.).round().max(1.) as u32;
+    let key = covers::Key::Baked(url.to_owned().into(), shape);
+    let aura = covers::bake(&key, window, cx, || aura(&art, shape as f32 / 4.))?;
+    Some((art, aura))
+}
+
+/// A cover's light for a card `aspect` times as wide as tall (D69): the cover laid across the card
+/// as `object-fit: cover` lays it, blurred until only its fields of colour are left, made richer,
+/// since a blur this heavy averages colour away, and dimmed by brightness, never by lightness:
+/// lowering a yellow's HSL lightness turns it olive, which is what made the first aura read as
+/// mud. Deeper toward the words' side, so white reads there on any cover. Baked at the card's own
+/// shape, so nothing in it is stretched one way more than the other.
+fn aura(art: &RenderImage, aspect: f32) -> Option<Arc<RenderImage>> {
+    const N: usize = 64;
+    const W: u32 = 160;
+    let rows = ((W as f32 / aspect).round() as u32).clamp(8, W);
+    let small =
+        image::imageops::resize(&room::rgba(art)?, N as u32, N as u32, FilterType::Triangle);
+    let mut px = room::floats(&small);
+    // About a tenth of the cover's side: on a card 500 px wide, a 60 px blur.
+    room::blur(&mut px, N, 7);
+    let band = rows as f32 / W as f32;
+    Some(room::render(W, rows, |i| {
+        let u = ((i as u32 % W) as f32 + 0.5) / W as f32;
+        let v = ((i as u32 / W) as f32 + 0.5) / rows as f32;
+        let (x, y) = (u * N as f32 - 0.5, (0.5 + (v - 0.5) * band) * N as f32 - 0.5);
+        let c = room::sample(&px, N, x, y).map(|c| c / 255.);
+        let [r, g, b] = aura_pixel(c, u);
+        [r * 255., g * 255., b * 255., 255.]
+    }))
+}
+
+/// One pixel of [`aura`]: `c` (0 to 1) half again as saturated about its own luma, brought down
+/// to a luma of at most 0.4, then shaded toward the card's right edge (`u` 1).
+fn aura_pixel(c: [f32; 3], u: f32) -> [f32; 3] {
+    let luma = |c: [f32; 3]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    let y = luma(c);
+    let rich = c.map(|v| (y + (v - y) * 1.5).clamp(0., 1.));
+    let dim = 0.8f32.min(0.4 / luma(rich).max(0.01));
+    let x = ((u - 0.35) / 0.65).clamp(0., 1.);
+    let shade = 1. - 0.45 * x * x * (3. - 2. * x);
+    rich.map(|v| v * dim * shade)
+}
+
+/// A card's title and subtitle under its picture. `mark` puts YouTube's explicit mark in front of
+/// the subtitle (MediaCard.svelte's; PortraitCard and StackCard have none), and the line shows for
+/// the mark alone.
+fn caption(item: &BrowseItem, mark: bool, on: bool, cx: &App) -> Div {
+    let (muted, primary) = (cx.theme().muted_foreground, cx.theme().primary);
+    let sub = item.subtitle.clone().filter(|s| !s.is_empty());
+    let ai = super::ai::card_is(item, cx);
+    div()
+        .min_w_0()
+        .child(
+            div()
+                .text_sm()
+                .font_weight(FontWeight::MEDIUM)
+                .truncate()
+                .when(on, |d| d.text_color(primary))
+                .child(item.title.clone()),
+        )
+        .when((mark && item.explicit) || ai || sub.is_some(), |d| {
+            d.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .text_xs()
+                    .text_color(muted)
+                    .when(mark && item.explicit, |d| d.child(explicit_mark(12., muted)))
+                    .when(ai, |d| d.child(super::ai::badge(cx)))
+                    .children(owner(item, cx))
+                    .when_some(sub, |d, sub| d.child(div().min_w_0().truncate().child(sub))),
+            )
+        })
+}
+
+/// A card's ⋯ (`right`, `top` px in): the page's card keeps a bare hit area, the layer's copy the
+/// button itself, faded in by `t`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn more_spot(
+    id: &ElementId,
+    live: bool,
+    t: f32,
+    right: f32,
+    top: f32,
+    fill: Hsla,
+    ink: Hsla,
+) -> AnyElement {
+    if live {
+        return hover::menu_spot(SharedString::from(format!("{id}-more")))
+            .absolute()
+            .top(px(top))
+            .right(px(right))
+            .size_8()
+            .rounded_full()
+            .into_any_element();
+    }
+    motion::reveal(
+        div()
+            .absolute()
+            .top(px(top))
+            .right(px(right))
+            .size_8()
+            .rounded_full()
+            .bg(fill)
+            .shadow_md()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(icon("MoreHorizontalIcon").size(px(16.)).text_color(ink)),
+        t,
+    )
+    .into_any_element()
+}
+
+/// A card's play button over its bottom right corner: the page's card keeps a bare hit area, the layer's copy the button, the loader while the playlist
+/// is starting.
+fn play_spot(item: &BrowseItem, id: &ElementId, live: bool, look: Look, cx: &App) -> AnyElement {
+    if live {
+        let (it, card) = (item.clone(), id.clone());
+        return div()
+            .id(SharedString::from(format!("{id}-play")))
+            .cursor_pointer()
+            .absolute()
+            .bottom_2()
+            .right_2()
+            .size(px(PLAY))
+            .rounded_full()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(move |_, _, cx| {
+                cx.stop_propagation();
+                // Already starting (the web disables the button meanwhile).
+                if !hover::held(cx, &card) {
+                    play_item(&it, false, Some(card.clone()), cx)
+                }
+            })
+            .into_any_element();
+    }
+    let material = theme::extra(cx).material;
+    let (primary, on_primary) = if material {
+        // `[data-card-play]`: a secondary squircle (D130).
+        (cx.theme().secondary, cx.theme().secondary_foreground)
+    } else {
+        (cx.theme().primary, cx.theme().primary_foreground)
+    };
+    motion::reveal(
+        div()
+            .absolute()
+            .bottom_2()
+            .right_2()
+            .size(px(PLAY))
+            .map(|d| if material { d.rounded(px(14.)) } else { d.rounded_full() })
+            .bg(primary)
+            .shadow_lg()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(match look.busy {
+                Some(since) => {
+                    motion::loader(since, 28., on_primary, motion::still(cx)).into_any_element()
+                }
+                None => icon("PlayIcon").size(px(20.)).text_color(on_primary).into_any_element(),
+            }),
+        look.play,
+    )
+    .into_any_element()
+}
+
+/// A card's picture filling a `w` by `h` box, or `mark` on a muted one when it has none.
+fn photo(
+    item: &BrowseItem,
+    w: f32,
+    h: f32,
+    radius: Pixels,
+    mark: &'static str,
+    cx: &App,
+) -> AnyElement {
+    let (bg, fg) = (cx.theme().muted, cx.theme().muted_foreground);
+    let none = move || {
+        div()
+            .w(px(w))
+            .h(px(h))
+            .flex_none()
+            .rounded(radius)
+            .bg(bg)
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(icon(mark).size(px(40.)).text_color(fg.opacity(0.4)))
+            .into_any_element()
+    };
+    let song = SongItem { thumbnail: item.thumbnail.clone(), ..Default::default() };
+    let Some(src) = cover_for(&song, 400, w, h) else { return none() };
+    img(src)
+        .w(px(w))
+        .h(px(h))
+        .aspect_ratio(w / h)
+        .flex_none()
+        .rounded(radius)
+        .object_fit(gpui::ObjectFit::Cover)
+        .with_fallback(none)
+        .into_any_element()
+}
+
+/// Where a heading's "See all" goes (`onMore`).
+pub type More = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// A shelf's See all when the engine named a browse id for it (`moreBrowseId`, `showMore` in the
+/// Svelte routes): the grid that id answers with, titled as the shelf is.
+pub fn see_more(id: Option<String>, params: Option<String>, title: &str) -> Option<More> {
+    let id = id?;
+    let title = title.to_owned();
+    Some(Rc::new(move |_, cx: &mut App| {
+        let page = Page::Grid { id: id.clone(), params: params.clone(), title: title.clone() };
+        nav::go(page, cx)
+    }))
+}
+
+/// What a shelf grew from, as YouTube heads it: the small line over the title ("SIMILAR TO") and
+/// the seed's picture, round for a person (`Section::strapline`, `seed`, `seed_round`).
+pub struct Seed<'a> {
+    pub strapline: Option<&'a str>,
+    pub picture: Option<&'a str>,
+    pub round: bool,
+}
+
+/// A section title (`SectionHeading.svelte`);
+/// what sits at its right end is the caller's. With `more` the title and a chevron after it are
+/// the way to its See all (D57). With a `seed`, the seed's picture leads and its line sits over the
+/// title ("More like [cover] X"). Its own hover: a heading is crossed once, not swept (D24).
+pub fn heading(title: String, more: Option<&More>, cx: &App) -> Div {
+    seeded_heading(title, more, None, true, cx)
+}
+
+fn seeded_heading(
+    title: String,
+    more: Option<&More>,
+    seed: Option<&Seed>,
+    chevron: bool,
+    cx: &App,
+) -> Div {
+    let (muted, fg) = (cx.theme().muted_foreground, cx.theme().foreground);
+    let group = SharedString::from(format!("heading-{title}"));
+    let name = div()
+        .id(group.clone())
+        .group(group.clone())
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap_1()
+        .font_family(theme::heading())
+        .text_size(px(22.))
+        .line_height(px(28.))
+        .font_weight(FontWeight::BOLD)
+        .child(div().min_w_0().truncate().child(title))
+        .when_some(more.cloned(), |d, more| {
+            d.cursor_pointer()
+                .when(chevron, |d| {
+                    d.child(
+                        icon("ArrowRight01Icon")
+                            .size(px(18.))
+                            .flex_none()
+                            .text_color(muted)
+                            .group_hover(group, move |s| s.text_color(fg)),
+                    )
+                })
+                .on_click(move |_, w, cx| more(w, cx))
+        });
+    let line = seed.and_then(|s| s.strapline).map(|l| {
+        div()
+            .text_xs()
+            .font_weight(FontWeight::MEDIUM)
+            .truncate()
+            .text_color(muted)
+            .child(l.to_owned())
+    });
+    let picture = seed.and_then(|s| Some((s.picture?, s.round))).map(|(url, round)| {
+        const SIDE: f32 = 40.;
+        let song = SongItem { thumbnail: Some(url.to_owned()), ..Default::default() };
+        let radius = if round { px(SIDE / 2.) } else { theme::radius_md() };
+        div().flex_none().child(cover(&song, SIDE, radius, 120, cx))
+    });
+    div()
+        .mb_3()
+        .flex()
+        .items_center()
+        .gap_2p5()
+        .children(picture)
+        .child(div().min_w_0().flex().flex_col().children(line).child(name))
+}
+
+/// What a shelf is drawn as: the kind three quarters of its items share (`mode` in Shelf.svelte),
+/// none for a mixed one.
+pub(super) fn mode(items: &[BrowseItem]) -> Option<&'static str> {
+    let most = |n: usize| !items.is_empty() && n * 4 >= items.len() * 3;
+    // Music videos are songs to YouTube; it is their 16:9 picture that sets them apart.
+    if most(items.iter().filter(|i| i.is_video).count()) {
+        return Some("video");
+    }
+    let mut best = ("", 0);
+    for kind in ["song", "album", "artist", "playlist"] {
+        let n = items.iter().filter(|i| i.kind == kind).count();
+        if n > best.1 {
+            best = (kind, n);
+        }
+    }
+    most(best.1).then_some(best.0)
+}
+
+/// How a shelf draws what it holds.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Shape {
+    /// Square covers, round for artists, 16:9 for music videos (`mode`).
+    Cards,
+    /// YouTube's stations, live streams: cards tagged STATION (D63).
+    Stations,
+}
+
+/// One shelf: its heading, then a row of cards that scrolls sideways. The page keeps scrolling up
+/// and down over it. Only what `scroll` shows is built (a spacer keeps the room of the rest), so a
+/// redraw of the page, which every scroll step is, costs a screenful of cards however long the
+/// shelf.
+/// Whole cards fill the page's width, the same number on every shelf, so the page reads as one grid.
+/// The heading carries the arrows of a row that runs past its width and "See all". The heading and
+/// the first card keep the page's margin (D57). The caller gives it no side padding.
+#[allow(clippy::too_many_arguments)]
+pub fn shelf(
+    key: &str,
+    title: &str,
+    items: &[BrowseItem],
+    shape: Shape,
+    more: Option<More>,
+    scroll: &ScrollHandle,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
+    seeded_shelf(key, title, None, items, shape, more, scroll, window, cx)
+}
+
+/// `shelf` under a heading that names what it grew from (Home's "similar to" shelves).
+#[allow(clippy::too_many_arguments)]
+pub fn seeded_shelf(
+    key: &str,
+    title: &str,
+    seed: Option<&Seed>,
+    items: &[BrowseItem],
+    shape: Shape,
+    more: Option<More>,
+    scroll: &ScrollHandle,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
+    let mode = mode(items);
+    glide(key, scroll, window, cx);
+    let page = window.current_view();
+    // What the row may show: never more than the window's width. Its own width is last frame's,
+    // which after the window grew left cards out until something redrew the page.
+    let view = f32::from(window.viewport_size().width);
+    let mut head = seeded_heading(title.to_owned(), more.as_ref(), seed, false, cx)
+        .px_6()
+        .child(div().flex_1().min_w_6());
+    let units = items.len();
+    let room = super::detail::page_width(window, cx) - 2. * PAD;
+    let w = match mode {
+        Some("video") => WIDE_W,
+        _ => even(room),
+    };
+    let slot = w + GAP;
+    // Where the row is and how far it runs; before it is laid out, as wide as the page would be.
+    let content = PAD + PAD + units as f32 * slot;
+    let laid = f32::from(scroll.bounds().size.width);
+    let (left, end) = if laid > 0. {
+        (-f32::from(scroll.offset().x), f32::from(scroll.max_offset().x))
+    } else {
+        (0., (content - (view - super::sidebar::width_in(view))).max(0.))
+    };
+    let (can_left, can_right) = (left > 4., left < end - 4.);
+    // A shelf that fits its width has nothing to page through: no arrows at all.
+    if end > 0. {
+        head = head.child(arrows(key, scroll, (can_left, can_right), page, cx));
+    }
+    if let Some(more) = more {
+        let muted = cx.theme().muted_foreground;
+        let id = format!("{key}-see-all");
+        head = head.child(motion::hovered(id.clone(), move |h, _, cx| {
+            let more = more.clone();
+            let el = div()
+                .id(SharedString::from(id.clone()))
+                .flex_none()
+                .text_sm()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(motion::mix(muted, cx.theme().foreground, h.t))
+                .cursor_pointer()
+                .on_click(move |_, window, cx| more(window, cx))
+                .child(t("common.see_all"));
+            h.track(el).into_any_element()
+        }));
+    }
+    let shown = on_screen(scroll, units, slot, view);
+    let tag = match shape {
+        Shape::Stations => Tag::Station,
+        Shape::Cards => Tag::None,
+    };
+    // The flex gap sits after a spacer too, so each is a gap short of its room.
+    let spacer = |w: f32| div().flex_none().w(px(w - GAP));
+    let cells: Vec<AnyElement> = items[shown.clone()]
+        .iter()
+        .zip(shown.clone())
+        .map(|(item, i)| {
+            let id = SharedString::from(format!("{key}-{i}"));
+            match mode {
+                Some("video") => sized(item, id.into(), WIDE_W, WIDE_H, Tag::Length, cx),
+                _ => sized(item, id.into(), w, w, tag, cx),
+            }
+        })
+        .collect();
+    let row = div()
+        .id(SharedString::from(format!("shelf-{key}")))
+        .flex()
+        .gap(px(GAP))
+        // Clipped, not a scroll container: gpui-fast turns a row scrolled a few frames running
+        // into a scroll layer, which clipped hover copies to a strip five rows wide (a lit card
+        // over the sidebar) and moved its last frame over slots this row never built (blank
+        // gaps). The tracked handle still holds the offset, bounds and end.
+        .overflow_x_hidden()
+        .track_scroll(scroll)
+        .on_scroll({
+            let (scroll, key) = (scroll.clone(), key.to_owned());
+            move |ev: &ScrollEvent, window, cx| {
+                // Sideways only, as `restrict_scroll_to_axis` was: the page takes the rest.
+                let d = ev.delta.pixel_delta(window.line_height());
+                if d.x.abs() <= d.y.abs() {
+                    return;
+                }
+                // The wheel takes over from an arrow's glide.
+                GLIDES.with_borrow_mut(|g| g.remove(&key));
+                let at = scroll.offset();
+                let x = (at.x + d.x).clamp(-scroll.max_offset().x, px(0.));
+                if x != at.x {
+                    scroll.set_offset(point(x, at.y));
+                    cx.notify(page);
+                }
+            }
+        })
+        .pb_2()
+        .child(spacer(PAD))
+        .when(shown.start > 0, |d| d.child(spacer(shown.start as f32 * slot)))
+        .children(cells)
+        .when(shown.end < units, |d| d.child(spacer((units - shown.end) as f32 * slot)))
+        .child(spacer(PAD));
+    div().flex().flex_col().child(head).child(row)
+}
+
+/// The two arrows that page a row sideways: `on` is whether there is more on each side.
+pub fn arrows(
+    key: &str,
+    scroll: &ScrollHandle,
+    (can_left, can_right): (bool, bool),
+    page: gpui::EntityId,
+    cx: &App,
+) -> Div {
+    let theme = cx.theme();
+    let (fg, muted) = (theme.foreground, theme.muted_foreground);
+    let arrow = |dir: f32| {
+        let (scroll, key) = (scroll.clone(), key.to_owned());
+        let (id, name, label) = if dir < 0. {
+            ("left", "ArrowLeft01Icon", "a11y.scroll_left")
+        } else {
+            ("right", "ArrowRight01Icon", "a11y.scroll_right")
+        };
+        let on = if dir < 0. { can_left } else { can_right };
+        let ink = if on { fg } else { muted.opacity(0.4) };
+        icon_button(format!("{key}-{id}"), name, 18., t(label), ink, cx, move |_, _, cx| {
+            // About a screen of it, as the web's `page` (90% of the row).
+            let from = -f32::from(scroll.offset().x);
+            let by = f32::from(scroll.bounds().size.width) * 0.9;
+            let to = (from + dir * by).clamp(0., f32::from(scroll.max_offset().x));
+            GLIDES.with_borrow_mut(|g| g.insert(key.clone(), (from, to, Instant::now())));
+            cx.notify(page);
+        })
+    };
+    div().flex_none().flex().child(arrow(-1.)).child(arrow(1.))
+}
+
+/// A card's round Play.
+const PLAY: f32 = 44.;
+/// The page's side margin, which a shelf's heading and its first card keep.
+const PAD: f32 = 24.;
+
+/// How wide a shelf's card is across `room`: as many whole cards as fit, sharing what is left.
+fn even(room: f32) -> f32 {
+    let cols = ((room + GAP) / (CARD_W + GAP)).floor().max(2.);
+    ((room + GAP) / cols - GAP).floor()
+}
+
+/// How long an arrow's page of a shelf takes (the web's `scrollBy({ behavior: 'smooth' })`).
+const GLIDE: Duration = Duration::from_millis(450);
+
+thread_local! {
+    /// Shelves gliding after an arrow click, by key: from, to, since.
+    static GLIDES: RefCell<HashMap<String, (f32, f32, Instant)>> = RefCell::default();
+}
+
+/// Moves shelf `key`'s row along its glide, if it has one, and keeps frames coming until it lands.
+pub fn glide(key: &str, scroll: &ScrollHandle, window: &mut Window, cx: &App) {
+    let Some((from, to, since)) = GLIDES.with_borrow(|g| g.get(key).copied()) else { return };
+    let p =
+        if motion::still(cx) { 1. } else { since.elapsed().as_secs_f32() / GLIDE.as_secs_f32() };
+    let p = p.min(1.);
+    scroll.set_offset(point(px(-(from + (to - from) * motion::moving(cx).sample(p))), px(0.)));
+    if p < 1. {
+        window.request_animation_frame();
+    } else {
+        GLIDES.with_borrow_mut(|g| g.remove(key));
+    }
+}
+
+/// Shelf `i`'s scroll handle, made the first time the shelf is drawn.
+pub fn shelf_scroll(handles: &mut Vec<ScrollHandle>, i: usize) -> ScrollHandle {
+    if handles.len() <= i {
+        handles.resize_with(i + 1, ScrollHandle::new);
+    }
+    handles[i].clone()
+}
+
+/// The room between a row's cards.
+const GAP: f32 = 16.;
+/// `.card-grid`'s gap, both ways.
+pub(super) const GRID_GAP: f32 = 16.;
+
+/// Which of `n` slots `slot` px wide a sideways scroller shows, one more each side so a scroll step
+/// never uncovers an empty slot. `at` is where their run starts in the row: a shelf of songs leads
+/// with its other items as cards, and its columns follow them.
+/// The row is taken as wide as the window (`width`): a little more than it is, never less.
+fn on_screen(scroll: &ScrollHandle, n: usize, slot: f32, width: f32) -> Range<usize> {
+    let left = -f32::from(scroll.offset().x) - PAD;
+    let first = ((left / slot).floor().max(0.) as usize).saturating_sub(1).min(n);
+    let last = (((left + width) / slot).ceil() as usize + 1).clamp(first, n);
+    first..last
+}
+
+/// How many cards fit across `width`, as `.card-grid`'s fixed 10rem columns wrap.
+pub fn columns(width: f32) -> usize {
+    (((width + GRID_GAP) / (CARD_W + GRID_GAP)).floor() as usize).max(1)
+}
+
+/// How wide each of `cols` cards across `width` is: the room left after the gaps spread
+/// alike over the cards, as search's mood tiles are cut (`tile_grid`). Past the last whole
+/// `CARD_W` the leftover goes to the cards instead of sitting dead at the row's right.
+pub fn fill(width: f32, cols: usize) -> f32 {
+    let cols = cols.max(1) as f32;
+    (width - GRID_GAP * (cols - 1.)) / cols
+}
+
+/// One card of a grid, `w` wide, as [`grid_row`] draws it: for a page that wraps its cards (a
+/// folder's, which drag).
+pub fn grid_card(item: &BrowseItem, id: ElementId, w: f32, cx: &App) -> AnyElement {
+    sized(item, id, w, w, Tag::None, cx)
+}
+
+/// Row `r` of a grid `cols` cards wide (`.card-grid`) across `width`, drawn as its own list
+/// item so a page only builds the rows on screen. Every row is cut to `fill`, the last
+/// included, so its cards keep the columns above them.
+pub fn grid_row(
+    key: &str,
+    items: &[BrowseItem],
+    r: usize,
+    cols: usize,
+    width: f32,
+    cx: &App,
+) -> Div {
+    grid_of(key, items, r, cols, width, |item, id, w| sized(item, id, w, w, Tag::None, cx))
+}
+
+/// [`grid_row`] of music videos' 16:9 cards, `cols` from [`wide_columns`].
+pub fn video_row(
+    key: &str,
+    items: &[BrowseItem],
+    r: usize,
+    cols: usize,
+    width: f32,
+    cx: &App,
+) -> Div {
+    grid_of(key, items, r, cols, width, |item, id, w| {
+        sized(item, id, w, (w * 9. / 16.).round(), Tag::Length, cx)
+    })
+}
+
+/// How many 16:9 cards fit across `width`.
+pub fn wide_columns(width: f32) -> usize {
+    (((width + GRID_GAP) / (WIDE_W + GRID_GAP)).floor() as usize).max(1)
+}
+
+fn grid_of(
+    key: &str,
+    items: &[BrowseItem],
+    r: usize,
+    cols: usize,
+    width: f32,
+    card: impl Fn(&BrowseItem, ElementId, f32) -> AnyElement,
+) -> Div {
+    let start = (r * cols).min(items.len());
+    let end = (start + cols).min(items.len());
+    let w = fill(width, cols);
+    div().w_full().flex().gap(px(GRID_GAP)).when(r > 0, |d| d.pt(px(GRID_GAP))).children(
+        items[start..end]
+            .iter()
+            .zip(start..)
+            .map(|(item, i)| card(item, SharedString::from(format!("{key}-{i}")).into(), w)),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_aura_dims_a_colour_without_turning_it_and_deepens_toward_the_words() {
+        let luma = |c: [f32; 3]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+        let yellow = aura_pixel([0.95, 0.85, 0.2], 0.);
+        // Still yellow: red and green stay together, well over blue (an olive would sink green).
+        assert!(yellow[1] / yellow[0] > 0.8 && yellow[2] < 0.5 * yellow[1], "{yellow:?}");
+        assert!(luma(yellow) <= 0.41, "{yellow:?}");
+        let (left, right) = (aura_pixel([0.3, 0.4, 0.8], 0.), aura_pixel([0.3, 0.4, 0.8], 1.));
+        assert!(luma(right) < 0.6 * luma(left), "{left:?} {right:?}");
+        // A dark cover stays dark.
+        assert!(luma(aura_pixel([0.05, 0.05, 0.06], 0.)) < 0.05);
+    }
+
+    fn item(kind: &'static str) -> BrowseItem {
+        BrowseItem {
+            kind,
+            id: "x".into(),
+            title: "t".into(),
+            subtitle: None,
+            thumbnail: None,
+            duration: None,
+            album_id: None,
+            artist_runs: Vec::new(),
+            play_count: None,
+            is_video: false,
+            is_upload: false,
+            explicit: false,
+            avatar: None,
+        }
+    }
+
+    #[test]
+    fn a_shelf_builds_what_shows_and_a_grid_fills_the_width() {
+        assert_eq!((columns(0.), columns(335.), columns(336.)), (1, 1, 2));
+        // The leftover past the last whole card spreads over the row, never under `CARD_W`.
+        for width in [336., 500., 900., 1200.] {
+            let (cols, w) = (columns(width), fill(width, columns(width)));
+            assert!(w >= CARD_W - 0.01, "{width}: {w}");
+            assert!((w * cols as f32 + GRID_GAP * (cols - 1) as f32 - width).abs() < 0.01);
+        }
+        assert_eq!(fill(500., 2), 242.);
+        let slot = CARD_W + GAP;
+        let scroll = ScrollHandle::new();
+        // Not laid out: a big window's worth, one spare.
+        assert_eq!(
+            (on_screen(&scroll, 5, slot, 2560.), on_screen(&scroll, 40, slot, 2560.)),
+            (0..5, 0..16)
+        );
+        scroll.set_offset(gpui::point(px(-1000.), px(0.)));
+        assert_eq!(on_screen(&scroll, 40, slot, 2560.), 4..22);
+        assert_eq!(on_screen(&scroll, 3, slot, 2560.), 3..3);
+    }
+
+    #[test]
+    fn a_pick_panel_takes_the_cover_foot_dark_enough_for_white() {
+        // White above, red in the bottom quarter: the panel is the red, darkened.
+        let art = super::super::room::render(8, 8, |i| {
+            if i >= 48 {
+                [230., 20., 20., 255.]
+            } else {
+                [255., 255., 255., 255.]
+            }
+        });
+        let c = tint(&art).unwrap();
+        assert!(c.h < 0.02 || c.h > 0.98, "{c:?}");
+        assert!(c.l <= 0.28 && c.s > 0.5 && c.a == 1., "{c:?}");
+    }
+
+    #[test]
+    fn a_shelf_is_songs_when_three_quarters_are() {
+        let mix = |songs: usize, albums: usize| {
+            let mut v = vec![item("song"); songs];
+            v.extend(vec![item("album"); albums]);
+            mode(&v)
+        };
+        assert_eq!(
+            (mix(3, 1), mix(2, 2), mix(0, 0), mix(1, 3)),
+            (Some("song"), None, None, Some("album"))
+        );
+        let videos = [BrowseItem { is_video: true, ..item("song") }, item("song")];
+        assert_eq!((mode(&videos), mode(&videos[..1])), (Some("song"), Some("video")));
+        let s = as_song(&BrowseItem {
+            artist_runs: vec![innertube::models::metadata::ArtistRun {
+                text: "a".into(),
+                id: Some("UCa".into()),
+            }],
+            album_id: Some("MPRE".into()),
+            ..item("song")
+        });
+        assert_eq!((s.artist_id.as_deref(), s.album_id.as_deref()), (Some("UCa"), Some("MPRE")));
+    }
+}
