@@ -3392,3 +3392,14 @@ Replaces D142's rule on `latest.json` and D139's "nobody goes straight here", fo
 - On macOS the updater starts the binary it was, so the bundle keeps `topify-app` as a link.
 - There is no share of users to raise: Latest is offered to everyone at once.
 **Binds:** `auto_backup_web_prefs` stays readable while anyone may still be on 1.x.
+
+### D157. One song whose audio server is silent is skipped, a second in a row stops the queue (2026-12-26, maintainer's call)
+**Decision:** a song that got stream URLs and no answer from any of the hosts behind them is skipped like an unavailable
+one. When the next song meets the same silence, the queue stays where it is and says that YouTube's audio servers did not
+answer. Pressing play then tries that song again and never skips further, until some stream host answers.
+**Why:** one song can sit on a dead server while the rest play, and holding the queue on it stops the music for nothing. A
+firewall or a VPN that blocks every server looks the same on the first song, and skipping on silence alone walked the
+whole queue and emptied it (#561).
+**Binds:** `Orchestrator::resolve` tells the two apart (`StreamSilent`, `StreamsUnreachable`), so a caller only asks
+`affects_every_track()`. Dropping a row ahead of time also needs an answer for the song after it
+(`streams_answer_after`). A local file or a cached URL is no answer.
