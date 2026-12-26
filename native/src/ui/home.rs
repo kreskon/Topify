@@ -458,13 +458,21 @@ impl HomePage {
         }
         if params.is_none() {
             self.load_recents();
-            // A podcast's cover link lapses within a day: fresh ones, once per launch.
+            // A signed cover link lapses (a podcast's within a day): fresh ones, once per launch.
             let st = self.state.clone();
             let job = async move { topify_core::recents::refresh_lapsing(&st).await };
             fetch(cx, job, |this, changed, cx| {
-                if changed && this.load_recents() {
-                    cx.notify();
+                if !changed {
+                    return;
                 }
+                let saved = topify_core::saved::list(&this.state.db);
+                cx.global::<nav::Ui>().library.clone().update(cx, |l, cx| {
+                    l.recover_saved(saved);
+                    cx.notify();
+                });
+                super::shortcuts::reread(cx);
+                this.load_recents();
+                cx.notify();
             });
             self.load_rotation(cx);
             self.load_hour(cx);
