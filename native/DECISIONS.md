@@ -3403,3 +3403,15 @@ whole queue and emptied it (#561).
 **Binds:** `Orchestrator::resolve` tells the two apart (`StreamSilent`, `StreamsUnreachable`), so a caller only asks
 `affects_every_track()`. Dropping a row ahead of time also needs an answer for the song after it
 (`streams_answer_after`). A local file or a cached URL is no answer.
+
+### D159. A cover someone else sends loads from Google's image hosts or not at all (2026-12-25)
+**Decision:** a `Track` read off the wire (Listen Together, a linked device) keeps its `thumbnail` only when
+`listen_protocol::google_image` says so: https, on googleusercontent.com, ggpht.com or ytimg.com. The check is
+in the type's own `Deserialize`, so every message that carries a track has it, in the app and in the sync
+server both. A playlist file (`m3u.rs`) and a phone's play history go through the same function. The row then
+shows YouTube's cover for the song once it plays, or the placeholder.
+**Why:** a room's next cover is loaded without a click. An address from someone else could make the app fetch
+anything it can reach, and a cover that is a path is opened from disk (`widgets::cover_src`), which local files
+need. The song ids had this rule already (`listentogether::shareable`), the covers did not.
+**Binds:** a new field or message that carries a picture, a path or a link from another person's app is checked
+where it is read, not where it is drawn. A cover from another host needs that host added here first.
