@@ -1120,9 +1120,11 @@ impl Shell {
             },
         ));
         // And shows what the page landed on: Back, a recent search, a mood.
+        // The page tells of more than its search (what plays, for one), also while another is open.
         let top = top_search.clone();
-        subs.push(cx.observe_in(&search, window, move |_, search, window, cx| {
-            let query = search.read(cx).query().to_owned();
+        subs.push(cx.observe_in(&search, window, move |this, search, window, cx| {
+            let page = this.nav.read(cx).page.clone();
+            let query = topbar::shown_query(&page, search.read(cx).query()).to_owned();
             top.update(cx, |t, cx| t.follow(&query, window, cx));
         }));
         // Away from the search page it stands empty for the next one.
@@ -1140,10 +1142,7 @@ impl Shell {
             {
                 this.focus.focus(window, cx);
             }
-            let query = match page {
-                Page::Search => on_page.read(cx).query().to_owned(),
-                _ => String::new(),
-            };
+            let query = topbar::shown_query(&page, on_page.read(cx).query()).to_owned();
             top.update(cx, |t, cx| t.follow(&query, window, cx));
         }));
         // "System" follows the desktop when it switches between light and dark.

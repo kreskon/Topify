@@ -108,7 +108,7 @@ fn plain(
             .id(id)
             .when(strong, |d| d.w_9())
             .when(!strong, |d| d.w_9())
-            .h(px(36.))
+            .h(px(HOME))
             .flex_none()
             .flex()
             .items_center()
@@ -134,14 +134,23 @@ fn plain(
     })
 }
 
+/// What the field holds on `page`: its search on the search page, nothing anywhere else.
+pub(super) fn shown_query<'a>(page: &Page, query: &'a str) -> &'a str {
+    if *page == Page::Search {
+        query
+    } else {
+        ""
+    }
+}
+
 /// Where the field sits in the free space between the bar's two sides, `(x0, x1)` in the window,
 /// as the last frame laid it out: Home's left offset in that space (the field follows it) and the
 /// field's width. The two centre on the window when the field can be at a useful width there, else
-/// in the space; up to 520 px. `None` when
+/// in the space; up to 460 px. `None` when
 /// even the space is too narrow: the bar shows a search button there instead.
 fn place(room: (f32, f32), window_w: f32) -> Option<(f32, f32)> {
     const PAD: f32 = 12.;
-    const MAX: f32 = 520.;
+    const MAX: f32 = 460.;
     let (x0, x1) = room;
     let space = x1 - x0;
     let home = HOME + HOME_GAP;
@@ -160,7 +169,7 @@ fn place(room: (f32, f32), window_w: f32) -> Option<(f32, f32)> {
 }
 
 /// The round Home button before the field, as tall as the field, and the gap between them.
-const HOME: f32 = 44.;
+const HOME: f32 = 32.;
 const HOME_GAP: f32 = 8.;
 
 /// Home, one click from anywhere; filled on its page.
@@ -182,7 +191,7 @@ fn home_button(here: bool) -> impl IntoElement {
             })
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(|_, _, cx| nav::go(Page::Home, cx))
-            .child(icon("Home01Icon").size(px(20.)).text_color(fg.opacity(if here {
+            .child(icon("Home01Icon").size(px(18.)).text_color(fg.opacity(if here {
                 1.
             } else {
                 motion::lerp(0.7, 1., h.t)
@@ -362,7 +371,7 @@ impl Render for TopSearch {
             let browse = plain(
                 "title-browse",
                 "DashboardSquare02Icon",
-                18.,
+                16.,
                 t("nav.search"),
                 browse,
                 true,
@@ -381,8 +390,8 @@ impl Render for TopSearch {
                 .id("title-search-box")
                 .w(px(width))
                 .h(px(HOME))
-                .pl(px(14.))
-                .pr(px(6.))
+                .pl(px(12.))
+                .pr(px(2.))
                 .flex()
                 .items_center()
                 .gap_2()
@@ -395,7 +404,7 @@ impl Render for TopSearch {
                 })
                 .bg(if focused { solid } else { fg.opacity(0.08 + 0.05 * lit) })
                 .cursor_text()
-                .child(icon("Search01Icon").size(px(18.)).flex_none().text_color(muted))
+                .child(icon("Search01Icon").size(px(16.)).flex_none().text_color(muted))
                 .child(
                     div().flex_1().min_w_0().h(px(20.)).flex().items_center().child(
                         Input::new(&input)
@@ -403,12 +412,12 @@ impl Render for TopSearch {
                             .h(px(20.))
                             .px_0()
                             .py_0()
-                            .text_size(px(14.))
+                            .text_size(px(13.))
                             .line_height(px(20.)),
                     ),
                 )
                 .child(end)
-                .child(div().flex_none().w_px().h_5().bg(fg.opacity(0.14)))
+                .child(div().flex_none().w_px().h_4().bg(fg.opacity(0.14)))
                 .child(browse);
             h.track(el).into_any_element()
         });
@@ -437,16 +446,22 @@ impl Render for TopSearch {
 
 #[cfg(test)]
 mod tests {
-    use super::place;
+    use super::{place, shown_query, Page};
+
+    #[test]
+    fn the_field_holds_a_search_only_on_the_search_page() {
+        assert_eq!(shown_query(&Page::Search, "daft punk"), "daft punk");
+        assert_eq!(shown_query(&Page::Home, "daft punk"), "");
+    }
 
     #[test]
     fn the_field_centres_on_the_window_while_it_can() {
-        // A 1200 px window, the free space from 150 to 900: Home and a 520 wide field
+        // A 1200 px window, the free space from 150 to 900: Home and a 460 wide field
         // centred on 600.
-        assert_eq!(place((150., 900.), 1200.), Some((164., 520.)));
+        assert_eq!(place((150., 900.), 1200.), Some((200., 460.)));
         // Off-centre sides squeeze a centred field under 320: centred in the space instead.
         let (left, w) = place((150., 560.), 800.).unwrap();
-        assert_eq!((left, w), (12., 334.));
+        assert_eq!((left, w), (12., 346.));
         // No room at all: the button.
         assert_eq!(place((150., 360.), 640.), None);
     }
@@ -501,7 +516,7 @@ impl Shell {
                 .child(plain(
                     "title-back",
                     "ArrowLeft01Icon",
-                    20.,
+                    18.,
                     t("common.back"),
                     true,
                     can_back,
@@ -512,7 +527,7 @@ impl Shell {
                 .child(plain(
                     "title-forward",
                     "ArrowRight01Icon",
-                    20.,
+                    18.,
                     t("common.forward"),
                     true,
                     can_forward,

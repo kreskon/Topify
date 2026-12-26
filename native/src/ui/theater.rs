@@ -120,7 +120,7 @@ fn geo(window: &Window) -> Geo {
         w,
         h,
         pad: if xl { 24. } else { 16. },
-        header: frame::TOP_H,
+        header: 56.,
         dock: GAP
             + match short {
                 true => 2. * DOCK_PAD.0 + 16. + 6. + 48.,

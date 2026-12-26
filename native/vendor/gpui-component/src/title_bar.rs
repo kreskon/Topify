@@ -220,9 +220,8 @@ impl RenderOnce for ControlIcon {
             .id(self.id())
             .test_support()
             .flex()
-            // LIMUSIC: round, 40 px, off the window's edge, as the rest of Topify's bar.
+            // LIMUSIC: squares as tall as Topify's bar, up to the window's corner.
             .size(px(40.))
-            .rounded_full()
             .flex_shrink_0()
             .justify_center()
             .content_center()
@@ -296,9 +295,7 @@ impl RenderOnce for WindowControls {
             .items_center()
             .flex_shrink_0()
             .h_full()
-            .gap_0p5()
-            .pl_3()
-            .pr_2()
+            .pl_2()
             .when(supported.minimize, |this| {
                 this.child(ControlIcon::minimize())
             })
