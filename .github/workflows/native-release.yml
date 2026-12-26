@@ -103,11 +103,11 @@ jobs:
             exit 1
           fi
 
-  # The push's own builds of this commit, a job each for native.yml's run and native-macos.yml's: only
-  # `push` and `workflow_dispatch` runs on this branch, which build with the secrets (a pull_request
-  # run on the same commit has none). A build of an earlier commit counts when everything since is
-  # this file, which the build never reads (so a change to this workflow need not wait on a fresh
-  # macOS build). A finished green one is taken as is; otherwise the newest is waited for, a job
+  # The builds already made of these sources, a job each for native.yml's run and native-macos.yml's:
+  # a push, a dispatch, or a pull request from a branch of this repository, which builds with the
+  # secrets too (one from a fork has none, and is left out). So merging a green pull request does not
+  # build it all a second time. A build of an earlier commit counts when nothing since changed but
+  # this file, which the build never reads. A finished green one is taken as is; otherwise the newest is waited for, a job
   # GitHub dropped for want of a runner is re-run (up to five times), and a job that failed fails the
   # release. No such run, or one cancelled for another reason (a newer push): that output stays empty
   # and `build` or `build-macos` builds here.
@@ -135,7 +135,6 @@ jobs:
       macos: ${{ steps.find.outputs.macos }}
     env:
       GH_TOKEN: ${{ github.token }}
-      BRANCH: ${{ github.ref_name }}
       SYSTEM: ${{ matrix.system }}
       WORKFLOW: ${{ matrix.workflow }}
       FILES: ${{ matrix.files }}
@@ -168,8 +167,8 @@ jobs:
           run="" wait_for=""
           # A dispatch right after the push can beat the push's run into existence.
           for _ in 1 2 3 4; do
-            runs="$(api "actions/workflows/$WORKFLOW/runs?branch=$BRANCH&per_page=20" --jq '.workflow_runs[]
-              | select((.event == "push" or .event == "workflow_dispatch")
+            runs="$(api "actions/workflows/$WORKFLOW/runs?per_page=50" --jq '.workflow_runs[]
+              | select((.event == "push" or .event == "workflow_dispatch" or .event == "pull_request")
                        and .head_repository.full_name == env.GITHUB_REPOSITORY)
               | "\(.id) \(.head_sha) \(.status) \(.conclusion)"')"
             while read -r id sha status conclusion; do
