@@ -46,16 +46,41 @@ fn lapses(url: &str) -> bool {
     url.contains("/pl_c/")
 }
 
-/// Reads again the page of each card whose cover lapses, for a fresh link, once per launch. True
-/// when a card got one. A podcast or two at most, one request each.
+/// Every list that keeps cards on this machine, each with the cover it was stored with.
+const KEPT: [&str; 3] = [KEY, crate::saved::KEY, crate::shortcuts::KEY];
+
+/// Whether `url` still opens. No reply is not an answer: offline, every cover would look gone.
+async fn gone(url: &str) -> bool {
+    let asked = crate::http::client().get(url).timeout(std::time::Duration::from_secs(10));
+    asked.send().await.is_ok_and(|r| r.status().is_client_error())
+}
+
+/// The kept playlists whose cover lapses, each once.
+fn lapsing(db: &Db) -> Vec<BrowseItem> {
+    let mut out: Vec<BrowseItem> = Vec::new();
+    for item in KEPT.iter().flat_map(|key| parsed(db.get_setting(key).as_deref())) {
+        if item.kind == "playlist"
+            && item.thumbnail.as_deref().is_some_and(lapses)
+            && !out.iter().any(|o| o.id == item.id && o.thumbnail == item.thumbnail)
+        {
+            out.push(item);
+        }
+    }
+    out
+}
+
+/// Reads again the page of each card whose cover has lapsed, for a fresh link, once per launch. True
+/// when a card got one. The image is asked for first, so a link that still opens costs YouTube Music
+/// no request.
 pub async fn refresh_lapsing(state: &Arc<AppState>) -> bool {
     static DONE: AtomicBool = AtomicBool::new(false);
     if DONE.swap(true, Ordering::Relaxed) {
         return false;
     }
     let mut changed = false;
-    for item in list(&state.db) {
-        if item.kind != "playlist" || !item.thumbnail.as_deref().is_some_and(lapses) {
+    for item in lapsing(&state.db) {
+        let Some(old) = item.thumbnail.as_deref() else { continue };
+        if !gone(old).await {
             continue;
         }
         let Ok(page) = crate::pages::playlist(state, item.id.clone(), None, None).await else {
@@ -70,16 +95,20 @@ pub async fn refresh_lapsing(state: &Arc<AppState>) -> bool {
     changed
 }
 
-/// `id`'s card takes `url` for its cover; false when it is no longer listed.
+/// `id`'s card takes `url` for its cover in every list that keeps one; false when none does.
 fn set_art(db: &Db, id: &str, url: &str) -> bool {
-    let mut set = false;
-    let kept = db.update_setting(KEY, |stored| {
-        let mut all = parsed(stored);
-        all.iter_mut().find(|i| i.id == id)?.thumbnail = Some(url.to_owned());
-        set = true;
-        serde_json::to_string(&all).ok()
-    });
-    set && kept.is_ok()
+    let mut any = false;
+    for key in KEPT {
+        let mut set = false;
+        let kept = db.update_setting(key, |stored| {
+            let mut all = parsed(stored);
+            all.iter_mut().find(|i| i.id == id)?.thumbnail = Some(url.to_owned());
+            set = true;
+            serde_json::to_string(&all).ok()
+        });
+        any |= set && kept.is_ok();
+    }
+    any
 }
 
 /// `list` with `item` at its front, once, and the twenty newest kept.
@@ -127,7 +156,7 @@ mod tests {
 
     use innertube::BrowseItem;
 
-    use super::{lapses, list, note, set_art};
+    use super::{lapses, lapsing, list, note, set_art};
     use crate::db::Db;
     use crate::state::LOCAL_PLAYLIST_PREFIX;
 
@@ -187,6 +216,25 @@ mod tests {
         assert_eq!(ids(&all), ["MPREb_keep", "MPSPx"], "the order stays");
         assert_eq!(all[1].thumbnail.as_deref(), Some("https://fresh"));
         assert!(!set_art(&db, "gone", "https://fresh"));
+    }
+
+    /// A playlist saved on this machine or pinned, and never played from here, kept a dead cover for
+    /// good.
+    #[test]
+    fn a_saved_or_pinned_playlists_lapsing_cover_is_replaced_too() {
+        let db = db();
+        let signed = |id: &str| BrowseItem {
+            thumbnail: Some(format!("https://i.ytimg.com/pl_c/{id}/x.jpg?sqp=a&rs=b")),
+            ..card("playlist", id)
+        };
+        crate::saved::set(&db, &signed("VLsaved"), true);
+        crate::shortcuts::add(&db, &signed("VLsaved"));
+        crate::shortcuts::add(&db, &signed("VLpinned"));
+        assert_eq!(ids(&lapsing(&db)), ["VLsaved", "VLpinned"], "each asked about once");
+        assert!(set_art(&db, "VLsaved", "https://fresh"));
+        assert_eq!(crate::saved::list(&db)[0].thumbnail.as_deref(), Some("https://fresh"));
+        assert_eq!(crate::shortcuts::list(&db)[0].thumbnail.as_deref(), Some("https://fresh"));
+        assert_eq!(ids(&lapsing(&db)), ["VLpinned"]);
     }
 
     #[test]

@@ -749,7 +749,13 @@ pub struct QuerySuggestion {
 /// `musicResponsiveListItemRenderer` rows, walked in order so YouTube's ranking survives.
 pub fn parse_search_suggestions(root: &Value) -> SearchSuggestions {
     let mut r = SearchSuggestions::default();
-    for section in find_all(root, "searchSuggestionsSectionRenderer") {
+    // Signed out the rows come in searchSuggestionsSectionRenderer; signed in, YouTube now sends
+    // the same rows as music shelves inside a section list (2026-12).
+    let mut sections = find_all(root, "searchSuggestionsSectionRenderer");
+    if sections.is_empty() {
+        sections = find_all(root, "musicShelfRenderer");
+    }
+    for section in sections {
         for c in section.get("contents").and_then(Value::as_array).into_iter().flatten() {
             if let Some(li) = c.get("musicResponsiveListItemRenderer") {
                 r.items.extend(list_item_to_browse_item(li));
@@ -2410,6 +2416,40 @@ mod tests {
         let s = parse_search_suggestions(&signed_in);
         assert_eq!(s.queries[0].text, "la vie en rose");
         assert!(s.queries[0].history);
+    }
+
+    #[test]
+    fn parses_signed_in_search_suggestions_in_shelves() {
+        // Signed in, YouTube now sends the completions and the rows as music shelves inside a
+        // section list (seen 2026-12) instead of searchSuggestionsSectionRenderer.
+        let root = json!({ "contents": [{ "sectionListRenderer": { "contents": [
+            { "musicShelfRenderer": { "contents": [
+                { "searchSuggestionRenderer": {
+                    "suggestion": { "runs": [{ "text": "massive", "bold": true }, { "text": " attack" }] },
+                    "navigationEndpoint": { "searchEndpoint": { "query": "massive attack" } }
+                } },
+                { "historySuggestionRenderer": {
+                    "suggestion": { "runs": [{ "text": "massive" }] },
+                    "navigationEndpoint": { "searchEndpoint": { "query": "massive" } }
+                } }
+            ] } },
+            { "musicShelfRenderer": { "contents": [
+                { "musicResponsiveListItemRenderer": {
+                    "playlistItemData": { "videoId": "vid1" },
+                    "flexColumns": [
+                        { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Teardrop" }] } } },
+                        { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Massive Attack" }] } } }
+                    ]
+                } }
+            ] } }
+        ] } }] });
+
+        let s = parse_search_suggestions(&root);
+
+        let q: Vec<(&str, bool)> = s.queries.iter().map(|q| (q.text.as_str(), q.history)).collect();
+        assert_eq!(q, vec![("massive attack", false), ("massive", true)]);
+        assert_eq!(s.items.len(), 1);
+        assert_eq!((s.items[0].kind, s.items[0].id.as_str()), ("song", "vid1"));
     }
 
     #[test]

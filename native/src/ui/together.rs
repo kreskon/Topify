@@ -97,7 +97,7 @@ pub fn title_button(cx: &App) -> impl IntoElement {
         };
         let el = div()
             .id("title-lt")
-            .size(px(40.))
+            .size(px(32.))
             .rounded_full()
             .flex()
             .items_center()
@@ -110,7 +110,7 @@ pub fn title_button(cx: &App) -> impl IntoElement {
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(|_, window, cx| open(window, cx))
             .child(
-                div().relative().child(icon("UserGroup02Icon").size(px(20.)).text_color(fg)).when(
+                div().relative().child(icon("UserGroup02Icon").size(px(18.)).text_color(fg)).when(
                     on,
                     |d| {
                         d.child(

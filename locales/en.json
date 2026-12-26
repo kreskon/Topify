@@ -238,6 +238,7 @@
 	},
 	"errors": {
 		"unreachable": "Can't reach YouTube Music. Check your connection.",
+		"streams_unreachable": "YouTube's audio servers didn't answer. Check your connection, VPN or firewall, then press play.",
 		"offline_title": "No connection",
 		"offline_body": "Topify can't reach YouTube Music. Check your internet connection, then try again.",
 		"generic_title": "Something went wrong"
@@ -2117,7 +2118,7 @@
 	"notifications": {
 		"title": "Notifications",
 		"empty": "You're all caught up",
-		"empty_hint": "New releases from artists you subscribe to, app updates and what reviewers decide about your lyrics show up here.",
+		"empty_hint": "New releases from artists you subscribe to and app updates show up here.",
 		"new_release": "New from {artist}",
 		"updated": "Updated to {version}",
 		"updated_hint": "See what's new in this version",

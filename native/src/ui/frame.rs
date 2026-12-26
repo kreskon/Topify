@@ -8,7 +8,8 @@ use gpui_component::ActiveTheme as _;
 use super::{backdrop, nav::Ui, sidebar, Panels};
 
 /// The title bar's height, and the player bar's.
-pub(super) const TOP_H: f32 = 56.;
+/// The window's buttons are squares of it (`WindowControls` in the kit's `title_bar.rs`).
+pub(super) const TOP_H: f32 = 40.;
 pub(super) const FOOT_H: f32 = 80.;
 /// Between two plates, and between a plate and the window's edge.
 pub(super) const GAP: f32 = 8.;

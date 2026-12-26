@@ -64,6 +64,15 @@ pub(super) fn init(state: &AppState, cx: &mut App) {
     cx.set_global(Model(model));
 }
 
+/// The grid's cards changed in the database (a fresh cover link).
+pub(super) fn reread(cx: &mut App) {
+    let items = store::list(&nav::state(cx).db);
+    model(cx).update(cx, |s, cx| {
+        s.items = items;
+        cx.notify();
+    });
+}
+
 pub(super) fn model(cx: &App) -> Entity<Shortcuts> {
     cx.global::<Model>().0.clone()
 }

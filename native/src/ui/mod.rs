@@ -962,9 +962,12 @@ pub struct Shell {
 impl Shell {
     /// Search picked in the sidebar: its field takes the cursor.
     fn focus_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.top_search.update(cx, |s, cx| s.take(window, cx)) {
-            self.search.update(cx, |s, cx| s.focus_field(window, cx));
-        }
+        // Once a move to the search page has been told: arriving there takes the focus off the field.
+        cx.defer_in(window, |this, window, cx| {
+            if !this.top_search.update(cx, |s, cx| s.take(window, cx)) {
+                this.search.update(cx, |s, cx| s.focus_field(window, cx));
+            }
+        });
     }
 
     /// Every view of the window, over the models that outlive them.
@@ -1120,30 +1123,38 @@ impl Shell {
             },
         ));
         // And shows what the page landed on: Back, a recent search, a mood.
+        // The page tells of more than its search (what plays, for one), also while another is open:
+        // only another search takes the place of what is typed.
         let top = top_search.clone();
-        subs.push(cx.observe_in(&search, window, move |_, search, window, cx| {
-            let query = search.read(cx).query().to_owned();
-            top.update(cx, |t, cx| t.follow(&query, window, cx));
+        let mut shown = String::new();
+        subs.push(cx.observe_in(&search, window, move |this, search, window, cx| {
+            let page = this.nav.read(cx).page.clone();
+            let query = topbar::shown_query(&page, search.read(cx).query()).to_owned();
+            if shown != query {
+                shown.clone_from(&query);
+                top.update(cx, |t, cx| t.follow(&query, window, cx));
+            }
         }));
         // Away from the search page it stands empty for the next one.
         let (top, on_page) = (top_search.clone(), search.clone());
         // The keys are heard from what has the focus up: with nothing holding it (a dialog closed),
         // Escape and F would reach no one.
         subs.push(cx.on_focus_lost(window, |this, window, cx| this.focus.focus(window, cx)));
-        let mut last = nav.read(cx).page.clone();
+        let mut last = (nav.read(cx).page.clone(), nav.read(cx).search().cloned());
         subs.push(cx.observe_in(&nav, window, move |this, nav, window, cx| {
-            // Another page is what comes next, and the field lets the keyboard go: it would open
-            // its panel again whenever a menu or a dialog handed it back.
+            // Another page or search is what comes next, and the field lets the keyboard go: it
+            // would open its panel again whenever a menu or a dialog handed it back. Its X leaves
+            // an empty search page, where the next words are typed.
             let page = nav.read(cx).page.clone();
-            if std::mem::replace(&mut last, page.clone()) != page
+            let entry = (page.clone(), nav.read(cx).search().cloned());
+            let emptied = entry.1.is_none() && top.read(cx).is_empty(cx);
+            if std::mem::replace(&mut last, entry.clone()) != entry
+                && !emptied
                 && top.read(cx).focused(window, cx)
             {
                 this.focus.focus(window, cx);
             }
-            let query = match page {
-                Page::Search => on_page.read(cx).query().to_owned(),
-                _ => String::new(),
-            };
+            let query = topbar::shown_query(&page, on_page.read(cx).query()).to_owned();
             top.update(cx, |t, cx| t.follow(&query, window, cx));
         }));
         // "System" follows the desktop when it switches between light and dark.

@@ -272,7 +272,7 @@ pub fn control(cx: &App) -> impl IntoElement {
     let trigger = button("account")
         .when(invite, |b| b.primary())
         .when(!invite, |b| b.custom(ghost(fg, cx)))
-        .h(px(36.))
+        .h(px(32.))
         .pl(px(if invite { 14. } else { 4. }))
         .pr(px(if invite { 14. } else { 4. }))
         .when(!invite, |b| b.tooltip(label.clone()))
@@ -288,7 +288,7 @@ pub fn control(cx: &App) -> impl IntoElement {
                         .text_color(theme.button_primary_foreground)
                         .into_any_element()
                 } else {
-                    avatar(thumb_url.as_deref(), 28., cx)
+                    avatar(thumb_url.as_deref(), 26., cx)
                 })
                 .when(invite, |d| {
                     d.child(

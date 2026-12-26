@@ -522,6 +522,20 @@ impl Library {
         }
     }
 
+    /// The saved cards read again with fresh cover links, in the lists too where a row still draws
+    /// the old link; a row of the account's keeps its own.
+    pub fn recover_saved(&mut self, fresh: Vec<innertube::BrowseItem>) {
+        for old in std::mem::take(&mut self.saved) {
+            let Some(new) = fresh.iter().find(|f| f.id == old.id) else { continue };
+            for row in self.list_mut(old.kind) {
+                if row.id == old.id && row.thumbnail == old.thumbnail {
+                    row.thumbnail.clone_from(&new.thumbnail);
+                }
+            }
+        }
+        self.saved = fresh;
+    }
+
     /// A playlist made on the account, before a reload says so: YouTube's library list takes a
     /// few seconds to include a new one. It goes where the account's playlists start.
     pub fn add_made(&mut self, item: innertube::BrowseItem) {
