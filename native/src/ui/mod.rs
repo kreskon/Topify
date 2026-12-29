@@ -26,6 +26,7 @@ mod covers;
 mod customize;
 mod detail;
 mod devices;
+mod editor;
 mod effects;
 mod episode;
 mod equalizer;
@@ -584,6 +585,16 @@ pub(crate) struct Main {
 
 impl Global for Main {}
 
+/// A field let go of: focus goes back to the shell, never to nothing. With nothing focused a key
+/// reaches only the kit's root, not the shell's key-down, and the lyric editor's F/J tap was lost
+/// after Enter in its line field until a click.
+pub(super) fn focus_shell(window: &mut Window, cx: &mut App) {
+    if let Some(shell) = cx.global::<Ui>().shell.as_ref().and_then(|s| s.upgrade()) {
+        let focus = shell.read(cx).focus.clone();
+        window.focus(&focus, cx);
+    }
+}
+
 /// Settings over the main window, from a view that has no way to the shell (the lyrics footer).
 pub(super) fn open_settings(window: &mut Window, cx: &mut App) {
     open_settings_at(settings::Tab::General, window, cx)
@@ -936,6 +947,11 @@ pub struct Shell {
     folder: Option<Entity<folders::FolderPage>>,
     /// While its page shows.
     settings: Option<Entity<settings::Settings>>,
+    /// The lyric editor while it is the page; dropped (its draft saved) when it is left.
+    editor: Option<Entity<editor::Editor>>,
+    /// The editor's word-track playhead, drawn above the page (D23).
+    playhead: Entity<editor::Playhead>,
+    edit_spot: std::rc::Rc<std::cell::Cell<Option<editor::Spot>>>,
     queue_list: Entity<QueueList>,
     lyrics_view: Entity<LyricsView>,
     now: Entity<NowPlaying>,
@@ -1010,6 +1026,11 @@ impl Shell {
             cx.new(|cx| LibraryPage::new(state.clone(), models.library.clone(), window, cx));
         let history = cx.new(|cx| HistoryPage::new(state.clone(), window, cx));
         let stats = cx.new(|cx| StatsPage::new(state.clone(), cx));
+        let edit_spot = std::rc::Rc::new(std::cell::Cell::new(None));
+        let playhead = {
+            let (pb, spot) = (models.playback.clone(), edit_spot.clone());
+            cx.new(|cx| editor::Playhead::new(pb, spot, cx))
+        };
         let queue_list =
             cx.new(|cx| QueueList::new(state.clone(), models.queue.clone(), panels.clone(), cx));
         let lyrics_view =
@@ -1252,6 +1273,9 @@ impl Shell {
             grid: None,
             folder: None,
             settings: None,
+            editor: None,
+            playhead,
+            edit_spot,
             queue_list,
             lyrics_view,
             now,
@@ -1345,7 +1369,42 @@ impl Shell {
         if page != Page::Settings {
             self.settings = None;
         }
+        // Left: the draft goes to disk and the player gets its tempo back.
+        if self
+            .editor
+            .as_ref()
+            .is_some_and(|e| page != Page::Editor(e.read(cx).video_id().to_string()))
+        {
+            if let Some(e) = self.editor.take() {
+                e.update(cx, |e, cx| e.leave(cx));
+            }
+        }
         match &page {
+            Page::Editor(id) => {
+                if self.editor.is_none() {
+                    let st = self.state.clone();
+                    match editor::song_for(id, &st, self.models.playback.read(cx)) {
+                        Some(song) => {
+                            let (spot, panels) = (self.edit_spot.clone(), self.panels.clone());
+                            let models = Models {
+                                playback: self.models.playback.clone(),
+                                queue: self.models.queue.clone(),
+                                lyrics: self.models.lyrics.clone(),
+                                library: self.models.library.clone(),
+                            };
+                            self.editor = Some(cx.new(|cx| {
+                                editor::Editor::new(st, &models, panels, song, spot, window, cx)
+                            }));
+                        }
+                        // Nothing to edit (a draft deleted meanwhile): back where it came from.
+                        None => {
+                            cx.defer(|cx| {
+                                nav::back(cx);
+                            });
+                        }
+                    }
+                }
+            }
             Page::Settings => {
                 self.settings_view(window, cx);
             }
@@ -1515,6 +1574,15 @@ impl Shell {
             .text_color(fg)
             .track_focus(&self.focus)
             .on_drop(files_dropped)
+            // The editor's F/J, armed by the interceptor: tapped here, where `is_held` is known.
+            .capture_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
+                if let Some(e) = this.editor.clone() {
+                    let key = &ev.keystroke.key;
+                    if e.update(cx, |e, cx| e.tap_armed(key, ev.is_held, cx)) {
+                        cx.stop_propagation();
+                    }
+                }
+            }))
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
                 let key = ev.keystroke.key.as_str();
                 let alt = ev.keystroke.modifiers.alt;
@@ -1762,6 +1830,9 @@ impl Render for Shell {
             (Page::Folder(_), _) => {
                 self.folder.clone().map_or_else(|| AnyView::from(self.home.clone()), AnyView::from)
             }
+            (Page::Editor(_), _) => {
+                self.editor.clone().map_or_else(|| AnyView::from(self.home.clone()), AnyView::from)
+            }
             _ => AnyView::from(self.home.clone()),
         };
         // The page's list for its scrollbar.
@@ -1776,6 +1847,7 @@ impl Render for Shell {
             Page::Album(_) | Page::Artist(_) | Page::Playlist(_) => {
                 self.detail.as_ref().map(|d| d.read(cx).list.clone())
             }
+            Page::Editor(_) => None,
             Page::Grid { .. } => self.grid.as_ref().map(|g| g.read(cx).list.clone()),
             Page::Folder(_) => self.folder.as_ref().map(|f| f.read(cx).list.clone()),
         };
@@ -1941,6 +2013,14 @@ impl Render for Shell {
                         // Hovers over the page, under everything that covers it (D24).
                         .child(hover::layer(&cx.global::<Ui>().hover))
                         .children(scrollbar)
+                        .when(self.editor.is_some() && matches!(page, Page::Editor(_)), |d| {
+                            d.child(
+                                div()
+                                    .absolute()
+                                    .size_0()
+                                    .child(AnyView::from(self.playhead.clone())),
+                            )
+                        })
                         .when(page == Page::Home, |d| {
                             d.child(AnyView::from(self.home.read(cx).up.clone()))
                         })

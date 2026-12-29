@@ -18,6 +18,8 @@ pub enum Page {
     History,
     Stats,
     Settings,
+    /// The lyric editor, for one song by its video id.
+    Editor(String),
     Album(String),
     Artist(String),
     Playlist(String),

@@ -33,6 +33,7 @@ pub mod karaoke_ctl;
 pub mod karaoke_model;
 pub mod karaoke_runtime;
 pub mod lastfm;
+pub mod limusic;
 pub mod listenbrainz;
 pub mod listentogether;
 pub mod local;

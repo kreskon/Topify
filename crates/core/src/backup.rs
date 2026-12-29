@@ -98,7 +98,7 @@ pub const UI_SETTINGS: [&str; 35] = [
 /// carried as `SettingsPart::native`. An allow list like the rest, so a row it adds later is
 /// neither carried nor deleted until it is named here; `native/` has a test that fails on any
 /// `native_` key named in neither this list nor `NATIVE_INTERNAL_KEYS`.
-pub const NATIVE_KEYS: [&str; 83] = [
+pub const NATIVE_KEYS: [&str; 86] = [
     "native_ai_filter",
     "native_ai_marked",
     "native_ai_allowed",
@@ -137,6 +137,9 @@ pub const NATIVE_KEYS: [&str; 83] = [
     "native_lyrics_anim",
     "native_lyrics_anim_strength",
     "native_lyrics_glow",
+    "native_lyrics_editor_speed",
+    "native_lyrics_editor_offset",
+    "native_lyrics_editor_readings",
     "native_track_columns",
     "native_playlist_sort",
     "native_new_playlist_where",
@@ -262,12 +265,14 @@ const INTERNAL_KEYS: [&str; 11] = [
 
 /// Settings rows that are a signed-in service rather than a preference. The way into them is in
 /// `CREDENTIAL_KEYS`, so a connections-only copy names the account without carrying the secret.
-const CONNECTION_KEYS: [&str; 7] = [
+const CONNECTION_KEYS: [&str; 9] = [
     "lastfm_username",
     "listenbrainz_url",
     "listenbrainz_username",
     "topify_handle",
     "topify_anonymous",
+    "limusic_handle",
+    "limusic_anonymous",
     "discord_rpc_config",
     "lt_server_url",
 ];
@@ -279,7 +284,7 @@ const CONNECTION_KEYS: [&str; 7] = [
 /// restored account's channel. `device_link` is in no section: its device id names this computer
 /// to the others, and a second computer restored from the file joined as this one, so neither
 /// listed the other (#1010).
-const CREDENTIAL_KEYS: [&str; 10] = [
+const CREDENTIAL_KEYS: [&str; 11] = [
     "session_cookie",
     "selected_identity_json",
     "data_sync_id",
@@ -289,6 +294,7 @@ const CREDENTIAL_KEYS: [&str; 10] = [
     "lastfm_session_key",
     "listenbrainz_token",
     "topify_token",
+    "limusic_token",
     "account_selection_pending",
 ];
 

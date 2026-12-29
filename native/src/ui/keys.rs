@@ -454,6 +454,21 @@ pub(super) fn init(shell: WeakEntity<Shell>, cx: &mut App) -> gpui::Subscription
             .0
             .is_empty();
         let playing = shell.read(cx).models.playback.read(cx).now.is_some();
+        // The lyric editor's keys come first while it is the page (F/J, ↑/↓, Ctrl+Z ...), unless
+        // a dialog is over it or the player view covers it.
+        let editor = shell.read(cx).editor.clone().filter(|_| {
+            let p = shell.read(cx).panels.read(cx);
+            !p.player && !p.theater
+        });
+        if let Some(e) = editor.filter(|_| !owned && !window.has_active_dialog(cx)) {
+            if e.update(cx, |e, cx| e.key(&ev.keystroke, typing, window, cx)) {
+                // An armed tap goes on to the shell root's key-down, which taps it.
+                if e.read(cx).armed.is_none() {
+                    cx.stop_propagation();
+                }
+                return;
+            }
+        }
         let s = keymap.read(cx).resolve(&ev.keystroke, typing, owned, playing);
         let Some(s) = s else { return };
         // The mini player keeps the transport keys; what changes the main window is not its own.
@@ -803,7 +818,7 @@ impl Shell {
                 self.detail = None;
                 self.show_page(window, cx);
             }
-            Page::Settings => {}
+            Page::Settings | Page::Editor(_) => {}
             // Read again under what shows: the filter, the sort and the place on the page stay.
             Page::Grid { .. } => {
                 if let Some(g) = &self.grid {

@@ -1,11 +1,7 @@
 # Removed and changed features (vs. Limusic 1.5.0-rc.3)
 
-- Lyrics provider "Topify Lyrics" (the original author's lyrics service): lyrics, background rechecks and hints. The other eight providers stay; lyrics cached from it are dropped once, so those songs ask the others.
-- Duet layout in lyrics (a second singer's lines on the opposite side): only the removed service sent singer (`agent`) data, so no lyric has it now.
-- Lyric editor and submitting lyrics, including "Save as LRC file" for your own lyric.
-- Votes, reports, review queue and moderation.
-- Account linking (Discord/GitHub) for lyrics, the anonymous contributor account and the Contributing tab in Settings.
-- Notes from reviewers on your lyrics.
+- Lyrics come from Limusic Lyrics (`lyrics.limusic.app`, the original author's service) as in Limusic, and the lyric editor sends to it: Topify runs no service of its own. Requests say they come from Topify. It keeps its real name everywhere (`limusic` in the code), also where the rebrand script would change it. Nobody has agreed anything with its author; if it stops answering, songs ask the other eight providers and drafts stay on the computer.
+- Left out of what that service offers: votes and reports, the review queue and moderation, account linking (Discord/GitHub), the Contributing tab in Settings and the list of drafts. Texts go out under the anonymous account the service makes on the first send.
 - Team and leaderboard pages, in the app and on the website.
 - Icons: the whole app uses Lucide instead of Hugeicons, with the same icons in the same places; the 15-second skip icons and the follow icon on an artist card are kept.
 - Sync server: Topify runs its own relay at `wss://sync.topify.kreskon.com/ws` (`crates/sync-server`) instead of sync.limusic.app; Listen Together and the device link default to it, and a custom server can still be set. Room links are `topify://listen?room=CODE&server=host` (no server on the default), as in Topify for Android, with no web page in between.

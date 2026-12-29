@@ -39,15 +39,15 @@ TMP=$(mktemp -d)
 # kept is picked as usual, and its removed half makes it conflict, so it lands in the issue. Bash
 # globs, where `*` crosses `/`. Add to this when another area goes.
 REMOVED_AREAS=(
-	# the author's lyrics service ("Limusic Lyrics"), its editor, review queue and team pages
+	# the classic app's side of the lyrics service, and what Topify leaves out of it: the review
+	# queue, votes, team pages. The service client and the editor (native) are kept.
 	'src-tauri/src/limusic.rs' 'src-tauri/src/topify.rs'
 	'ui/src/lib/limusic*' 'ui/src/lib/topify*' 'ui/src/lib/review*' 'ui/src/lib/lyricsedit*'
 	'ui/src/routes/lyrics-editor/*' 'ui/src/routes/review/*' 'ui/src/routes/team/*'
 	'ui/src/lib/components/LimusicAccountSettings.svelte' 'ui/src/lib/components/LimusicNotes.svelte'
 	'ui/src/lib/components/LimusicNotice.svelte' 'ui/src/lib/components/LyricTimeline.svelte'
 	'ui/src/lib/components/LyricsFileButton.svelte' 'ui/src/lib/components/SongMap.svelte'
-	'crates/core/src/limusic.rs' 'crates/core/src/topify.rs' 'native/src/ui/editor*' 'native/src/ui/review*'
-	'native/src/ui/team*' 'native/src/ui/lyrics/footer/rate.rs'
+	'native/src/ui/review*' 'native/src/ui/team*' 'native/src/ui/lyrics/footer/rate.rs'
 	# upstream's website: Topify keeps its own copy in website/ and does not follow upstream's
 	'website/*'
 	'.github/FUNDING.yml'

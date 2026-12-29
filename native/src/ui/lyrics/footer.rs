@@ -1103,7 +1103,7 @@ impl Footer {
 
         // `max-h-[min(40rem, available)]`: the window can be shorter than the list.
         let max_h = (f32::from(crate::ui::page_size(window).height) - 120.).clamp(240., 640.);
-        let rows = div().flex_none().children(timing).children(site);
+        let rows = div().flex_none().children(timing).children(site).children(self.editor_row(cx));
         // In a short window the rows would leave the sources no height: they scroll with them.
         let (scrolled, pinned_rows) = match max_h < SHORT_PX {
             true => (Some(rows), None),
@@ -1130,6 +1130,77 @@ impl Footer {
             .child(search)
             .into_any_element()
     }
+
+    /// The way into the lyric editor: the one row here with a filled icon and a second line, so it
+    /// does not pass for another setting. It knows about a draft of the song. Not for a local file,
+    /// a broadcast, or while the bar controls another device.
+    fn editor_row(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let song = crate::ui::editor::Song::playing(self.playback.read(cx))?;
+        if self.state.showing_remote() {
+            return None;
+        }
+        let theme = cx.theme().clone();
+        let draft = crate::ui::editor::draft_of(&self.state, &song.video_id);
+        let improving = self.shown(cx).is_some_and(|l| {
+            l.lines.iter().any(|l| l.words.as_ref().is_some_and(|w| !w.is_empty()))
+        });
+        let (glyph, title, hint) = match &draft {
+            Some(d) if d.ready => ("PencilEdit02Icon", t("lyrics.draft"), t("lyrics.draft_ready")),
+            Some(d) => (
+                "PencilEdit02Icon",
+                t("lyrics.draft"),
+                tf(
+                    "lyrics.draft_hint",
+                    &[("done", &d.done.to_string()), ("total", &d.total.to_string())],
+                ),
+            ),
+            None if improving => {
+                ("PencilEdit02Icon", t("lyrics.improve"), t("lyrics.improve_hint"))
+            }
+            None => ("Tap01Icon", t("lyrics.sync"), t("lyrics.sync_hint")),
+        };
+        Some(
+            div()
+                .id("lyrics-editor-row")
+                .flex()
+                .items_center()
+                .gap_3()
+                .px(px(14.))
+                .py_3()
+                .border_t_1()
+                .border_color(theme.border)
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.set_open(false, window, cx);
+                    crate::ui::editor::open(song.clone(), cx);
+                }))
+                .child(
+                    div()
+                        .size(px(36.))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(10.))
+                        .bg(theme.primary)
+                        .child(icon(glyph).size(px(18.)).text_color(theme.primary_foreground)),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child(title))
+                        .child(
+                            div()
+                                .text_size(px(12.5))
+                                .text_color(theme.muted_foreground)
+                                .child(hint),
+                        ),
+                )
+                .child(icon("ArrowRight01Icon").size(px(14.)).text_color(theme.muted_foreground))
+                .into_any_element(),
+        )
+    }
 }
 
 impl Render for Footer {
@@ -1141,6 +1212,9 @@ impl Render for Footer {
         let offset = lyrics.as_ref().map_or(0, |l| l.offset_ms);
         let pinned = lyrics.as_ref().is_some_and(|l| l.pinned);
         let attribution = match &lyrics {
+            Some(l) if !l.authors.is_empty() => {
+                tf("lyrics.synced_by", &[("names", &l.authors.join(", "))])
+            }
             None => t("lyrics.find"),
             // A file goes by its name alone: in the side panel "Lyrics from" would be all that shows.
             Some(l) if l.provider == core_lyrics::FILE => l.source.clone(),

@@ -15,7 +15,7 @@ const CLEAR_LYRICS: &str =
 /// Settings rows of features Topify removed (see `docs/CHANGES-TOPIFY.md`), which nothing reads
 /// any more. Add a removed feature's keys here.
 const OBSOLETE_SETTINGS: &[&str] = &[
-    // The original app's lyrics service: the account's session.
+    // The original app's lyrics service as Topify 1.x named it: the account's session.
     "topify_token",
     "topify_handle",
     "topify_anonymous",
@@ -1088,6 +1088,15 @@ impl Db {
         let _ = conn.execute(
             "INSERT OR REPLACE INTO lyrics_translations(key, lines) VALUES(?1, ?2)",
             [key, lines],
+        );
+    }
+
+    /// Restamp a cached lyric without rewriting it. A "no lyrics" verdict keeps its own clock.
+    pub fn touch_lyrics(&self, video_id: &str, at: i64) {
+        let conn = self.0.lock().unwrap();
+        let _ = conn.execute(
+            "UPDATE lyrics_cache SET fetched_at = ?2 WHERE video_id = ?1 AND lyrics IS NOT NULL",
+            rusqlite::params![video_id, at],
         );
     }
 
