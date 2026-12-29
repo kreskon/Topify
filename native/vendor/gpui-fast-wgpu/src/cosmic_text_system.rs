@@ -1035,6 +1035,37 @@ impl CosmicTextSystemState {
         font_size: Pixels,
         font_runs: &[FontRun],
     ) -> LineLayout {
+        // LIMUSIC: cosmic-text leaves out the number a right-to-left line opens with ("3 دقات"
+        // came out as "دقات"). Not when an invisible right-to-left mark opens it.
+        if opens_with_number_in_right_to_left(text) {
+            const MARK: &str = "\u{200F}";
+            let mut font_runs = SmallVec::<[FontRun; 4]>::from_slice(font_runs);
+            if let Some(first) = font_runs.iter_mut().find(|run| run.len > 0) {
+                first.len += MARK.len();
+                let marked = format!("{MARK}{text}");
+                let layout = self.layout_line_no_separators(&marked, font_size, &font_runs);
+                let runs = layout.runs.into_iter().filter_map(|run| {
+                    let glyphs: Vec<_> = run
+                        .glyphs
+                        .into_iter()
+                        .filter(|glyph| glyph.index >= MARK.len())
+                        .map(|glyph| ShapedGlyph {
+                            index: glyph.index - MARK.len(),
+                            ..glyph
+                        })
+                        .collect();
+                    (!glyphs.is_empty()).then(|| ShapedRun {
+                        font_id: run.font_id,
+                        glyphs: gpui::ShapedGlyphs::from_vec(glyphs),
+                    })
+                });
+                return LineLayout {
+                    runs: runs.collect(),
+                    len: text.len(),
+                    ..layout
+                };
+            }
+        }
         let mut attrs_list = AttrsList::new(&Attrs::new());
         let mut offs = 0;
         let mut max_ascent = 0.0f32;
@@ -1228,6 +1259,12 @@ impl CosmicTextSystemState {
 #[inline(always)]
 fn is_paragraph_separator(character: char) -> bool {
     unicode_bidi::bidi_class(character) == unicode_bidi::BidiClass::B
+}
+
+/// LIMUSIC: whether `text` reads right to left but starts with a character that does not.
+fn opens_with_number_in_right_to_left(text: &str) -> bool {
+    gpui::reads_right_to_left(text)
+        && unicode_bidi::ParagraphBidiInfo::new(text, None).levels[0].is_ltr()
 }
 
 fn contains_paragraph_separator(text: &str) -> bool {
