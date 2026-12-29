@@ -1561,5 +1561,10 @@
 			"not_found": "Nem található a YouTube Musicon.",
 			"cooldown": "A YouTube Music lassításra kérte a Topifyot, így az importálások szünetelnek eddig: {time}. Minden eddig megtalált dolog mentve van."
 		}
+	},
+	"lyrics_editor": {
+		"drag_hint": "Húzz egy fogantyút egy szó kezdetének vagy végének mozgatásához. Húzd a sávot a dal körülötte való megtekintéséhez. Kattints egy szóra az onnan való lejátszáshoz.",
+		"too_large": "Ez túl nagy ahhoz, hogy dalszöveg fájl legyen.",
+		"no_song": "Először játssz le egy dalt"
 	}
 }

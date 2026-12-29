@@ -1595,5 +1595,9 @@
 			"not_found": "",
 			"cooldown": ""
 		}
+	},
+	"lyrics_editor": {
+		"too_large": "",
+		"no_song": ""
 	}
 }

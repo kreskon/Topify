@@ -1339,9 +1339,6 @@
 			"kugou": ""
 		}
 	},
-	"lyrics_editor": {
-		"add_line": "Magdagdag ng linya sa ibaba"
-	},
 	"queue": {
 		"title": ""
 	},
@@ -1598,5 +1595,9 @@
 			"not_found": "",
 			"cooldown": ""
 		}
+	},
+	"lyrics_editor": {
+		"too_large": "",
+		"no_song": "Magpatugtog muna ng kanta"
 	}
 }
