@@ -223,6 +223,8 @@ fn main() {
     }
     app.run(move |cx| {
         gpui_component::init(cx);
+        // Menus stay inside the window: the kit's own windows for them do not know the app's zoom.
+        gpui_base::set_popups_beyond_window(false, cx);
         i18n::translate_kit();
         cx.set_http_client(Arc::new(front::Http));
         theme::load_fonts(cx);

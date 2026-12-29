@@ -3863,4 +3863,6 @@ wrapping right-to-left text (`bidi.rs`, the placed lines, the text fields' half)
   window, the mini player and the hotkey card are used, or their failure is told, before the call returns.
 - **dirs-sys stays on `windows-sys` 0.61** in the lock file: a newer one adds a DLL that is loaded at start
   (`.github/windows-exe-imports.txt`).
+- **Menus stay inside the window** (`set_popups_beyond_window(false)`). The new kit would give each a window of its own, which does not know
+  the app's zoom (D103).
 **Binds:** a GPUI bump merges three ways, crate by crate: the pristine old release, ours, the pristine new one.
