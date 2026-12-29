@@ -548,7 +548,8 @@ fn line_item(
     line_row(id, name, label, None, on)
 }
 
-/// [`line_item`], with a service's light and how it is at the end.
+/// [`line_item`], with a service's light on its icon's lower right corner. How it is stays in the
+/// tooltip.
 fn line_row(
     id: &'static str,
     name: &'static str,
@@ -574,20 +575,28 @@ fn line_row(
                 account(cx).update(cx, |a, cx| a.close_menu(cx));
                 on(window, cx)
             })
-            .child(icon(name).size(px(18.)).flex_none().text_color(theme.muted_foreground))
+            .child(
+                div()
+                    .relative()
+                    .flex_none()
+                    .child(icon(name).size(px(18.)).text_color(theme.muted_foreground))
+                    .children(live.as_ref().map(|(_, light)| {
+                        div()
+                            .absolute()
+                            .bottom(px(-2.))
+                            .right(px(-2.))
+                            .size(px(9.))
+                            .rounded_full()
+                            .border_2()
+                            .border_color(theme.popover)
+                            .bg(*light)
+                    })),
+            )
             .child(div().flex_none().child(label.clone()))
-            .when_some(live.clone(), |d, (how, light)| {
-                d.child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_right()
-                        .truncate()
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
-                        .child(how),
-                )
-                .child(div().size(px(6.)).flex_none().rounded_full().bg(light))
+            .when_some(live.clone(), |d, (how, _)| {
+                d.tooltip(move |window, cx| {
+                    gpui_component::tooltip::Tooltip::new(how.clone()).build(window, cx)
+                })
             });
         h.track(el).into_any_element()
     })
