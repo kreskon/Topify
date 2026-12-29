@@ -145,6 +145,13 @@ If Device Link, Listen Together or anything else that goes through Topify's own 
 check [status.kreskon.com](https://status.kreskon.com/) first: it shows whether they are up. The same link
 is in **Settings ▸ About ▸ Service status**. If everything there is green, open an issue.
 
+## Plans & community
+
+[What is agreed on](https://github.com/kreskon/Topify/issues?q=is%3Aopen+label%3Aaccepted) will be built;
+[Ideas](https://github.com/kreskon/Topify/discussions/categories/ideas) is where you suggest and upvote the
+rest. You get a comment when a release has what you reported. How to help, translations included, is in
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Build from source
 
 The app is in `native/`, a workspace of its own; its sign-in window is built from the root:
