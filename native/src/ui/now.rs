@@ -57,7 +57,7 @@ pub(super) const LEVEL_HOLD: Duration = Duration::from_secs(1);
 
 /// The view's width: the window's less the library, and the plate at the right where it docks.
 fn view_w(p: &Panels, window: &Window) -> f32 {
-    let w = f32::from(window.viewport_size().width);
+    let w = f32::from(crate::ui::page_size(window).width);
     w - super::sidebar::width_in(w) - GAP - inset(p, window)
 }
 
@@ -74,7 +74,7 @@ fn column_w(p: &Panels, window: &Window) -> f32 {
 
 /// The stage's side padding: `px-6 lg:px-10`.
 fn stage_pad(window: &Window) -> f32 {
-    if window.viewport_size().width >= px(1024.) {
+    if crate::ui::page_size(window).width >= px(1024.) {
         40.
     } else {
         24.
@@ -84,7 +84,7 @@ fn stage_pad(window: &Window) -> f32 {
 /// The classic layout's padding (`px-4 py-4 sm:px-6 sm:py-6 lg:px-10`) and the gap between its
 /// picture and its tabs (`gap-6 xl:gap-10`).
 fn classic_spacing(window: &Window) -> (f32, f32, f32) {
-    let w = f32::from(window.viewport_size().width);
+    let w = f32::from(crate::ui::page_size(window).width);
     let (x, y) = if w >= 1024. {
         (40., 24.)
     } else if w >= 640. {
@@ -98,7 +98,7 @@ fn classic_spacing(window: &Window) -> (f32, f32, f32) {
 /// Untabbed, the plate at the right takes its width off the view where it stands beside it;
 /// narrower it lies over it behind a scrim.
 pub(super) fn inset(p: &Panels, window: &Window) -> f32 {
-    let w = f32::from(window.viewport_size().width);
+    let w = f32::from(crate::ui::page_size(window).width);
     match p.untabbed && frame::docks(w) && (p.show_queue() || p.show_lyrics()) {
         true => PANEL_W + GAP,
         false => 0.,
@@ -117,7 +117,7 @@ pub(super) fn parts(p: &Panels, window: &Window) -> (bool, bool) {
 /// 4K window. Classic (`--art`): the smaller of its column and the window's height less 11rem, at
 /// 75%.
 pub(super) fn art_side(window: &Window, p: &Panels) -> f32 {
-    let vp = window.viewport_size();
+    let vp = crate::ui::page_size(window);
     let h = f32::from(vp.height);
     let view = view_w(p, window);
     let column = if parts(p, window) == (true, true) { column_w(p, window) } else { 0. };
@@ -138,7 +138,7 @@ pub(super) fn art_side(window: &Window, p: &Panels) -> f32 {
 /// (`VIDEO_SIDE`, `--vid`), capped wider than a cover since a video this wide never drifts into
 /// an empty half.
 pub(super) fn video_w(window: &Window, p: &Panels) -> f32 {
-    let vp = window.viewport_size();
+    let vp = crate::ui::page_size(window);
     let h = f32::from(vp.height);
     let view = view_w(p, window);
     let column = if parts(p, window) == (true, true) { column_w(p, window) } else { 0. };
@@ -306,6 +306,8 @@ pub struct NowPlaying {
     /// The wheel over the cover is the volume: travel not yet a step, and the level while it shows.
     wheel: Pixels,
     level: Option<(i64, Task<()>)>,
+    /// The artists and the album under the title: too long, they scroll under the pointer (#957).
+    names: [Scroll; 2],
 }
 
 impl NowPlaying {
@@ -354,6 +356,7 @@ impl NowPlaying {
             showing: None,
             wheel: px(0.),
             level: None,
+            names: Default::default(),
         }
     }
 
@@ -525,7 +528,7 @@ impl NowPlaying {
         cx: &mut App,
     ) -> Div {
         let theme = cx.theme();
-        let (fg, muted, primary) = (theme.foreground, theme.muted_foreground, theme.primary);
+        let (muted, primary) = (theme.muted_foreground, theme.primary);
         let local = topify_core::local::is_local_song(&now.video_id);
         // There is no page per song, so the title goes to its album. Files on this machine have
         // none to go to.
@@ -563,6 +566,10 @@ impl NowPlaying {
             })
             .child(selectable("words", title).when(album_id.is_some(), |d| d.cursor_pointer()));
         let dot = || div().flex_none().text_color(muted.opacity(0.6)).child("•");
+        let [artists, albums] = &self.names;
+        let size_px = f32::from(window.rem_size());
+        let artists = artists.artists("np-artist", song, size_px, window, cx);
+        let album = album.map(|a| albums.album("np-album", &a, album_id, size_px, window, cx));
         let meta = div()
             .mt_0p5()
             .min_w_0()
@@ -572,13 +579,11 @@ impl NowPlaying {
             .text_base()
             .text_color(muted)
             .when(super::ai::song_is(song, cx), |d| d.child(super::ai::badge(cx)))
-            .child(artist_line("np-artist", song, None, cx))
+            .child(artists)
             .when_some(album, |d, album| {
-                d.child(dot())
-                    .child(album_link("np-album", album, album_id, fg))
-                    .when_some(year, |d, y| {
-                        d.child(dot()).child(selectable("np-year", y).flex_none())
-                    })
+                d.child(dot()).child(album).when_some(year, |d, y| {
+                    d.child(dot()).child(selectable("np-year", y).flex_none())
+                })
             });
 
         // A like pops the heart, as the bar's does (D28).

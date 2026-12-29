@@ -64,7 +64,8 @@ impl Item {
 }
 
 pub(super) struct Bell {
-    open: bool,
+    /// The bell whose card is open, by its id.
+    open: Option<&'static str>,
     items: Vec<Item>,
     /// Every kept notice at or before this is read.
     read_at: i64,
@@ -221,7 +222,7 @@ pub(super) fn init(state: &AppState, library: &Entity<crate::model::Library>, cx
     }
     let demo = cfg!(debug_assertions) && std::env::var_os("TOPIFY_BELL_DEMO").is_some();
     let mut bell = Bell {
-        open: false,
+        open: None,
         items,
         read_at,
         update_seen,
@@ -339,7 +340,7 @@ fn releases(cx: &mut App) {
             let found = chrono::Utc::now().timestamp().max(b.read_at + 1);
             if compare(&mut b.seen, &mut b.items, &subs, &known, found) {
                 // Arriving in the open card: their dots, as the ones it opened with.
-                if b.open {
+                if b.open.is_some() {
                     let new: Vec<String> =
                         b.items.iter().filter(|i| i.at() == found).map(Item::key).collect();
                     b.lit.extend(new);
@@ -389,7 +390,7 @@ fn compare(
     changed
 }
 
-fn set_open(open: bool, cx: &mut App) {
+fn set_open(open: Option<&'static str>, cx: &mut App) {
     let up = offered(cx);
     let failed = failing(cx);
     let bell = model(cx);
@@ -398,7 +399,7 @@ fn set_open(open: bool, cx: &mut App) {
     }
     bell.update(cx, |b, cx| {
         b.open = open;
-        if open {
+        if open.is_some() {
             b.opened = Some(Instant::now());
             b.lit = b.unread(up.as_ref());
             if failed.is_some() && b.backup_seen != failed {
@@ -464,18 +465,21 @@ fn leave(keys: Vec<String>, all: bool, cx: &mut App) {
     .detach();
 }
 
-/// The bell and the card it opens, with the unread count over its corner. The view drawing it
-/// observes `model(cx)`.
-pub(super) fn button_with_card(window: &mut Window, cx: &mut App) -> impl IntoElement {
+/// The bell's button and card, here and in the card's own state.
+const TITLE: &str = "title-bell";
+
+/// The bell in the top bar and the card it opens, hanging by `anchor`, with the unread count over
+/// its corner. The view drawing it observes `model(cx)`.
+pub(super) fn title_button(anchor: Anchor, window: &mut Window, cx: &mut App) -> impl IntoElement {
     let bell = model(cx);
     let (count, open) = {
         let b = bell.read(cx);
         let failed = failing(cx);
         let unseen = failed.is_some() && b.backup_seen != failed;
-        (b.unread(offered(cx).as_ref()).len() + usize::from(unseen), b.open)
+        (b.unread(offered(cx).as_ref()).len() + usize::from(unseen), b.open == Some(TITLE))
     };
     let shown = motion::follow(
-        "bell-count",
+        motion::key(TITLE, "count"),
         count > 0,
         motion::fast(cx),
         motion::enter(cx),
@@ -483,7 +487,7 @@ pub(super) fn button_with_card(window: &mut Window, cx: &mut App) -> impl IntoEl
         window,
         cx,
     );
-    let trigger = button("home-bell")
+    let trigger = button(TITLE)
         .custom(super::widgets::ghost(cx.theme().muted_foreground, cx))
         .rounded(px(20.))
         .icon(Icon::new(Hi("Notification01Icon")))
@@ -514,10 +518,10 @@ pub(super) fn button_with_card(window: &mut Window, cx: &mut App) -> impl IntoEl
         .relative()
         .flex_none()
         .child(
-            Popover::new("home-bell-card")
-                .anchor(Anchor::TopRight)
+            Popover::new(motion::key(TITLE, "card"))
+                .anchor(anchor)
                 .open(open)
-                .on_open_change(|open, _, cx| set_open(*open, cx))
+                .on_open_change(move |open, _, cx| set_open(open.then_some(TITLE), cx))
                 .trigger(trigger)
                 .w(px(PANEL_W))
                 .p_0()
@@ -882,7 +886,7 @@ fn row(
             .child(side)
             .when_some(go, |d, go| {
                 d.cursor_pointer().on_click(move |_, _, cx| {
-                    set_open(false, cx);
+                    set_open(None, cx);
                     go(cx);
                 })
             });
@@ -997,7 +1001,7 @@ mod tests {
     #[test]
     fn cleared_notices_stay_cleared() {
         let mut b = Bell {
-            open: true,
+            open: Some(TITLE),
             items: vec![
                 Item::Updated { version: "2.0.0".into(), at: 2 },
                 Item::Release { artist: "A".into(), item: release("r1"), at: 1 },

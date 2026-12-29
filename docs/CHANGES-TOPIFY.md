@@ -9,6 +9,8 @@
 - Team and leaderboard pages, in the app and on the website.
 - Icons: the whole app uses Lucide instead of Hugeicons, with the same icons in the same places; the 15-second skip icons and the follow icon on an artist card are kept.
 - Sync server: Topify runs its own relay at `wss://sync.topify.kreskon.com/ws` (`crates/sync-server`) instead of sync.limusic.app; Listen Together and the device link default to it, and a custom server can still be set. Room links are `topify://listen?room=CODE&server=host` (no server on the default), as in Topify for Android, with no web page in between.
+- The top bar comes short (logo, back and forward; the bell, Listen Together and the account); the other icons can be added to it. The docked player bar of Limusic 2.1 has no switch: Topify's bar is always docked.
+- Limusic's bots that comment on issues, and its pull request template.
 
 # Upstream fixes
 

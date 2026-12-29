@@ -33,7 +33,7 @@ use super::widgets::{
 };
 use super::{cards, motion, rating, room, skeleton, toast};
 use crate::i18n::{t, tf};
-use crate::model::{hidden, Library, LOCAL_MUSIC, YOUR_SONGS, YOUR_UPLOADS};
+use crate::model::{hidden, rest, Library, LOCAL_MUSIC, YOUR_SONGS, YOUR_UPLOADS};
 use crate::theme;
 
 /// YouTube's own Library ▸ Songs (despite the name) and Uploads ▸ Songs. Both browse like a
@@ -898,10 +898,18 @@ impl LibraryPage {
     fn source(&self) -> Source {
         match self.tab {
             Tab::Local => (self.local.songs.clone(), None, LOCAL_MUSIC.into(), None),
-            Tab::Uploads => {
-                (self.uploads.items.clone(), None, YOUR_UPLOADS.into(), self.uploads.more.clone())
-            }
-            _ => (self.songs.items.clone(), None, YOUR_SONGS.into(), self.songs.more.clone()),
+            Tab::Uploads => (
+                self.uploads.items.clone(),
+                None,
+                YOUR_UPLOADS.into(),
+                rest(self.uploads.more.clone(), None),
+            ),
+            _ => (
+                self.songs.items.clone(),
+                None,
+                YOUR_SONGS.into(),
+                rest(self.songs.more.clone(), None),
+            ),
         }
     }
 
@@ -1049,6 +1057,8 @@ impl LibraryPage {
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
+                    .gap_3()
                     .items_center()
                     .gap_2()
                     .child(
@@ -1849,7 +1859,7 @@ impl BandWash {
         let bg = cx.theme().background.to_rgb();
         // In steps: it is stretched over the band, and its blur hides the rest.
         let width =
-            ((f32::from(window.viewport_size().width) - super::sidebar::width(window) - 48.)
+            ((f32::from(super::page_size(window).width) - super::sidebar::width(window) - 48.)
                 / 128.)
                 .round()
                 .max(4.)
@@ -1920,7 +1930,11 @@ pub(super) fn filter_tracks(items: &[SongItem], q: &str) -> Vec<usize> {
 /// the title is the query, starts with it, holds it, then a match only elsewhere. Stable, so equal
 /// ranks keep library order. An empty query lets everything through. `text` gives an item's
 /// lowercased title and everything worth matching.
-fn ranked<T: Clone>(items: &[T], q: &str, text: impl Fn(&T) -> (String, String)) -> Vec<T> {
+pub(super) fn ranked<T: Clone, S: AsRef<str>>(
+    items: &[T],
+    q: &str,
+    text: impl Fn(&T) -> (S, S),
+) -> Vec<T> {
     if q.is_empty() {
         return items.to_vec();
     }
@@ -1929,6 +1943,7 @@ fn ranked<T: Clone>(items: &[T], q: &str, text: impl Fn(&T) -> (String, String))
         .iter()
         .filter_map(|item| {
             let (name, hay) = text(item);
+            let (name, hay) = (name.as_ref(), hay.as_ref());
             terms.iter().all(|w| hay.contains(w)).then(|| {
                 let rank = if name == q {
                     0

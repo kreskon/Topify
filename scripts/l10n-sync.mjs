@@ -53,7 +53,9 @@ import { parseArgs } from 'node:util';
 import { SUBJECT, findBases } from './l10n-bases.mjs';
 import { mergeLocaleText, parseSkips, skipsFor } from './l10n-merge.mjs';
 
-const LOCALES = 'ui/src/lib/locales';
+const LOCALES = 'locales';
+// Where the catalogs lay before Limusic 2.1; the past bases still have them there.
+const OLD_LOCALES = 'ui/src/lib/locales';
 const SOURCE = 'en.json';
 // Weblate's language codes (es, pt_BR, zh_Hans). A name read from upstream's tree goes into paths
 // and messages, so anything else is not taken for a catalog.
@@ -78,12 +80,13 @@ const safeName = (name) => name.replace(/[^\p{L}\p{M}\p{N} ._'-]/gu, '').replace
 
 /** The catalogs at `rev` as file name -> blob SHA, and the `.json` names that are not catalogs. */
 function catalogsAt(rev) {
+	const at = [LOCALES, OLD_LOCALES].find((dir) => git('ls-tree', rev, '--', `${dir}/`) !== '') ?? LOCALES;
 	const blobs = new Map();
 	const odd = [];
-	for (const line of git('ls-tree', rev, '--', `${LOCALES}/`).split('\n')) {
+	for (const line of git('ls-tree', rev, '--', `${at}/`).split('\n')) {
 		const m = /^\d+ blob ([0-9a-f]{40})\t(.*)$/.exec(line);
 		if (!m || !m[2].endsWith('.json')) continue;
-		const name = m[2].slice(LOCALES.length + 1);
+		const name = m[2].slice(at.length + 1);
 		if (CATALOG.test(name)) blobs.set(name, m[1]);
 		else odd.push(name);
 	}
@@ -114,7 +117,7 @@ function rebranded(sets) {
 
 /** Who changed `file` upstream between the two commits, newest first, each once. */
 function authors(file, from, to) {
-	const names = git('log', '--format=%an', `${from}..${to}`, '--', `${LOCALES}/${file}`).split('\n');
+	const names = git('log', '--format=%an', `${from}..${to}`, '--', `${LOCALES}/${file}`, `${OLD_LOCALES}/${file}`).split('\n');
 	return [...new Set(names.map(safeName).filter(Boolean))];
 }
 

@@ -19,9 +19,11 @@ mod bell;
 mod cards;
 pub mod carry;
 mod changelog;
+mod chapters;
 mod columns;
 mod comments;
 mod covers;
+mod customize;
 mod detail;
 mod devices;
 mod effects;
@@ -35,9 +37,11 @@ mod home;
 mod hotkeys;
 mod hover;
 mod import;
+mod invite;
 mod karaoke;
 mod keys;
 mod library;
+mod linked;
 mod lyrics;
 mod mini;
 pub mod motion;
@@ -66,6 +70,7 @@ mod sleep;
 mod sort;
 mod stats;
 mod suggest;
+mod takeout;
 mod theater;
 mod toast;
 mod together;
@@ -73,6 +78,7 @@ mod topbar;
 mod tracks;
 mod updates;
 mod video;
+mod wallpaper;
 mod wave;
 mod widgets;
 mod zoom;
@@ -107,6 +113,18 @@ pub use search::SearchPage;
 use stats::StatsPage;
 use widgets::*;
 
+/// The room the page has. Where the app draws its own frame (KDE, GNOME) `viewport_size()` also
+/// counts the clear margin its shadow is drawn in, 20 px a side, which nothing may be laid out in
+/// (#1075). The mini player's window has no such frame and reads the viewport.
+pub(crate) fn page_size(window: &Window) -> gpui::Size<gpui::Pixels> {
+    let vp = window.viewport_size();
+    if window.client_inset().is_none() {
+        return vp;
+    }
+    let edge = gpui_component::window_paddings(window);
+    gpui::size(vp.width - edge.left - edge.right, vp.height - edge.top - edge.bottom)
+}
+
 pub fn open(state: Arc<AppState>, mut rx: UnboundedReceiver<Msg>, cx: &mut App) -> bool {
     // What happened before the window listened, then only what changes after: drop the events
     // already queued, since the snapshot is at least as new as each of them. A link handed in
@@ -130,6 +148,7 @@ pub fn open(state: Arc<AppState>, mut rx: UnboundedReceiver<Msg>, cx: &mut App) 
     });
     library.update(cx, |l, cx| l.load(&state, cx));
 
+    wallpaper::init(&state, cx);
     crate::theme::apply_saved(&state.db, cx);
     let nav = nav::new_nav(cx);
     let panels = cx.new(|_| Panels::load(&state.db));
@@ -138,7 +157,9 @@ pub fn open(state: Arc<AppState>, mut rx: UnboundedReceiver<Msg>, cx: &mut App) 
     cx.set_global(Ui {
         state: state.clone(),
         playback: playback.clone(),
+        queue: queue.clone(),
         library: library.clone(),
+        lyrics: lyrics.clone(),
         nav,
         panels,
         hover,
@@ -148,9 +169,11 @@ pub fn open(state: Arc<AppState>, mut rx: UnboundedReceiver<Msg>, cx: &mut App) 
     let account = account::init(cx);
     together::init(cx);
     devices::init(cx);
+    linked::init(cx);
     sleep::init(cx);
     output::init(&state, cx);
     episode::init(&state, cx);
+    chapters::init(&playback, cx);
     equalizer::init(cx);
     karaoke::init(&state, cx);
     topbar::init(&state, cx);
@@ -160,6 +183,7 @@ pub fn open(state: Arc<AppState>, mut rx: UnboundedReceiver<Msg>, cx: &mut App) 
     shortcuts::init(&state, cx);
     folders::init(&state, cx);
     hotkeys::init(&state, cx);
+    keys::load(&state, cx);
     zoom::init(cx);
 
     let models = Models {
@@ -246,7 +270,7 @@ pub fn open(state: Arc<AppState>, mut rx: UnboundedReceiver<Msg>, cx: &mut App) 
                     // machine says so too.
                     match (name.as_str(), v["message"].as_str()) {
                         ("playback-error" | "cover-error", Some(m)) => toast::error(cx, m),
-                        ("playback-notice", Some(m)) => toast::info(cx, m.to_owned()),
+                        ("playback-notice", Some(m)) => toast::notice(cx, m),
                         _ => {}
                     }
                     // Someone signed in, out or switched: the library, the likes and every page are
@@ -274,6 +298,7 @@ pub fn open(state: Arc<AppState>, mut rx: UnboundedReceiver<Msg>, cx: &mut App) 
                     settings::scrobbling_event(&name, &v, cx);
                     together::on_event(&name, &v, cx);
                     devices::on_event(&name, &v, cx);
+                    linked::on_event(&name, &v, cx);
                     sleep::on_event(&name, &v, cx);
                     output::on_event(&name, cx);
                     karaoke::on_event(&name, &v, cx);
@@ -581,7 +606,7 @@ pub(super) fn open_backup_settings(cx: &mut App) {
         if let Some(w) = cx.active_window() {
             let _ = w.update(cx, |_, window, cx| {
                 let land = Some("settings.data.auto_backup".into());
-                open_settings_on(settings::Tab::Data, land, window, cx)
+                open_settings_on(settings::Tab::Data, land, window, cx);
             });
         }
     });
@@ -589,12 +614,19 @@ pub(super) fn open_backup_settings(cx: &mut App) {
 
 /// Settings on one of its tabs (the titlebar's Discord and Last.fm menus).
 fn open_settings_at(tab: settings::Tab, window: &mut Window, cx: &mut App) {
-    open_settings_on(tab, None, window, cx)
+    open_settings_on(tab, None, window, cx);
 }
 
 /// Settings on Playback, scrolled to karaoke and lit (`openKaraokeSettings`).
 pub(super) fn open_karaoke_settings(window: &mut Window, cx: &mut App) {
-    open_settings_on(settings::Tab::Playback, Some(settings::KARAOKE.into()), window, cx)
+    open_settings_on(settings::Tab::Playback, Some(settings::KARAOKE.into()), window, cx);
+}
+
+/// Settings on Scrobbling with `song`'s own edit open: its menu's Edit scrobble (#404).
+pub(super) fn open_scrobble_edit(song: innertube::SongItem, window: &mut Window, cx: &mut App) {
+    if let Some(s) = open_settings_on(settings::Tab::Scrobbling, None, window, cx) {
+        s.update(cx, |s, cx| s.edit_scrobble(song, window, cx));
+    }
 }
 
 /// Settings on `tab`, scrolled to the row whose title key is `land`, as a search hit lands.
@@ -603,22 +635,9 @@ fn open_settings_on(
     land: Option<SharedString>,
     window: &mut Window,
     cx: &mut App,
-) {
-    let shell = cx.try_global::<Main>().and_then(|m| m._shell.as_ref()).map(|(s, _)| s.clone());
-    if let Some(shell) = shell {
-        shell.update(cx, |s, cx| s.open_settings(tab, land, window, cx));
-    }
-}
-
-/// Customize sidebar from Settings, which closes: it would cover the sidebar the changes show in.
-pub(super) fn customize_sidebar(window: &mut Window, cx: &mut App) {
-    use gpui_component::WindowExt as _;
-    let shell = cx.try_global::<Main>().and_then(|m| m._shell.as_ref()).map(|(s, _)| s.clone());
-    if let Some(shell) = shell {
-        let sidebar = shell.read(cx).sidebar.clone();
-        window.close_dialog(cx);
-        sidebar::customize::open(sidebar, window, cx);
-    }
+) -> Option<Entity<settings::Settings>> {
+    let shell = cx.try_global::<Main>().and_then(|m| m._shell.as_ref()).map(|(s, _)| s.clone())?;
+    Some(shell.update(cx, |s, cx| s.open_settings(tab, land, window, cx)))
 }
 
 /// The engine's state as the window sees it, kept current by the event pump in [`open`].
@@ -958,6 +977,16 @@ pub struct Shell {
     _subs: Vec<Subscription>,
 }
 
+/// Files dropped anywhere in the window: a Topify backup opens its restore, another scrobbler's
+/// export Settings on it; the Spotify export, one of its files or a CSV opens the import
+/// (`handleImportDrop`). A view that takes files of its own passes on the rest: GPUI ends the drag at
+/// the first view that listens, even one that refuses it.
+fn files_dropped(paths: &gpui::ExternalPaths, window: &mut Window, cx: &mut App) {
+    if !backup::dropped(paths, window, cx) {
+        settings::scrobble_dropped(paths, window, cx, import::dropped)
+    }
+}
+
 impl Shell {
     /// Search picked in the sidebar: its field takes the cursor.
     fn focus_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1169,9 +1198,8 @@ impl Shell {
             }
         }));
         subs.push(cx.observe(&models.library, |_, _, cx| cx.notify()));
-        // Discord coming and going, Last.fm connected or not: the titlebar's status buttons.
-        subs.push(cx.observe(&bell::model(cx), |_, _, cx| cx.notify()));
-        subs.push(cx.observe_global::<topbar::Status>(|_, cx| cx.notify()));
+        // What the titlebar holds, and what of it is on.
+        subs.extend(topbar::watch(&models, cx));
         // What plays, for every card's mark: a new song, or a play from another playlist.
         mark_now(&models.playback, &models.queue, cx);
         let q = models.queue.clone();
@@ -1285,6 +1313,24 @@ impl Shell {
         }
     }
 
+    /// Escape on a page in select mode leaves it. Whether it did.
+    fn stop_selecting(&mut self, cx: &mut Context<Self>) -> bool {
+        fn leave<P: select::Picking>(page: &Entity<P>, cx: &mut App) -> bool {
+            page.update(cx, |p, cx| {
+                let up = p.bar_up();
+                if up {
+                    p.set_selecting(false, cx);
+                }
+                up
+            })
+        }
+        match (&self.nav.read(cx).page, &self.detail) {
+            (Page::Search, _) => leave(&self.search, cx),
+            (Page::Album(_) | Page::Playlist(_), Some(d)) => leave(d, cx),
+            _ => false,
+        }
+    }
+
     /// The page `nav` points at: an album, artist or playlist page is made for it (and fetched).
     fn show_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let layer = cx.global::<Ui>().hover.clone();
@@ -1368,7 +1414,7 @@ impl Shell {
         land: Option<SharedString>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> Entity<settings::Settings> {
         use gpui_component::WindowExt as _;
         let view = self.settings_view(window, cx);
         view.update(cx, |s, cx| s.show(tab, land, window, cx));
@@ -1379,6 +1425,7 @@ impl Shell {
         let focus = view.read(cx).focus.clone();
         nav::go(Page::Settings, cx);
         focus.focus(window, cx);
+        view
     }
 
     /// Make every view again, for a new language: strings stored when a view was made (input
@@ -1457,21 +1504,17 @@ impl Shell {
 
     /// The window's root: its focus, keys and the mouse's back and forward buttons.
     fn root(&self, bg: gpui::Hsla, fg: gpui::Hsla, cx: &mut Context<Self>) -> gpui::Div {
+        // The kit's root under this one paints the page's colour already, over the whole window.
+        let own = gpui::Background::from(bg) != cx.theme().tokens.background.into();
         div()
             .size_full()
             .relative()
             .flex()
             .flex_col()
-            .bg(bg)
+            .when(own, |d| d.bg(bg))
             .text_color(fg)
             .track_focus(&self.focus)
-            // A Topify backup dropped anywhere opens its restore; the Spotify export, one of its
-            // files or a CSV opens the import (`handleImportDrop`).
-            .on_drop(|paths: &gpui::ExternalPaths, window, cx| {
-                if !backup::dropped(paths, window, cx) {
-                    import::dropped(paths, window, cx)
-                }
-            })
+            .on_drop(files_dropped)
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
                 let key = ev.keystroke.key.as_str();
                 let alt = ev.keystroke.modifiers.alt;
@@ -1501,7 +1544,7 @@ impl Shell {
                         }
                         stepped
                     });
-                    if stepped {
+                    if stepped || this.stop_selecting(cx) {
                         cx.stop_propagation();
                     }
                 } else if (key == "left" && alt && nav::back(cx))
@@ -1667,6 +1710,8 @@ impl Render for Shell {
         let rise = if still { 0. } else { 8. * (1. - arrive) };
         let np = motion::follow("np", player, motion::slow(cx), enter.clone(), false, window, cx);
         // Untabbed, open side panels take their width off the view from `lg` up.
+        // Material You's panels have round corners: there it runs on under the first one's, or the
+        // page's plain colour shows in them (#1001).
         let np_inset = now::inset(self.panels.read(cx), window);
         // Enlarged lyrics take the page's plate, and the page is not drawn under them.
         let words = motion::follow(
@@ -1682,12 +1727,15 @@ impl Render for Shell {
         let np_view = (np > 0.)
             .then(|| now::view(&self.now, &self.np_column, &self.room, &self.panels, window, cx));
         self.video(np, false, window, cx);
-        // An album's or playlist's selection bar and its way back to the playing row, above the hover
-        // layer like Home's way up.
+        // The selection bar of an album, a playlist or the search, and a list's way back to its
+        // playing row, above the hover layer like Home's way up.
         let (select_bar, now_pill) = match (&page, &self.detail) {
             (Page::Album(_) | Page::Playlist(_), Some(d)) => {
                 let d = d.read(cx);
-                (Some(d.select_bar.clone()), Some(d.now_pill.clone()))
+                (Some(AnyView::from(d.select_bar.clone())), Some(d.now_pill.clone()))
+            }
+            (Page::Search, _) => {
+                (Some(AnyView::from(self.search.read(cx).select_bar.clone())), None)
             }
             _ => (None, None),
         };
@@ -1743,7 +1791,7 @@ impl Render for Shell {
 
         // The plate at the right slides 32px in as it fades (`fly x: 32`), and back out with what
         // it last held.
-        let w = f32::from(window.viewport_size().width);
+        let w = f32::from(crate::ui::page_size(window).width);
         let side = frame::side(self.panels.read(cx), playing, w);
         let last = window.use_keyed_state("side-last", cx, |_, _| frame::Side::Queue);
         if let Some(s) = side {

@@ -43,9 +43,9 @@ pub(in crate::ui) fn has_card(l: &NowLyrics, pb: &Playback) -> bool {
 }
 
 /// The line being sung, and the one the card shows it by: half a second ahead, as in the lyrics.
-fn places_in(l: &NowLyrics, pb: &Playback) -> (isize, isize) {
+fn places_in(l: &NowLyrics, pb: &Playback, cx: &App) -> (isize, isize) {
     synced(l, pb).map_or((-1, -1), |ly| {
-        let ms = pb.song_secs() * 1000. - ly.offset_ms as f64;
+        let ms = pb.song_secs() * 1000. - late(ly, pb, cx) as f64;
         (line_at(&ly.lines, ms), line_at(&ly.lines, ms + LEAD))
     })
 }
@@ -54,7 +54,7 @@ impl CardLyrics {
     pub(in crate::ui) fn new(models: &Models, cx: &mut Context<Self>) -> Self {
         let follow = |this: &mut Self, cx: &mut Context<Self>| {
             let pb = this.playback.read(cx);
-            let (at, to) = places_in(this.lyrics.read(cx), pb);
+            let (at, to) = places_in(this.lyrics.read(cx), pb, cx);
             if (at, to, pb.playing) != this.drawn {
                 cx.notify();
             }
@@ -107,15 +107,17 @@ impl Render for CardLyrics {
         let pb = self.playback.read(cx);
         let (playing, speed, secs) = (pb.playing, pb.speed, pb.song_secs());
         let l = self.lyrics.read(cx);
-        let (active, to) = places_in(l, pb);
+        let (active, to) = places_in(l, pb, cx);
         let ly = l.lyrics.clone().filter(|_| has_card(l, pb));
+        let offset_ms = ly.as_ref().map_or(0, |ly| late(ly, pb, cx));
         self.drawn = (active, to, playing);
         let Some(ly) = ly else {
             (self.laid_out, self.wake) = (None, None);
             self.runs.clear();
             return body;
         };
-        let ink = ink(window, cx);
+        let prefs = cx.try_global::<Prefs>().copied().unwrap_or_default();
+        let ink = ink(&prefs, window, cx);
         let (fg, muted) = (cx.theme().foreground, cx.theme().muted_foreground);
         if !ly.synced {
             // Nothing says where the song is: the first lines, as many as fit.
@@ -127,11 +129,9 @@ impl Render for CardLyrics {
                     .child(t.to_owned())
             }));
         }
-        let ms = secs * 1000. - ly.offset_ms as f64;
-        let prefs = cx.try_global::<Prefs>().copied().unwrap_or_default();
-        let whole = prefs.fill == Fill::Line;
+        let ms = secs * 1000. - offset_ms as f64;
         let guessed = match &self.guessed {
-            _ if whole || !prefs.guess => Rc::default(),
+            _ if !guesses(&prefs) => Rc::default(),
             Some((of, g)) if Arc::ptr_eq(of, &ly) => g.clone(),
             _ => {
                 let g = Rc::new(guess(&ly.lines));
@@ -139,8 +139,6 @@ impl Render for CardLyrics {
                 g
             }
         };
-        let (fade_word, fade_guess) =
-            (fade_for(prefs.fill, false, cx), fade_for(prefs.fill, true, cx));
 
         // Each line's place in the card at rest, from the last frame: what glides is inside them.
         let laid = self.laid_out.as_ref().is_some_and(|of| Arc::ptr_eq(of, &ly));
@@ -199,16 +197,19 @@ impl Render for CardLyrics {
             let words = if lead.is_empty() { all.iter().collect() } else { lead };
             let content = if !words.is_empty() {
                 // The line before keeps its run while a held note's glow lets go.
-                let glow = (i == active || i == active - 1) && !whole;
-                let part = Part {
-                    key: (ix, 0),
-                    offset_ms: ly.offset_ms,
-                    sung: i == active && !whole,
-                    glow,
-                    weight: FontWeight::BOLD,
-                    fade: if own.is_none() { fade_guess } else { fade_word },
+                let at = Moment {
+                    ms,
+                    offset_ms,
+                    active: i == active,
+                    glow: i == active || i == active - 1,
+                    guessed: own.is_none(),
+                    prefs,
+                    was: None,
+                    ink: &ink,
                 };
-                swept(&mut self.runs, &self.playback, &words, ms, part, &ink, &mut used, cx)
+                let (runs, both) = (&mut self.runs, (&words[..], &words[..]));
+                let bold = FontWeight::BOLD;
+                swept(runs, &self.playback, (ix, 0), both, text, bold, &at, &mut used, cx)
             } else if text.is_empty() || text == "♪" {
                 let since = (i == active).then(|| ms - line.time_ms.unwrap_or(0) as f64);
                 if since.is_some() && playing && !ink.still {

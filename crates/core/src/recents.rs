@@ -30,7 +30,7 @@ fn parsed(stored: Option<&str>) -> Vec<BrowseItem> {
 /// Notes that a play started from `item`, an album or a playlist. Reads and writes the list under
 /// its one lock: a note that read before a delete could otherwise write the deleted card back.
 pub fn note(db: &Db, item: &BrowseItem) {
-    if !matches!(item.kind, "album" | "playlist") || item.id.is_empty() {
+    if !matches!(item.kind, "album" | "playlist") || item.id.is_empty() || db.private_session() {
         return;
     }
     let kept =
@@ -235,6 +235,18 @@ mod tests {
         assert_eq!(crate::saved::list(&db)[0].thumbnail.as_deref(), Some("https://fresh"));
         assert_eq!(crate::shortcuts::list(&db)[0].thumbnail.as_deref(), Some("https://fresh"));
         assert_eq!(ids(&lapsing(&db)), ["VLpinned"]);
+    }
+
+    #[test]
+    fn a_private_session_leaves_no_recent() {
+        let db = db();
+        note(&db, &card("album", "a"));
+        db.set_setting(crate::db::PRIVATE_KEY, "true");
+        note(&db, &card("album", "b"));
+        assert_eq!(list(&db).len(), 1, "played while it was on");
+        db.set_setting(crate::db::PRIVATE_KEY, "false");
+        note(&db, &card("album", "b"));
+        assert_eq!(list(&db).len(), 2);
     }
 
     #[test]

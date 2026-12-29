@@ -84,6 +84,11 @@ pub enum ResolveError {
     /// (issue #292).
     #[error("YouTube would not serve {0} without an account. Sign in from the account menu.")]
     SignInRequired(String),
+    /// Every client refused it and YouTube Music is not offered where the connection comes out: a
+    /// country without it, or a VPN that ends in one. Only the likely reason, so the words say
+    /// "may". Not an outage: the clients that are not YouTube Music's own still play most songs.
+    #[error("{NOT_OFFERED} ({0})")]
+    NotOffered(String),
     /// A local file that was in the library but is no longer on disk (context: local.rs).
     #[error("this file is no longer on your disk: {0}")]
     LocalMissing(String),
@@ -102,6 +107,10 @@ pub enum ResolveError {
     #[error("YouTube's audio servers did not answer. Check your connection, VPN or firewall, then press play ({0})")]
     StreamSilent(String),
 }
+
+/// How an error says that YouTube Music is not offered where the connection comes out. The window
+/// looks for these words and shows its own, in the listener's language.
+pub const NOT_OFFERED: &str = "YouTube Music may not be offered where you are connecting from";
 
 impl ResolveError {
     /// Would every other track in the queue fail this way too? A caller deciding whether to skip
@@ -161,7 +170,8 @@ pub struct Orchestrator {
     /// `web_remix_failed`; see [`mark_video_failed`](Self::mark_video_failed).
     video_failed: std::sync::Mutex<HashMap<String, Instant>>,
     /// videoId → when every host behind its stream URLs stayed silent. Emptied by the first host
-    /// that answers for any song, so two entries mean it is not about one song's server.
+    /// that answers for any song, so two entries mean it is not about one song's server. Same TTL
+    /// as `web_remix_failed`: songs since then played from the URL cache without a probe.
     silent: std::sync::Mutex<HashMap<String, Instant>>,
 }
 
@@ -267,9 +277,25 @@ impl Orchestrator {
         quality: AudioQuality,
         disabled: &HashSet<String>,
     ) -> Result<PlaybackData, ResolveError> {
+        let started = crate::db::now_secs();
         match self.resolve_as(video_id, is_upload, quality, disabled, true).await {
             Err(ResolveError::StreamsUnreachable(id)) if self.first_silent(video_id) => {
                 Err(ResolveError::StreamSilent(id))
+            }
+            // A plain refusal may have a reason that is not the song's. Silence, a sign-in and an
+            // upload have their own words, and so does a bot check.
+            Err(ResolveError::AllClientsFailed(id))
+                if BOT_CHECK_AT.load(std::sync::atomic::Ordering::Relaxed) < started =>
+            {
+                let offered = match self.clients.get(MAIN_CLIENT) {
+                    Some(main) => self.it.music_offered(main).await,
+                    None => None,
+                };
+                Err(if offered == Some(false) {
+                    ResolveError::NotOffered(id)
+                } else {
+                    ResolveError::AllClientsFailed(id)
+                })
             }
             resolved => resolved,
         }
@@ -1098,7 +1124,9 @@ impl Orchestrator {
 
     /// A live playlist is text with no length, so the ranged probe above has nothing to ask for:
     /// a plain GET within the same budget says whether the manifest host honours this client, and
-    /// its body is what the rendition is picked from. `Err` is never `Passed`.
+    /// its body is what the rendition is picked from. `Err` is never `Passed`. Its answer does not
+    /// count as [`streams_answered`](Self::streams_answered): the segments sit on other hosts, and a
+    /// network that blocks only those would have the queue skip song after song.
     async fn fetch_manifest(
         &self,
         url: &str,

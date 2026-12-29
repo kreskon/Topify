@@ -30,6 +30,9 @@ fn drop_obsolete_settings(conn: &Connection) {
     }
 }
 
+/// The private session's switch, `"true"` or `"false"`.
+pub(crate) const PRIVATE_KEY: &str = "private_session";
+
 pub struct Db(Mutex<Connection>);
 
 /// The stored-account key (multi-account support): a stable per-Google-account identifier derived
@@ -207,6 +210,12 @@ impl Db {
                 video_id   TEXT PRIMARY KEY,
                 lyrics     TEXT,
                 fetched_at INTEGER NOT NULL
+            );
+            -- Translated lyrics by a hash of their words, the language and the translator
+            -- (`lyrics::translate`): a JSON list with one string for each different line.
+            CREATE TABLE IF NOT EXISTS lyrics_translations (
+                key   TEXT PRIMARY KEY,
+                lines TEXT NOT NULL
             );
             -- Listening history (#396): one row per play, kept for good. Like `local_playlists`
             -- this is the user's own data, not a cache. `secs` is how long the song was actually
@@ -515,6 +524,12 @@ impl Db {
         let _ = self.try_set_setting(key, value);
     }
 
+    /// Private session (D202): while it is on, what plays is kept nowhere and told to no one. Not in
+    /// a backup, or restoring one could turn it on unseen.
+    pub fn private_session(&self) -> bool {
+        self.get_setting(PRIVATE_KEY).as_deref() == Some("true")
+    }
+
     pub fn try_get_setting(&self, key: &str) -> rusqlite::Result<Option<String>> {
         let conn = self.0.lock().unwrap();
         conn.query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| r.get(0)).optional()
@@ -644,6 +659,16 @@ impl Db {
         tx.commit()
     }
 
+    /// Name the Google account on the selected identity, for one saved before it carried the id.
+    pub fn set_google_id(&self, google_id: &str) {
+        let conn = self.0.lock().unwrap();
+        let _ = conn.execute(
+            "UPDATE settings SET value = json_set(value, '$.google_id', ?1) \
+             WHERE key = 'selected_identity_json' AND json_valid(value)",
+            [google_id],
+        );
+    }
+
     pub fn clear_auth_identity(&self) -> rusqlite::Result<()> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
@@ -663,33 +688,40 @@ impl Db {
     /// The id follows the SAPISID, which Google mints anew on every fresh sign-in, so signing back
     /// into an expired account arrives under a new id (#801). Any other row with the same email is
     /// that account's dead session: it is replaced, and its place in the list is kept.
+    ///
+    /// YouTube leaves the email out for some accounts (#1062), so a row on this Google account's
+    /// own channel counts too: there `data_sync_id` is the Google account's id. Never compare two
+    /// rows' `data_sync_id`: on a brand channel it is the page, which two accounts can share.
     pub fn upsert_account(&self, account: &StoredAccount) -> rusqlite::Result<()> {
-        let email = account
-            .account_json
-            .as_deref()
-            .and_then(|json| serde_json::from_str::<serde_json::Value>(json).ok())
-            .and_then(|info| info.get("email")?.as_str().map(str::to_owned))
-            .filter(|email| !email.is_empty());
+        let field = |json: &Option<String>, key: &str| {
+            serde_json::from_str::<serde_json::Value>(json.as_deref()?)
+                .ok()?
+                .get(key)?
+                .as_str()
+                .filter(|value| !value.is_empty())
+                .map(str::to_owned)
+        };
+        // An absent one is NULL below, which matches no row.
+        let email = field(&account.account_json, "email");
+        let google_id = field(&account.selected_identity_json, "google_id");
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         let mut added_at = account.added_at;
-        if let Some(email) = &email {
-            const SAME: &str = "id <> ?1 AND json_valid(account_json) \
-                 AND lower(json_extract(account_json, '$.email')) = lower(?2)";
-            let older: Option<i64> = tx.query_row(
-                &format!("SELECT MIN(added_at) FROM accounts WHERE {SAME}"),
-                [&account.id, email],
-                |r| r.get(0),
+        const SAME: &str = "id <> ?1 AND (data_sync_id = ?3 OR (json_valid(account_json) \
+             AND lower(json_extract(account_json, '$.email')) = lower(?2)))";
+        let same = rusqlite::params![account.id, email, google_id];
+        let older: Option<i64> =
+            tx.query_row(&format!("SELECT MIN(added_at) FROM accounts WHERE {SAME}"), same, |r| {
+                r.get(0)
+            })?;
+        if let Some(older) = older {
+            added_at = added_at.min(older);
+            tx.execute(&format!("DELETE FROM accounts WHERE {SAME}"), same)?;
+            // The surviving row may predate the stale one (an earlier upsert), so move it up.
+            tx.execute(
+                "UPDATE accounts SET added_at = MIN(added_at, ?2) WHERE id = ?1",
+                rusqlite::params![account.id, older],
             )?;
-            if let Some(older) = older {
-                added_at = added_at.min(older);
-                tx.execute(&format!("DELETE FROM accounts WHERE {SAME}"), [&account.id, email])?;
-                // The surviving row may predate the stale one (an earlier upsert), so move it up.
-                tx.execute(
-                    "UPDATE accounts SET added_at = MIN(added_at, ?2) WHERE id = ?1",
-                    rusqlite::params![account.id, older],
-                )?;
-            }
         }
         tx.execute(
             "INSERT INTO accounts(id, session_cookie, data_sync_id, selected_identity_json, \
@@ -956,6 +988,7 @@ impl Db {
         let conn = self.0.lock().unwrap();
         let _ = conn.execute("DELETE FROM stream_url_cache", []);
         let _ = conn.execute(CLEAR_LYRICS, []);
+        let _ = conn.execute("DELETE FROM lyrics_translations", []);
         // Not `import_matches`: which upload a Spotify track became is what an update tells the
         // two playlists apart by, and asking again is a search a track, hours for a long list.
     }
@@ -1042,6 +1075,20 @@ impl Db {
             return None; // stale negative result → refetch
         }
         Some((lyrics, fetched_at))
+    }
+
+    pub fn get_translation(&self, key: &str) -> Option<String> {
+        let conn = self.0.lock().unwrap();
+        conn.query_row("SELECT lines FROM lyrics_translations WHERE key = ?1", [key], |r| r.get(0))
+            .ok()
+    }
+
+    pub fn put_translation(&self, key: &str, lines: &str) {
+        let conn = self.0.lock().unwrap();
+        let _ = conn.execute(
+            "INSERT OR REPLACE INTO lyrics_translations(key, lines) VALUES(?1, ?2)",
+            [key, lines],
+        );
     }
 
     /// `lyrics = None` records a "no lyrics found" verdict.
@@ -1141,6 +1188,37 @@ impl Db {
                 false
             }
         }
+    }
+
+    /// When every song was heard, as `(video_id, played_at, imported)`: what tells an import the
+    /// plays it would count twice (`takeout.rs`).
+    pub fn listen_times(&self) -> Vec<(String, i64, bool)> {
+        all(
+            &self.0.lock().unwrap(),
+            "SELECT video_id, played_at, origin = ?1 FROM listens",
+            [crate::takeout::ORIGIN],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+    }
+
+    /// How many plays came from `origin` ('' is this device).
+    pub fn listens_from(&self, origin: &str) -> i64 {
+        let conn = self.0.lock().unwrap();
+        conn.query_row("SELECT COUNT(*) FROM listens WHERE origin = ?1", [origin], |r| r.get(0))
+            .unwrap_or(0)
+    }
+
+    /// Take those out again, and the songs nothing else was heard of. False when nothing changed.
+    pub fn forget_listens_from(&self, origin: &str) -> bool {
+        let mut conn = self.0.lock().unwrap();
+        let Ok(tx) = conn.transaction() else { return false };
+        let done = tx.execute("DELETE FROM listens WHERE origin = ?1", [origin]).and_then(|_| {
+            tx.execute(
+                "DELETE FROM listen_songs WHERE video_id NOT IN (SELECT video_id FROM listens)",
+                [],
+            )
+        });
+        done.and_then(|_| tx.commit()).is_ok()
     }
 
     /// The most-played songs since `since`, as `(song_json, play_count)` ranked by plays and then
@@ -1332,6 +1410,18 @@ impl Db {
              JOIN listen_songs s ON s.video_id = l.video_id GROUP BY l.video_id",
             [],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+    }
+
+    /// Every song ever heard, as `(song_json, seconds of its longest play)`: which of an artist's
+    /// songs were really listened to (`stats::unheard`).
+    pub fn longest_plays(&self) -> Vec<(String, i64)> {
+        all(
+            &self.0.lock().unwrap(),
+            "SELECT s.song_json, MAX(l.secs) FROM listens l
+             JOIN listen_songs s ON s.video_id = l.video_id GROUP BY l.video_id",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )
     }
 
@@ -2856,7 +2946,7 @@ mod tests {
             ]
         );
         assert_eq!(accounts[0].added_at, 100, "keeps the replaced row's place");
-        // A row without an email is never folded into another.
+        // A row that says nothing about its Google account is never folded into another.
         d.upsert_account(&row("noemail2", r#"{"name":"C"}"#, 400)).unwrap();
         assert_eq!(d.list_accounts().len(), 4);
     }
@@ -2903,6 +2993,44 @@ mod tests {
             "no channel, nothing to match"
         );
         assert_eq!(d.list_accounts().len(), 3);
+    }
+
+    /// #1062: YouTube sent no email, so the dead row is found by the Google account's id. A brand
+    /// channel's id is no proof: another Google account can manage the same one.
+    #[test]
+    fn a_fresh_sign_in_without_an_email_replaces_the_dead_row_too() {
+        let d = db();
+        let row = |sapisid: &str, channel: &str, google_id: Option<&str>, added_at| StoredAccount {
+            id: account_key(&format!("SAPISID={sapisid}")).unwrap(),
+            session_cookie: format!("SAPISID={sapisid}"),
+            data_sync_id: Some(channel.into()),
+            selected_identity_json: Some(
+                serde_json::json!({ "data_sync_id": channel, "google_id": google_id }).to_string(),
+            ),
+            account_json: Some(r#"{"name":"A","handle":"@a","email":null}"#.into()),
+            visitor_data: None,
+            added_at,
+        };
+        let ids = || d.list_accounts().into_iter().map(|a| a.session_cookie).collect::<Vec<_>>();
+        // Saved by a version that kept no Google id.
+        d.upsert_account(&row("old", "user-1", None, 100)).unwrap();
+        d.upsert_account(&row("friend", "brand", Some("user-2"), 200)).unwrap();
+        d.upsert_account(&row("new", "user-1", None, 300)).unwrap();
+        assert_eq!(ids().len(), 3, "nothing proves it yet");
+
+        // The keep-alive names the account behind the live session.
+        d.set_setting("selected_identity_json", r#"{"data_sync_id":"user-1","name":"A"}"#);
+        d.set_google_id("user-1");
+        let named = d.get_setting("selected_identity_json");
+        assert!(named.as_deref().unwrap().contains(r#""google_id":"user-1""#));
+        let mut live = row("new", "user-1", None, 900);
+        live.selected_identity_json = named;
+        d.upsert_account(&live).unwrap();
+        assert_eq!(ids(), ["SAPISID=new", "SAPISID=friend"], "the dead row's place is kept");
+
+        // The same account signed in on a brand channel the friend manages as well.
+        d.upsert_account(&row("newer", "brand", Some("user-1"), 950)).unwrap();
+        assert_eq!(ids(), ["SAPISID=newer", "SAPISID=friend"]);
     }
 
     /// Switching to a saved account flips the `active_account` pointer in the same transaction as

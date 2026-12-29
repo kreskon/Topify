@@ -14,6 +14,10 @@ Thanks for wanting to help. This is a small project, so this is short.
   anything that changes playback or extraction counts as big. Bug fixes don't
   need this, send them straight in.
 
+When we ask for something, the issue gets the `needs-info` label. Your answer
+takes it off. After two weeks without one the issue is closed, and it opens again
+by itself when you reply.
+
 ## Getting set up
 
 Prerequisites and the build are in the [README](README.md#building-from-source).

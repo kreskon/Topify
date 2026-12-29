@@ -13,8 +13,9 @@ use std::time::{Duration, Instant};
 use crate::theme;
 use gpui::{
     canvas, div, list, point, prelude::*, px, radians, size, Anchor, AnyElement, App, Bounds,
-    ClickEvent, Context, Corners, ElementId, Entity, FontWeight, ListAlignment, ListState,
-    MouseButton, Pixels, Point, SharedString, Subscription, Transformation, WeakEntity, Window,
+    ClickEvent, Context, Corners, DragMoveEvent, ElementId, Entity, FontWeight, ListAlignment,
+    ListState, MouseButton, Pixels, Point, SharedString, Subscription, Transformation, WeakEntity,
+    Window,
 };
 use gpui_component::button::ButtonVariants as _;
 use gpui_component::input::{Enter, Escape, Input, InputEvent, InputState};
@@ -26,6 +27,7 @@ use topify_core::local::is_local_song;
 use topify_core::state::{is_local_playlist, ON_REPEAT_ID};
 use topify_core::writes::LIKED_MUSIC_ID;
 
+use super::customize::{open as open_customize, Tab};
 use super::nav::{self, Nav, Page};
 use super::tracks::Hi;
 use super::widgets::{button, chip, cover, cover_src, ghost, icon};
@@ -36,7 +38,8 @@ use crate::i18n::{t, tf};
 use crate::model::{hidden, Library, Queue};
 
 pub(super) mod customize;
-mod layout;
+pub(super) mod layout;
+mod own;
 mod tree;
 
 use layout::{Layout, Link, SECTIONS};
@@ -70,7 +73,7 @@ fn plate_in(w: f32) -> f32 {
 }
 
 pub(super) fn plate_w(window: &Window) -> f32 {
-    plate_in(f32::from(window.viewport_size().width))
+    plate_in(f32::from(crate::ui::page_size(window).width))
 }
 
 /// What the library leaves out of a window `w` wide: its plate, the edge before it, the gap after.
@@ -80,7 +83,7 @@ pub(super) fn width_in(w: f32) -> f32 {
 
 /// What the sidebar takes of `window`'s width: what a page leaves out.
 pub(super) fn width(window: &Window) -> f32 {
-    width_in(f32::from(window.viewport_size().width))
+    width_in(f32::from(super::page_size(window).width))
 }
 
 /// Native's own keys (D5): the Tauri app keeps its pins and its fold in the webview's storage.
@@ -176,16 +179,19 @@ enum Sort {
     /// What plays last started from first (Jump back in's list), the rest after in library order.
     Recent,
     Az,
+    /// As the listener dragged them (`own.rs`).
+    Own,
 }
 
 impl Sort {
-    const ALL: [Sort; 3] = [Sort::Recent, Sort::Az, Sort::Library];
+    const ALL: [Sort; 4] = [Sort::Recent, Sort::Az, Sort::Library, Sort::Own];
 
     fn key(self) -> &'static str {
         match self {
             Sort::Library => "library",
             Sort::Recent => "recent",
             Sort::Az => "az",
+            Sort::Own => "own",
         }
     }
 
@@ -194,13 +200,20 @@ impl Sort {
             Sort::Library => "sidebar.sort_library",
             Sort::Recent => "sidebar.sort_recent",
             Sort::Az => "sidebar.sort_az",
+            Sort::Own => "sidebar.sort_own",
         })
     }
 }
 
 /// `all` in `sort`, On Repeat and Liked Music leading in the two sorts of our own, as a library
-/// keeps its own lists on top. `recent`: Jump back in's list, newest first.
-fn order(all: &[BrowseItem], sort: Sort, recent: &[BrowseItem]) -> Vec<BrowseItem> {
+/// keeps its own lists on top. `recent`: Jump back in's list, newest first. `own`: the ids as the
+/// listener put them.
+fn order(
+    all: &[BrowseItem],
+    sort: Sort,
+    recent: &[BrowseItem],
+    own: Option<&Vec<String>>,
+) -> Vec<BrowseItem> {
     let mut out = all.to_vec();
     let rest = |i: &BrowseItem| i.id != ON_REPEAT_ID && i.id != LIKED_MUSIC_ID;
     match sort {
@@ -210,6 +223,7 @@ fn order(all: &[BrowseItem], sort: Sort, recent: &[BrowseItem]) -> Vec<BrowseIte
             out.sort_by_key(|i| (rest(i), rank(i).unwrap_or(usize::MAX)));
         }
         Sort::Az => out.sort_by_cached_key(|i| (rest(i), i.title.to_lowercase())),
+        Sort::Own => own::arrange(&mut out, own, |i| &i.id),
     }
     out
 }
@@ -319,6 +333,10 @@ pub struct Sidebar {
     from: Option<(Option<String>, Option<String>)>,
     rail: bool,
     sort: Sort,
+    /// Each list as the listener put it, for `Sort::Own`.
+    own: own::Own,
+    /// What is dragged over the list from one place in it to another.
+    held: Option<own::Held>,
     /// The parts folded shut.
     shut: HashSet<Part>,
     /// The chips on: only these kinds of card. None on lists every kind.
@@ -327,7 +345,7 @@ pub struct Sidebar {
     finding: bool,
     query: String,
     pins: Vec<BrowseItem>,
-    /// What shows and in what order (Customize sidebar).
+    /// What shows and in what order (Customize layout).
     arranged: Layout,
     /// The cards kept out of the sidebar.
     hidden: Vec<BrowseItem>,
@@ -430,6 +448,7 @@ impl Sidebar {
             None => [Part::Albums, Part::Artists].into(),
         };
         let pins = db.get_setting(PINS_KEY).and_then(|s| serde_json::from_str(&s).ok());
+        let own = db.get_setting(own::OWN_KEY).and_then(|s| serde_json::from_str(&s).ok());
         let hidden = db.get_setting(HIDDEN_KEY).and_then(|s| serde_json::from_str(&s).ok());
         let arranged = Layout::load(db);
         let open: Vec<String> = db
@@ -449,6 +468,8 @@ impl Sidebar {
             from,
             rail: folded,
             sort,
+            own: own.unwrap_or_default(),
+            held: None,
             shut,
             kinds: HashSet::new(),
             find: None,
@@ -603,7 +624,9 @@ impl Sidebar {
                         continue;
                     }
                     let all = match part {
-                        Part::Playlists => order(&lib.playlists, self.sort, &self.recents),
+                        Part::Playlists => {
+                            order(&lib.playlists, self.sort, &self.recents, self.own.get(""))
+                        }
                         Part::Albums => lib.albums.clone(),
                         _ => lib.artists.clone(),
                     };
@@ -723,7 +746,7 @@ impl Sidebar {
         if shows(Part::Folders) {
             rows.extend(tree);
         }
-        rows.extend(order(&all, self.sort, &self.recents).into_iter().map(card));
+        rows.extend(order(&all, self.sort, &self.recents, self.own.get("")).into_iter().map(card));
         let finding = !self.query.trim().is_empty() && !self.rail;
         if lib.loading && lib.playlists.is_empty() {
             rows.extend((0..6).map(|_| Row::Ghost));
@@ -750,7 +773,7 @@ impl Sidebar {
 
     /// Fold to the rail or open again (Ctrl+B). Under the web's `lg` it is always the rail.
     pub(super) fn toggle_rail(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if f32::from(window.viewport_size().width) < NARROW {
+        if f32::from(super::page_size(window).width) < NARROW {
             return;
         }
         let folded = !FOLDED.get();
@@ -763,7 +786,7 @@ impl Sidebar {
 
     /// The field that finds a name (Ctrl+Shift+F), opening the sidebar if it is folded.
     pub(super) fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if f32::from(window.viewport_size().width) < NARROW {
+        if f32::from(super::page_size(window).width) < NARROW {
             return;
         }
         if FOLDED.get() {
@@ -824,6 +847,9 @@ impl Sidebar {
     }
 
     fn set_sort(&mut self, sort: Sort, cx: &mut Context<Self>) {
+        if sort == Sort::Own {
+            self.own_order(cx);
+        }
         self.sort = sort;
         self.save(SORT_KEY, sort.key(), cx);
         self.layout(cx);
@@ -965,7 +991,6 @@ impl Sidebar {
                         });
                     })
             });
-            let me = me.clone();
             let m = match hide {
                 Some(item) => m.item(item),
                 None => m,
@@ -973,10 +998,8 @@ impl Sidebar {
             m.item(
                 PopupMenuItem::new(t("sidebar.customize"))
                     .icon(Icon::new(Hi("DashboardSquareEditIcon")))
-                    .on_click(move |_: &ClickEvent, window, cx: &mut App| {
-                        if let Some(sidebar) = me.upgrade() {
-                            customize::open(sidebar, window, cx);
-                        }
+                    .on_click(|_: &ClickEvent, window, cx: &mut App| {
+                        open_customize(Tab::Sidebar, window, cx)
                     }),
             )
         }
@@ -1036,9 +1059,11 @@ impl Sidebar {
         m: PopupMenu,
         item: &BrowseItem,
         pinnable: bool,
+        at: Option<&own::Spot>,
         window: &mut Window,
         cx: &mut Context<PopupMenu>,
     ) -> PopupMenu {
+        let steps = at.map(|at| Self::steps(&this, &folders::Moving::Item(item.clone()), at, cx));
         let (pinned, off) = this.upgrade().map_or((false, false), |s| {
             let s = s.read(cx);
             (s.pins.iter().any(|p| p.id == item.id), s.is_hidden(&item.id))
@@ -1059,7 +1084,7 @@ impl Sidebar {
                             },
                         )
                     };
-                let m = m.separator();
+                let m = steps.into_iter().flatten().fold(m.separator(), PopupMenu::item);
                 let m = match (pinnable, pinned) {
                     (false, _) => m,
                     (_, true) => m.item(entry(t("player.unpin"), "PinOffIcon", Self::toggle_pin)),
@@ -1083,7 +1108,7 @@ impl Sidebar {
     /// edge while that page is open. The tint and colour fade in 150 ms (`transition-colors`), the
     /// bar grows in from 40% over 200 ms (its `transition:scale`), a hover washes in. On the rail
     /// the name is the tooltip.
-    /// Switched on or off (Customize sidebar), it unfolds or folds away and the links under it
+    /// Switched on or off (Customize layout), it unfolds or folds away and the links under it
     /// close up.
     fn nav_item(
         &self,
@@ -1249,7 +1274,7 @@ impl Sidebar {
         let create = (on("new_playlist") || on("new_folder")).then(|| self.create_button(cx));
         if self.rail {
             // Under `NARROW` it cannot open: the button is the library's page.
-            let narrow = f32::from(window.viewport_size().width) < NARROW;
+            let narrow = f32::from(crate::ui::page_size(window).width) < NARROW;
             let top = Self::tool(
                 "sb-unfold",
                 "LibraryIcon",
@@ -1322,11 +1347,11 @@ impl Sidebar {
                 Self::tool(
                     "sb-customize",
                     "DashboardSquareEditIcon",
-                    t("sidebar.customize"),
+                    t("customize.title"),
                     None,
                     muted,
                     cx,
-                    |_, window, cx| customize::open(cx.entity(), window, cx),
+                    |_, window, cx| open_customize(Tab::Sidebar, window, cx),
                 )
             }))
             .children(on("theme").then(|| {
@@ -1337,12 +1362,7 @@ impl Sidebar {
                     None,
                     muted,
                     cx,
-                    move |_, _, cx| {
-                        let st = nav::state(cx);
-                        let mode = if dark { "light" } else { "dark" };
-                        st.db.set_setting(crate::theme::MODE_KEY, mode);
-                        crate::theme::apply_saved(&st.db, cx);
-                    },
+                    |_, _, cx| theme::flip(&nav::state(cx).db, cx),
                 )
             }))
             .children((on("find") && on(SECTIONS)).then(|| self.find_tool(cx)))
@@ -1490,7 +1510,8 @@ impl Sidebar {
                 .into_any_element(),
             Row::Head(..) => div().into_any_element(),
         };
-        self.reveal(&row, div().w_full().child(el).into_any_element())
+        let line = self.aimed(&row, cx).map(|after| own::line(&row, after, cx));
+        self.reveal(&row, div().relative().w_full().child(el).children(line).into_any_element())
     }
 
     /// A part's heading: a chevron that turns as it folds, the name, how many; the playlists' has
@@ -1714,6 +1735,7 @@ impl Sidebar {
         let pins = self.pins.iter().any(|p| p.id == item.id);
         let pinnable = pins || self.models.library.read(cx).has(item) || part != Part::Recent;
         let (open, menu_item, me) = (item.clone(), item.clone(), cx.entity().downgrade());
+        let at = own::spot(&Row::Item(part, item.clone(), nest.clone()));
         let bg = wash.opacity(if here { 1. } else { hover.t });
 
         // Folded, a cover only darkens: under the pointer, on its own page, and most while it plays.
@@ -1801,7 +1823,7 @@ impl Sidebar {
                     .child(div().truncate().child(sub))
             });
             let more = {
-                let (me, it) = (me.clone(), menu_item.clone());
+                let (me, it, at) = (me.clone(), menu_item.clone(), at.clone());
                 button(motion::key(el.clone(), "more"))
                     .custom(ghost(muted, cx))
                     .icon(Icon::new(Hi("MoreHorizontalIcon")))
@@ -1810,7 +1832,7 @@ impl Sidebar {
                     .tooltip(t("a11y.more_options"))
                     .on_click(|_, _, cx| cx.stop_propagation())
                     .dropdown_menu_with_anchor(Anchor::TopRight, move |m, window, cx| {
-                        Self::menu(me.clone(), m, &it, pinnable, window, cx)
+                        Self::menu(me.clone(), m, &it, pinnable, at.as_ref(), window, cx)
                     })
             };
             // The speaker gives way to the ⋯ as the pointer comes (`group-hover/row:invisible`). The
@@ -1919,7 +1941,7 @@ impl Sidebar {
         hover
             .track(row)
             .context_menu(move |m, window, cx| {
-                Self::menu(me.clone(), m, &menu_item, pinnable, window, cx)
+                Self::menu(me.clone(), m, &menu_item, pinnable, at.as_ref(), window, cx)
             })
             .into_any_element()
     }
@@ -2044,7 +2066,7 @@ pub(super) fn playing_from(q: &Queue) -> Option<(Option<String>, Option<String>)
 
 impl Render for Sidebar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let rail = railed(f32::from(window.viewport_size().width));
+        let rail = railed(f32::from(super::page_size(window).width));
         if rail != self.rail {
             self.rail = rail;
             self.layout(cx);
@@ -2089,7 +2111,23 @@ impl Render for Sidebar {
                     .child(self.import.clone())
                     .children(self.library_head(window, cx))
                     .when(any, |d| d.child(nav_items))
-                    .child(div().mt_1().flex_1().min_h_0().child(rows))
+                    .child(
+                        div()
+                            .id("sb-rows")
+                            .mt_1()
+                            .flex_1()
+                            .min_h_0()
+                            .on_drag_move(cx.listener(
+                                |this, ev: &DragMoveEvent<Moved>, window, cx| {
+                                    let moved = ev.drag(cx).clone();
+                                    this.drag_moved(moved, ev.event.position, window, cx)
+                                },
+                            ))
+                            .on_drop(cx.listener(|this, d: &Moved, window, cx| {
+                                this.drop_between(d, window.mouse_position(), cx);
+                            }))
+                            .child(rows),
+                    )
                     // In the padding beside the rows, not over their ends.
                     .child(super::scrollbar::over(&self.list, -6., 0.)),
             )
@@ -2134,14 +2172,17 @@ mod tests {
         ];
         let ids = |v: Vec<BrowseItem>| v.into_iter().map(|i| i.id).collect::<Vec<_>>();
         assert_eq!(
-            ids(order(&all, Sort::Library, &[])),
+            ids(order(&all, Sort::Library, &[], None)),
             ["b", ON_REPEAT_ID, "a", LIKED_MUSIC_ID, "c"]
         );
-        assert_eq!(ids(order(&all, Sort::Az, &[])), [LIKED_MUSIC_ID, ON_REPEAT_ID, "a", "b", "c"]);
+        assert_eq!(
+            ids(order(&all, Sort::Az, &[], None)),
+            [LIKED_MUSIC_ID, ON_REPEAT_ID, "a", "b", "c"]
+        );
         // Played ones first, newest first; the rest keep the library's order.
         let recent = [item("c", ""), item("x", ""), item("a", "")];
         assert_eq!(
-            ids(order(&all, Sort::Recent, &recent)),
+            ids(order(&all, Sort::Recent, &recent, None)),
             [ON_REPEAT_ID, LIKED_MUSIC_ID, "c", "a", "b"]
         );
     }

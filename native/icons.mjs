@@ -98,6 +98,7 @@ const ICONS = {
 	HourglassIcon: 'Hourglass',
 	ImageAdd02Icon: 'ImagePlus',
 	InfinityIcon: 'Infinity',
+	IncognitoIcon: 'HatGlasses',
 	InformationCircleIcon: 'Info',
 	Key01Icon: 'KeyRound',
 	KeyboardIcon: 'Keyboard',

@@ -46,6 +46,8 @@ REMOVED_AREAS=(
 	'ui/src/lib/components/LimusicAccountSettings.svelte' 'ui/src/lib/components/LimusicNotes.svelte'
 	'ui/src/lib/components/LimusicNotice.svelte' 'ui/src/lib/components/LyricTimeline.svelte'
 	'ui/src/lib/components/LyricsFileButton.svelte' 'ui/src/lib/components/SongMap.svelte'
+	'crates/core/src/limusic.rs' 'crates/core/src/topify.rs' 'native/src/ui/editor*' 'native/src/ui/review*'
+	'native/src/ui/team*' 'native/src/ui/lyrics/footer/rate.rs'
 	# upstream's website: Topify keeps its own copy in website/ and does not follow upstream's
 	'website/*'
 	'.github/FUNDING.yml'
@@ -350,12 +352,16 @@ git remote get-url limusic >/dev/null 2>&1 || git remote add limusic "https://gi
 git fetch --no-tags limusic '+refs/heads/master:refs/remotes/limusic/master' '+refs/heads/dev:refs/remotes/limusic/dev'
 echo "limusic/dev    $(git rev-parse --short limusic/dev)"
 echo "limusic/master $(git rev-parse --short limusic/master)"
-# Topify's history starts at one commit importing Limusic, so it shares no commits with upstream.
-# That commit's Limusic-Base trailer names the upstream commit it was taken at: upstream's history
-# up to there is already here. Only a root commit counts, so a picked message carrying the trailer
-# cannot move it.
-limusic_base=$(git log -n1 --max-parents=0 --grep='^Limusic-Base: ' --format=%B "origin/$BASE" |
-	sed -n 's/^Limusic-Base: \([0-9a-f]\{40\}\)$/\1/p')
+# Topify shares no commits with upstream. Each import of a whole upstream version names the commit
+# it was taken at in a Limusic-Base trailer: upstream's history up to the newest one is already
+# here. A picked message is never an import, whatever trailer it carries.
+limusic_base=
+for import in $(git log --grep='^Limusic-Base: ' --format=%H "origin/$BASE"); do
+	message=$(git log -1 --format=%B "$import")
+	[ -z "$(trailers <<<"$message")" ] || continue
+	limusic_base=$(sed -n 's/^Limusic-Base: \([0-9a-f]\{40\}\)$/\1/p' <<<"$message")
+	[ -z "$limusic_base" ] || break
+done
 if [ -z "$limusic_base" ] || ! git cat-file -e "$limusic_base^{commit}" 2>/dev/null; then
 	echo "::error::origin/$BASE has no Limusic-Base trailer naming a fetched upstream commit"
 	exit 1
@@ -468,9 +474,9 @@ l10n_now= l10n_failed=
 group "Translations from upstream"
 # Restoring the catalogs after a failure, or adding them for the commit, would take along whatever
 # else is changed in them, so the step runs only on clean ones.
-if [ -n "$(git status --porcelain -- ui/src/lib/locales)" ]; then
-	echo "::error::ui/src/lib/locales has uncommitted changes, so translations are not merged"
-	git status --short -- ui/src/lib/locales
+if [ -n "$(git status --porcelain -- locales)" ]; then
+	echo "::error::locales has uncommitted changes, so translations are not merged"
+	git status --short -- locales
 	l10n_failed=1
 else
 	rc=0
@@ -478,8 +484,8 @@ else
 		--skip "$TMP/upstream-skip.txt" --message "$TMP/l10n-msg" --summary "$TMP/l10n-summary.md" || rc=$?
 	case $rc in
 	0 | 2)
-		if ! git diff --quiet -- ui/src/lib/locales; then
-			git add -- ui/src/lib/locales
+		if ! git diff --quiet -- locales; then
+			git add -- locales
 			git commit --quiet --cleanup=verbatim --author="$PORT_AUTHOR" -F "$TMP/l10n-msg"
 			l10n_now=1
 			echo "Committed $(git rev-parse --short HEAD) $(git log -1 --format=%s)"
@@ -488,7 +494,7 @@ else
 		;;
 	*)
 		echo "::error::Merging upstream's translations failed (see above); this run brings none"
-		git checkout -- ui/src/lib/locales
+		git checkout -- locales
 		l10n_failed=1
 		;;
 	esac

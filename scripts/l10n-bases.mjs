@@ -63,7 +63,7 @@ export function findBases(git, head = 'HEAD') {
 				`any more (a force-push?), so translations start from ${instead}; see scripts/l10n-sync.mjs on recovering`
 		);
 	}
-	const picked = [...git('log', '--full-history', '--format=%B', head, '--', 'ui/src/lib/locales/')
+	const picked = [...git('log', '--full-history', '--format=%B', head, '--', 'locales/', 'ui/src/lib/locales/')
 		.matchAll(/^\(cherry picked from commit ([0-9a-f]{40})\)$/gm)].map((m) => m[1]);
 	return {
 		current: reachable[0]?.up ?? limusicBase,

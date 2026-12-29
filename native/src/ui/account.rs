@@ -71,7 +71,7 @@ pub(super) fn entity(cx: &App) -> Entity<Account> {
     account(cx)
 }
 
-fn account(cx: &App) -> Entity<Account> {
+pub(super) fn account(cx: &App) -> Entity<Account> {
     cx.global::<Handle>().0.clone()
 }
 
@@ -254,7 +254,7 @@ fn ask_remove(id: String, name: String, window: &mut Window, cx: &mut App) {
 }
 
 /// The button in the titlebar and the menu under it.
-pub fn control(cx: &App) -> impl IntoElement {
+pub fn control(anchor: Anchor, cx: &App) -> impl IntoElement {
     let acc = account(cx);
     let a = acc.read(cx);
     let theme = cx.theme();
@@ -302,7 +302,7 @@ pub fn control(cx: &App) -> impl IntoElement {
                 .when(a.busy != Busy::No, |d| d.child(motion::waiting(14., muted, cx))),
         );
     Popover::new("account-menu")
-        .anchor(Anchor::TopRight)
+        .anchor(anchor)
         .open(a.open)
         .on_open_change(move |open, _, cx| {
             let open = *open;
@@ -452,6 +452,11 @@ fn menu(_window: &mut Window, cx: &App) -> AnyElement {
         .child(line_item("account-settings", "Settings01Icon", t("nav.settings"), |window, cx| {
             super::open_settings(window, cx)
         }));
+    let private = super::topbar::private(cx);
+    let session = t(if private { "private.end" } else { "private.start" });
+    body = body.child(line_item("account-private", "IncognitoIcon", session, move |_, cx| {
+        super::topbar::switch_private(!private, cx)
+    }));
     for (mark, name, how, light, tab) in super::topbar::services(cx) {
         body = body.child(line_row(
             name,
@@ -852,8 +857,7 @@ impl Render for Channels {
         let list = match &self.identities {
             Identities::Loading => note(t("common.loading")).into_any_element(),
             Identities::Failed(e) => {
-                let msg =
-                    if toast::is_unreachable(e) { t("errors.unreachable") } else { e.clone() };
+                let msg = toast::words(e);
                 div()
                     .px_3()
                     .py_6()
@@ -965,7 +969,7 @@ impl CookieForm {
                         window.close_dialog(cx);
                         signed_in(Ok(outcome), window, cx);
                     }
-                    Ok(Err(e)) => this.error = Some(e),
+                    Ok(Err(e)) => this.error = Some(toast::words(&e)),
                     Err(_) => {}
                 }
             });
