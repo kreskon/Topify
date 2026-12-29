@@ -696,7 +696,7 @@ impl WaylandWindowState {
             // maximum, as GTK's is. That is what makes Hyprland, sway and niri float it instead of
             // tiling it across half the screen.
             if !options.is_resizable {
-                fix_size(&xdg_state.toplevel, options.bounds.size);
+                fix_size(&xdg_state.toplevel, bounds.size);
             }
         }
 

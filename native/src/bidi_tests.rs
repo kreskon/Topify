@@ -110,14 +110,15 @@ fn a_line_reads_in_the_direction_of_its_first_letter() {
     let shaper = Shaper::new();
     for word in [ARABIC, HEBREW] {
         let last = word.char_indices().last().unwrap().0;
-        // Opens in Arabic: it reads from the right, brackets and all, the Latin word and the
-        // number still to the right in themselves.
+        // Opens in Arabic: it reads from the right, the Latin word and the number still to the
+        // right in themselves. Which side of the word its brackets and the number go to is the
+        // platform's: DirectWrite keeps them in the word's direction.
         let line = shaper.line(&format!("{word} (Remix) 2026"));
         let at = |c| left(&line, line.text.find(c).unwrap());
         assert!(gpui::reads_right_to_left(&line.text));
         assert!(left(&line, 0) > left(&line, last));
-        assert!(left(&line, last) > at('(') && at('(') > at('x') && at('x') > at('R'));
-        assert!(at('R') > at(')') && at(')') > at('6') && at('6') > at('2'));
+        assert!(left(&line, last) > at('x') && at('x') > at('R'));
+        assert!(left(&line, last) > at('6') && at('6') > at('2'));
 
         // Opens in Latin: from the left, the Arabic word to the left in itself.
         let line = shaper.line(&format!("Remix {word} end"));
