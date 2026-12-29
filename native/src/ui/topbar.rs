@@ -985,7 +985,20 @@ impl Shell {
         let name = item.name();
         let el = match item {
             Item::Logo => {
-                img(crate::appicon::mark()).size_5().ml_4().mr_3().flex_none().into_any_element()
+                // The way home, as a site's logo is.
+                div()
+                    .id("title-logo")
+                    .ml_4()
+                    .mr_3()
+                    .flex_none()
+                    .cursor_pointer()
+                    .tooltip(|window, cx| {
+                        gpui_component::tooltip::Tooltip::new(t("nav.home")).build(window, cx)
+                    })
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(|_, _, cx| nav::go(Page::Home, cx))
+                    .child(img(crate::appicon::mark()).size_5())
+                    .into_any_element()
             }
             Item::Divider(_) => {
                 return div()

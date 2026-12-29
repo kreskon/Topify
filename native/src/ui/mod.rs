@@ -419,7 +419,7 @@ fn main_window(
     };
     let mut made = None;
     let keep = models.clone();
-    let window = cx.open_window(options, |window, cx| {
+    let window = cx.open_window_sync(options, |window, cx| {
         // Before anything lays out, so the first frame is drawn at the size the screen allows.
         zoom::apply(window, cx);
         init(window, cx);

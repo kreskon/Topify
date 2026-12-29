@@ -1278,18 +1278,16 @@ impl QueueList {
                 // What was added by hand (Play next, Add to queue), or everything, playing song too.
                 .item(
                     item(t("player.clear_added"), "PlayListRemoveIcon")
-                        .danger(true)
+                        .danger()
                         .disabled(added == 0)
                         .on_click(|_, _, cx| {
                             nav::run(cx, |st| Box::pin(async move { st.clear_queued().await }))
                         }),
                 )
                 .item(
-                    item(t("player.clear_all"), "Delete02Icon").danger(true).on_click(
-                        |_, _, cx| {
-                            nav::run(cx, |st| Box::pin(async move { st.clear_queue().await }))
-                        },
-                    ),
+                    item(t("player.clear_all"), "Delete02Icon").danger().on_click(|_, _, cx| {
+                        nav::run(cx, |st| Box::pin(async move { st.clear_queue().await }))
+                    }),
                 )
             })
     }

@@ -454,7 +454,7 @@ pub(super) fn owner_items(
     menu.item(
         PopupMenuItem::new(t("player.delete_playlist"))
             .icon(Icon::new(Hi("Delete02Icon")))
-            .danger(true)
+            .danger()
             .on_click(move |_, window, cx| confirm_delete(id.clone(), title.clone(), window, cx)),
     )
 }

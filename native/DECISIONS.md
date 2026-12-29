@@ -2718,6 +2718,7 @@ shadcn `<Slider>`); a button's press morph is `Button::squeeze`, which a button 
 own shape turns off. Not built yet: Matugen (listed in PARITY.md).
 
 ### D131. Right-to-left text on Windows is laid out from the right, in the vendored Windows backend (2026-12-21, #1018)
+Superseded by T1 (2026-12-29).
 Where its runs go, its "Still wrong" and its test are superseded by D132 (2026-12-22).
 **Decision:** the vendored `gpui-fast-windows` (D94) places each glyph run DirectWrite draws at
 the origin DirectWrite gives it. A run with an odd bidi level (Arabic, Hebrew) starts at its right
@@ -2737,6 +2738,7 @@ and each line reordered on its own (UAX #9, L2).
 lost.
 
 ### D132. Text with Arabic or Hebrew in it is placed by us, on every platform, in the direction of its first letter (2026-12-22, #1018)
+Superseded by T1 (2026-12-29).
 **Decision:** GPUI treats the order of glyphs on screen as the order of the text. A line with a
 right-to-left character in it now goes through `vendor/gpui-fast/src/text_system/bidi.rs`
 (`PlacedLine`, marked `TOPIFY`): it takes the glyphs the platform shaped, in whatever order they
@@ -3849,3 +3851,16 @@ row buttons and the Library's own buttons all sat under the lyrics.
 - **A shadow is ordered by its box, not its blur,** in the pinned GPUI. With no page fill under the panels any more, the page painted over the
   shadow beside them, so an empty layer as wide as the blur comes first.
 **Binds:** a page never adds or subtracts a panel's width. It fills what it is given and takes its steps from those two.
+
+### T1. gpui-fast 0.1.25 and GPUI Kit 1.2.0, with their own right-to-left text (2026-12-29)
+Topify's own number: Limusic is still on 0.1.15 and 0.9.1. Replaces the pins of D3 and D81, and D131 and D132 whole.
+**Decision:** the vendored crates are the new releases with our marks carried over. What GPUI now does itself was dropped: placing and
+wrapping right-to-left text (`bidi.rs`, the placed lines, the text fields' half), the Vulkan-first start, the direction of kit rows. Only
+`gpui::reads_right_to_left` is left, which the app asks to set a line against the right edge.
+- **What was given up:** a caret, a click or a selection inside an Arabic or Hebrew word goes by GPUI's own index, which reads a line from the
+  left. Such text draws and wraps in the right order.
+- **Windows open at once** (`App::open_window_sync`, public in the vendored copy). Upstream's `open_window` is a task now, and the main
+  window, the mini player and the hotkey card are used, or their failure is told, before the call returns.
+- **dirs-sys stays on `windows-sys` 0.61** in the lock file: a newer one adds a DLL that is loaded at start
+  (`.github/windows-exe-imports.txt`).
+**Binds:** a GPUI bump merges three ways, crate by crate: the pristine old release, ours, the pristine new one.

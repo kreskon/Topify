@@ -21,10 +21,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    canvas, div, point, prelude::*, px, size, svg, App, Bounds, ContentMask, Corners, FontFeatures,
-    FontId, FontWeight, GlyphId, HighlightStyle, Hsla, LineLayout, Pixels, Point, RenderImage,
-    Rgba, ScaledPixels, SharedString, StyledText, TextAlign, TextLayout, Transformation,
-    TransformationMatrix, Window, WrapBoundary,
+    canvas, div, point, prelude::*, px, size, svg, App, Bounds, ContentMask, Corners,
+    FontFeatureTag, FontFeatures, FontId, FontWeight, GlyphId, HighlightStyle, Hsla, LineLayout,
+    Pixels, Point, RenderImage, Rgba, ScaledPixels, SharedString, StyledText, TextAlign,
+    TextLayout, Transformation, TransformationMatrix, Window, WrapBoundary,
 };
 use gpui_base::Easing;
 use topify_core::lyrics::LyricWord;
@@ -541,10 +541,10 @@ pub fn run(
     // The sweep repaints glyphs by their byte ranges (`paint_over`): a ligature glyph (`fi` in
     // most faces) spans two letters' ranges, so the second letter's job finds no glyph in its
     // range and vanishes. Shape without ligatures so every letter keeps its own glyph.
-    let mut el = div().relative().font_features(FontFeatures(Arc::new(vec![
-        ("liga".to_string(), 0),
-        ("calt".to_string(), 0),
-    ])));
+    let mut el = div().relative().font_features(FontFeatures::new([
+        (FontFeatureTag::expect_valid(*b"liga"), 0),
+        (FontFeatureTag::CALT, 0),
+    ]));
     let layer = |paint: Box<dyn FnOnce(&mut Window, &mut App)>| {
         canvas(|_, _, _| {}, move |_, _, window, cx| paint(window, cx))
             .absolute()
@@ -595,7 +595,7 @@ fn glyphs(layout: &TextLayout, align: TextAlign) -> (Vec<Glyph>, Pixels, Pixels)
     let mut out = Vec::new();
     let mut font_size = px(0.);
     let mut y = b.origin.y;
-    for (wl, align) in layout.line_layouts().into_iter().zip(layout.line_aligns(align)) {
+    for wl in layout.line_layouts() {
         let lay = &wl.unwrapped_layout;
         font_size = lay.font_size;
         let pad = (lh - lay.ascent - lay.descent) / 2.;

@@ -257,17 +257,17 @@ pub fn track_menu(
             super::queue::remove_from_playlist(video.clone(), row.clone(), cx)
         });
         let entry = item(&t("player.remove_from_this_playlist"), "PlayListRemoveIcon", remove);
-        menu = menu.item(entry.danger(true));
+        menu = menu.item(entry.danger());
     }
     match from {
         From::Playlist(yours) | From::Picked(_, Some(yours)) => {
             let remove = Rc::new(move |cx: &mut App| (yours.run)(Act::Remove, cx));
             let entry = item(&t("player.remove_from_playlist"), "PlayListRemoveIcon", remove);
-            menu = menu.item(entry.danger(true))
+            menu = menu.item(entry.danger())
         }
         From::Library(remove) => {
             let entry = item(&t("library.remove_from_library"), "BookmarkCheck02Icon", remove);
-            menu = menu.item(entry.danger(true))
+            menu = menu.item(entry.danger())
         }
         _ => {}
     }

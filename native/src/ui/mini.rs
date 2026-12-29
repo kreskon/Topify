@@ -110,7 +110,7 @@ pub fn open(models: Models, main: &mut Window, cx: &mut App) {
     let kind = if cfg!(target_os = "linux") { WindowKind::Normal } else { WindowKind::PopUp };
     // On Wayland not resizable means a fixed size (the vendored backend, D92), which is what makes
     // a tiling compositor float it, as it floats the Tauri widget; it would tile it otherwise.
-    let opened = cx.open_window(options(kind, bounds, display_id), build(models, z));
+    let opened = cx.open_window_sync(options(kind, bounds, display_id), build(models, z));
     match opened {
         // The main window stays up: a failed widget must not leave the app with no window.
         Err(e) => toast::error(cx, e.to_string()),

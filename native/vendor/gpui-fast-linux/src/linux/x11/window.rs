@@ -11,10 +11,9 @@ use gpui::{
     WindowDecorations, WindowKind, WindowParams, WindowVisibility, popup::PopupNotSupportedError,
     px,
 };
-use gpui_wgpu::{CompositorGpuHint, WgpuRenderer, WgpuSurfaceConfig};
+use gpui_renderer_wgpu::{CompositorGpuHint, WgpuRenderer, WgpuSurfaceConfig};
 
-use collections::FxHashSet;
-use gpui_util::{ResultExt, maybe};
+use gpui_util::{ResultExt, collections::FxHashSet, maybe};
 use raw_window_handle as rwh;
 use x11rb::{
     connection::Connection,
@@ -97,6 +96,12 @@ fn query_render_extent(
         width: DevicePixels(reply.width as i32),
         height: DevicePixels(reply.height as i32),
     })
+}
+
+// WM_NORMAL_HINTS are in device pixels, while `window_min_size` is logical.
+fn min_size_hint(min_size: Size<Pixels>, scale_factor: f32) -> (i32, i32) {
+    let min_size = min_size.to_device_pixels(scale_factor);
+    (min_size.width.0, min_size.height.0)
 }
 
 fn resize_edge_to_moveresize(edge: ResizeEdge) -> u32 {
@@ -243,7 +248,7 @@ unsafe impl Send for RawWindow {}
 unsafe impl Sync for RawWindow {}
 
 #[derive(Default)]
-pub struct Callbacks {
+pub(crate) struct Callbacks {
     request_frame: Option<Box<dyn FnMut(RequestFrameOptions)>>,
     input: Option<Box<dyn FnMut(PlatformInput) -> gpui::DispatchEventResult>>,
     active_status_change: Option<Box<dyn FnMut(bool)>>,
@@ -257,7 +262,7 @@ pub struct Callbacks {
     button_layout_changed: Option<Box<dyn FnMut()>>,
 }
 
-pub struct X11WindowState {
+pub(crate) struct X11WindowState {
     parent: Option<X11WindowStatePtr>,
     children: FxHashSet<xproto::Window>,
     client: X11ClientStatePtr,
@@ -291,7 +296,7 @@ pub struct X11WindowState {
     client_side_decorations_supported: bool,
     decorations: WindowDecorations,
     edge_constraints: Option<EdgeConstraints>,
-    pub handle: AnyWindowHandle,
+    pub(super) handle: AnyWindowHandle,
     last_insets: [u32; 4],
     accesskit_adapter: Option<accesskit_unix::Adapter>,
 }
@@ -307,11 +312,16 @@ impl X11WindowState {
             renderer.update_transparency(is_transparent);
         }
     }
+
+    fn is_maximized(&self) -> bool {
+        // A maximized window that gets minimized will still retain its maximized state.
+        !self.hidden && self.maximized_vertical && self.maximized_horizontal
+    }
 }
 
 #[derive(Clone)]
 pub(crate) struct X11WindowStatePtr {
-    pub state: Rc<RefCell<X11WindowState>>,
+    pub(crate) state: Rc<RefCell<X11WindowState>>,
     pub(crate) callbacks: Rc<RefCell<Callbacks>>,
     pub(crate) xcb: Rc<XCBConnection>,
     pub(crate) x_window: xproto::Window,
@@ -458,11 +468,11 @@ pub(crate) fn handle_connection_error(err: ConnectionError) -> anyhow::Error {
 }
 
 impl X11WindowState {
-    pub fn new(
+    pub(crate) fn new(
         handle: AnyWindowHandle,
         client: X11ClientStatePtr,
         executor: ForegroundExecutor,
-        gpu_context: gpui_wgpu::GpuContext,
+        gpu_context: gpui_renderer_wgpu::GpuContext,
         compositor_gpu: Option<CompositorGpuHint>,
         params: WindowParams,
         xcb: &Rc<XCBConnection>,
@@ -524,7 +534,10 @@ impl X11WindowState {
                     | xproto::EventMask::VISIBILITY_CHANGE,
             );
 
-        let mut bounds = params.bounds.to_device_pixels(scale_factor);
+        let mut bounds = params
+            .window_bounds
+            .get_bounds()
+            .to_device_pixels(scale_factor);
         if bounds.size.width.0 == 0 || bounds.size.height.0 == 0 {
             log::warn!(
                 "Window bounds contain a zero value. height={}, width={}. Falling back to defaults.",
@@ -538,7 +551,11 @@ impl X11WindowState {
         // LIMUSIC: an app that names the screen names the spot on it too, and the window goes exactly
         // there. Unsaid, a window manager puts it where it likes, and two pixels over each time.
         let placed = params.display_id.is_some();
-        let x = bounds.origin.x.0 + if placed { 0 } else { 2 };
+        let x = bounds.origin.x.0 + if placed {
+            0
+        } else {
+            crate::fast::x11_popup_position::offset(&params.kind)
+        };
         check_reply(
             || {
                 format!(
@@ -581,9 +598,11 @@ impl X11WindowState {
                 ),
             )?;
 
+            crate::fast::x11_open_unfocused::created(xcb, x_window, params.focus, &params.kind)?;
+
             let reply = get_reply(|| "X11 GetGeometry failed.", xcb.get_geometry(x_window))?;
             if !placed && reply.x == 0 && reply.y == 0 {
-                bounds.origin.x.0 += 2;
+                bounds.origin.x.0 += crate::fast::x11_popup_position::offset(&params.kind);
                 // Work around a bug where our rendered content appears
                 // outside the window bounds when opened at the default position
                 // (14px, 49px on X + Gnome + Ubuntu 22).
@@ -792,15 +811,16 @@ impl X11WindowState {
             let max_texture_size = renderer.max_texture_size();
             let mut size_hints = WmSizeHints::new();
             if let Some(size) = params.window_min_size {
-                // LIMUSIC: in device pixels, as X11 counts them (logical ones gave a HiDPI
-                // screen half the minimum).
-                let size = size.to_device_pixels(scale_factor);
-                size_hints.min_size = Some((size.width.0, size.height.0));
+                size_hints.min_size = Some(min_size_hint(size, scale_factor));
             }
             size_hints.max_size = Some((max_texture_size as i32, max_texture_size as i32));
             if placed {
                 // Static: the spot is the window's own, not that of a frame drawn round it.
-                let at = (WmSizeHintsSpecification::UserSpecified, x, bounds.origin.y.0);
+                let at = (
+                    WmSizeHintsSpecification::UserSpecified,
+                    x,
+                    bounds.origin.y.0,
+                );
                 size_hints.position = Some(at);
                 size_hints.win_gravity = Some(xproto::Gravity::STATIC);
             }
@@ -897,7 +917,7 @@ impl X11WindowState {
     }
 }
 
-pub(crate) struct X11Window(pub X11WindowStatePtr);
+pub(crate) struct X11Window(pub(crate) X11WindowStatePtr);
 
 impl Drop for X11Window {
     fn drop(&mut self) {
@@ -939,11 +959,11 @@ enum WmHintPropertyState {
 }
 
 impl X11Window {
-    pub fn new(
+    pub(crate) fn new(
         handle: AnyWindowHandle,
         client: X11ClientStatePtr,
         executor: ForegroundExecutor,
-        gpu_context: gpui_wgpu::GpuContext,
+        gpu_context: gpui_renderer_wgpu::GpuContext,
         compositor_gpu: Option<CompositorGpuHint>,
         params: WindowParams,
         xcb: &Rc<XCBConnection>,
@@ -1070,7 +1090,7 @@ impl X11Window {
 }
 
 impl X11WindowStatePtr {
-    pub fn should_close(&self) -> bool {
+    pub(crate) fn should_close(&self) -> bool {
         let mut cb = self.callbacks.borrow_mut();
         if let Some(mut should_close) = cb.should_close.take() {
             let result = (should_close)();
@@ -1081,10 +1101,14 @@ impl X11WindowStatePtr {
         }
     }
 
-    pub fn property_notify(&self, event: xproto::PropertyNotifyEvent) -> anyhow::Result<()> {
+    pub(crate) fn property_notify(&self, event: xproto::PropertyNotifyEvent) -> anyhow::Result<()> {
         let state = self.state.borrow_mut();
         if event.atom == state.atoms._NET_WM_STATE {
+            let was_fullscreen = state.fullscreen;
             self.set_wm_properties(state)?;
+            if self.state.borrow().fullscreen != was_fullscreen {
+                self.notify_resize();
+            }
         } else if event.atom == state.atoms._GTK_EDGE_CONSTRAINTS {
             self.set_edge_constraints(state)?;
         }
@@ -1142,6 +1166,7 @@ impl X11WindowStatePtr {
             .map(|chunk| u32::from_ne_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
 
         let was_active = state.active;
+        let was_maximized = state.maximized_vertical && state.maximized_horizontal;
         state.active = false;
         state.fullscreen = false;
         state.maximized_vertical = false;
@@ -1168,23 +1193,35 @@ impl X11WindowStatePtr {
             set_wm_hints_urgency(&self.xcb, self.x_window, false);
         }
 
+        // Maximized changes without a geometry change get no ConfigureNotify, so report them as a move.
+        // This ignores `hidden`, since minimizing shouldn't notify bounds observers.
+        let maximized_changed =
+            (state.maximized_vertical && state.maximized_horizontal) != was_maximized;
+        drop(state);
+        if maximized_changed {
+            let callback = self.callbacks.borrow_mut().moved.take();
+            if let Some(mut fun) = callback {
+                fun();
+                self.callbacks.borrow_mut().moved = Some(fun);
+            }
+        }
+
         Ok(())
     }
 
-    pub fn add_child(&self, child: xproto::Window) {
+    pub(crate) fn add_child(&self, child: xproto::Window) {
         let mut state = self.state.borrow_mut();
         state.children.insert(child);
     }
 
-    pub fn is_blocked(&self) -> bool {
+    pub(crate) fn is_blocked(&self) -> bool {
         let state = self.state.borrow();
         !state.children.is_empty()
     }
 
-    pub fn close(&self) {
+    pub(crate) fn close(&self) {
         let state = self.state.borrow();
         let client = state.client.clone();
-        #[allow(clippy::mutable_key_type)]
         let children = state.children.clone();
         drop(state);
 
@@ -1202,7 +1239,7 @@ impl X11WindowStatePtr {
         }
     }
 
-    pub fn refresh(&self, mut request_frame_options: RequestFrameOptions) {
+    pub(crate) fn refresh(&self, mut request_frame_options: RequestFrameOptions) {
         let callback = self.callbacks.borrow_mut().request_frame.take();
         if let Some(mut fun) = callback {
             // Expose events can present a frame before the refresh timer runs,
@@ -1214,7 +1251,7 @@ impl X11WindowStatePtr {
         }
     }
 
-    pub fn handle_input(&self, input: PlatformInput) {
+    pub(crate) fn handle_input(&self, input: PlatformInput) {
         if self.is_blocked() {
             return;
         }
@@ -1242,7 +1279,7 @@ impl X11WindowStatePtr {
         }
     }
 
-    pub fn handle_ime_commit(&self, text: String) {
+    pub(crate) fn handle_ime_commit(&self, text: String) {
         if self.is_blocked() {
             return;
         }
@@ -1255,7 +1292,7 @@ impl X11WindowStatePtr {
         }
     }
 
-    pub fn handle_ime_preedit(&self, text: String) {
+    pub(crate) fn handle_ime_preedit(&self, text: String) {
         if self.is_blocked() {
             return;
         }
@@ -1268,7 +1305,7 @@ impl X11WindowStatePtr {
         }
     }
 
-    pub fn handle_ime_unmark(&self) {
+    pub(crate) fn handle_ime_unmark(&self) {
         if self.is_blocked() {
             return;
         }
@@ -1281,7 +1318,7 @@ impl X11WindowStatePtr {
         }
     }
 
-    pub fn handle_ime_delete(&self) {
+    pub(crate) fn handle_ime_delete(&self) {
         if self.is_blocked() {
             return;
         }
@@ -1296,7 +1333,7 @@ impl X11WindowStatePtr {
         }
     }
 
-    pub fn get_ime_area(&self) -> Option<Bounds<ScaledPixels>> {
+    pub(crate) fn get_ime_area(&self) -> Option<Bounds<ScaledPixels>> {
         let mut state = self.state.borrow_mut();
         let scale_factor = state.scale_factor;
         let mut bounds: Option<Bounds<Pixels>> = None;
@@ -1312,16 +1349,19 @@ impl X11WindowStatePtr {
     }
 
     // LIMUSIC: where the window is on the desktop, in device pixels.
-    pub fn root_origin(&self) -> anyhow::Result<Point<i32>> {
+    pub(crate) fn root_origin(&self) -> anyhow::Result<Point<i32>> {
         let root = self.state.borrow().x_root_window;
         let at = get_reply(
             || "X11 TranslateCoordinates failed.",
             self.xcb.translate_coordinates(self.x_window, root, 0, 0),
         )?;
-        Ok(Point { x: at.dst_x.into(), y: at.dst_y.into() })
+        Ok(Point {
+            x: at.dst_x.into(),
+            y: at.dst_y.into(),
+        })
     }
 
-    pub fn set_bounds(&self, bounds: Bounds<i32>) -> anyhow::Result<()> {
+    pub(crate) fn set_bounds(&self, bounds: Bounds<i32>) -> anyhow::Result<()> {
         let (is_resize, content_size, scale_factor) = {
             let mut state = self.state.borrow_mut();
             let bounds = bounds.map(|f| px(f as f32 / state.scale_factor));
@@ -1354,11 +1394,25 @@ impl X11WindowStatePtr {
         if !is_resize && let Some(ref mut fun) = callbacks.moved {
             fun();
         }
+        crate::fast::popup_host::x11::moved(self);
 
         Ok(())
     }
 
-    pub fn set_active(&self, focus: bool) {
+    fn notify_resize(&self) {
+        let (content_size, scale_factor) = {
+            let state = self.state.borrow();
+            (state.content_size(), state.scale_factor)
+        };
+        let callback = self.callbacks.borrow_mut().resize.take();
+        if let Some(mut fun) = callback {
+            fun(content_size, scale_factor);
+            self.callbacks.borrow_mut().resize = Some(fun);
+        }
+    }
+
+    pub(crate) fn set_active(&self, focus: bool) {
+        crate::fast::popup_host::x11::activated(self, focus);
         let callback = self.callbacks.borrow_mut().active_status_change.take();
         if let Some(mut fun) = callback {
             fun(focus);
@@ -1369,7 +1423,7 @@ impl X11WindowStatePtr {
         }
     }
 
-    pub fn set_hovered(&self, focus: bool) {
+    pub(crate) fn set_hovered(&self, focus: bool) {
         let callback = self.callbacks.borrow_mut().hovered_status_change.take();
         if let Some(mut fun) = callback {
             fun(focus);
@@ -1377,7 +1431,7 @@ impl X11WindowStatePtr {
         }
     }
 
-    pub fn set_visibility(&self, visibility: WindowVisibility) {
+    pub(crate) fn set_visibility(&self, visibility: WindowVisibility) {
         if std::mem::replace(&mut self.state.borrow_mut().visibility, visibility) == visibility {
             return;
         }
@@ -1388,7 +1442,7 @@ impl X11WindowStatePtr {
         }
     }
 
-    pub fn set_appearance(&mut self, appearance: WindowAppearance) {
+    pub(crate) fn set_appearance(&mut self, appearance: WindowAppearance) {
         let mut state = self.state.borrow_mut();
         state.appearance = appearance;
         state.update_transparency();
@@ -1401,7 +1455,7 @@ impl X11WindowStatePtr {
         }
     }
 
-    pub fn set_button_layout(&self) {
+    pub(crate) fn set_button_layout(&self) {
         let callback = self.callbacks.borrow_mut().button_layout_changed.take();
         if let Some(mut fun) = callback {
             fun();
@@ -1416,10 +1470,7 @@ impl PlatformWindow for X11Window {
     }
 
     fn is_maximized(&self) -> bool {
-        let state = self.0.state.borrow();
-
-        // A maximized window that gets minimized will still retain its maximized state.
-        !state.hidden && state.maximized_vertical && state.maximized_horizontal
+        self.0.state.borrow().is_maximized()
     }
 
     fn window_bounds(&self) -> WindowBounds {
@@ -1868,6 +1919,10 @@ impl PlatformWindow for X11Window {
         crate::fast::composition::x11::set_composition_order(self, fast_surfaces)
     }
 
+    fn popup_host(&self) -> Option<&dyn gpui::PlatformPopupHost> {
+        Some(self)
+    }
+
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
         self.0
             .state
@@ -2149,5 +2204,19 @@ struct TrivialDeactivationHandler {
 impl accesskit::DeactivationHandler for TrivialDeactivationHandler {
     fn deactivate_accessibility(&mut self) {
         (self.callback)();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::size;
+
+    #[test]
+    fn min_size_hint_is_in_device_pixels() {
+        let min_size = size(px(400.), px(300.));
+        assert_eq!(min_size_hint(min_size, 1.), (400, 300));
+        assert_eq!(min_size_hint(min_size, 1.5), (600, 450));
+        assert_eq!(min_size_hint(min_size, 2.), (800, 600));
     }
 }

@@ -214,6 +214,8 @@ pub fn gestures() -> impl IntoElement {
                 cx.stop_propagation();
                 let travel = match ev.delta {
                     ScrollDelta::Lines(l) => l.y / NOTCH_LINES,
+                    // The wheel set to turn whole pages: one a notch.
+                    ScrollDelta::Pages(l) => l.y,
                     ScrollDelta::Pixels(p) => f32::from(p.y) * window.zoom() / SWIPE_PX,
                 };
                 let z = cx.global_mut::<Zoom>();

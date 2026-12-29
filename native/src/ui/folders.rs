@@ -333,7 +333,7 @@ pub(super) fn folder_menu(
             "FolderRemoveIcon",
             Box::new(move |window, cx| confirm_delete(d.clone(), window, cx)),
         )
-        .danger(true),
+        .danger(),
     )
 }
 
@@ -382,15 +382,14 @@ fn targets(
             Moving::Item(_) => t("folders.take_out"),
             Moving::Folder(_) => t("folders.top"),
         };
-        m = m.separator().item(
-            PopupMenuItem::new(label)
-                .icon(Icon::new(Hi("FolderUpIcon")))
-                // Out of folders only takes a card out; a folder moving to the top loses nothing.
-                .danger(matches!(what, Moving::Item(_)))
-                .on_click(move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-                    move_to(&w, None, cx)
-                }),
-        );
+        let item = PopupMenuItem::new(label)
+            .icon(Icon::new(Hi("FolderUpIcon")))
+            .on_click(move |_: &ClickEvent, _: &mut Window, cx: &mut App| move_to(&w, None, cx));
+        // Out of folders only takes a card out; a folder moving to the top loses nothing.
+        m = m.separator().item(match what {
+            Moving::Item(_) => item.danger(),
+            Moving::Folder(_) => item,
+        });
     }
     m
 }

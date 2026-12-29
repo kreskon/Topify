@@ -19,9 +19,9 @@ why.
 
 | Crate | Version | Source to grep |
 |---|---|---|
-| GPUI | `gpui-fast` 0.1.15 (D81), vendored (`TOPIFY`, D103, D132) | `native/vendor/gpui-fast/src` |
-| GPUI Kit | `gpui-component` 0.9.1, vendored, tabs patched (`TOPIFY`) | `native/vendor/gpui-component/src` |
-| gpui-base | 0.9.1 (motion, transitions, unstyled slider, text fields), vendored (`TOPIFY`, D132) | `native/vendor/gpui-base/src` |
+| GPUI | `gpui-fast` 0.1.25 (D81), vendored (`TOPIFY`, D103, D132) | `native/vendor/gpui-fast/src` |
+| GPUI Kit | `gpui-component` 1.2.0, vendored, tabs patched (`TOPIFY`) | `native/vendor/gpui-component/src` |
+| gpui-base | 1.2.0 (motion, transitions, unstyled slider, text fields), vendored (`TOPIFY`, D132) | `native/vendor/gpui-base/src` |
 
 gpui-kit.com and Longbridge's skills describe gpui-kit 0.12 (`gpui_kit::*`, `open_dialog`,
 `push_notification` on newer types). Names moved. Grep every method you have not seen in

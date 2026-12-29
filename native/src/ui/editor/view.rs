@@ -2023,7 +2023,7 @@ fn line_menu(
                 |e, _, _, cx| e.clear_line(cx),
                 false,
             )
-            .danger(true),
+            .danger(),
         )
         .item(item("lyrics_editor.resplit", "TextFontIcon", |e, _, _, cx| e.resplit(cx), false))
         .item(item(
@@ -2040,7 +2040,7 @@ fn line_menu(
                 |e, _, _, cx| e.remove_line(cx),
                 n < 2,
             )
-            .danger(true),
+            .danger(),
         );
     m
 }

@@ -1,6 +1,6 @@
 [package]
 name = "topify-native"
-version = "2.1.0"
+version = "2.2.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "Topify: the app's window, on GPUI, over the engine in crates/core"
@@ -13,16 +13,15 @@ publish = false
 
 [dependencies]
 # Pinned exactly: GPUI moves fast and breaks between releases. Bump on purpose.
-# Trial: Longbridge's gpui-fast (retained layout) in place of gpui-pre. 0.1.15: 0.1.16 adds a blanket
-# IntoElement impl kit 0.9.1 cannot build on; same gpui-pre 0.3.12 base, so only gpui-fast differs.
-gpui = { package = "gpui-fast", version = "=0.1.15" }
-gpui-component = { version = "=0.9.1", features = ["gpui-fast"] }
+# Longbridge's gpui-fast (retained layout) in place of gpui: the version the kit below is made for.
+gpui = { package = "gpui-fast", version = "=0.1.25" }
+gpui-component = { version = "=1.2.0", default-features = false, features = ["gpui-fast"] }
 # What the kit reads its own words through, so `i18n.rs` can answer it from our catalogs.
 rust-i18n = "4.2"
 # gpui-component's unstyled primitives (the slider's track and thumb), drawn in the app's look.
-gpui-base = { version = "=0.9.1", features = ["gpui-fast"] }
+gpui-base = { version = "=1.2.0", default-features = false, features = ["gpui-fast"] }
 # GPUI's HTTP client trait, implemented over the engine's reqwest client (front.rs).
-http_client = { package = "gpui-pre-http-client", version = "=0.3.12" }
+http_client = { package = "gpui_http_client", version = "=0.3.0" }
 anyhow = "1"
 topify-core = { path = "../crates/core" }
 innertube = { path = "../crates/innertube" }
@@ -65,7 +64,7 @@ auto-launch = "0.6.1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Without wayland/x11 Linux gets a headless platform: the process runs and no window appears.
-gpui_platform = { package = "gpui-fast-platform", version = "=0.1.15", features = ["wayland", "x11"] }
+gpui_platform = { package = "gpui-fast-platform", version = "=0.1.25", features = ["wayland", "x11"] }
 # For its font list (main.rs, D149): the text library the platform above draws with, nothing new.
 cosmic-text = "=0.19.0"
 # The single-instance name the Tauri app claims (tauri-plugin-single-instance), so the two never run
@@ -133,13 +132,13 @@ embed-resource = "3"
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 # `font-kit` is what lays out and rasterises text on macOS. Without it the platform compiles and
 # draws, but logs "no text will be rendered" and every label comes out blank.
-gpui_platform = { package = "gpui-fast-platform", version = "=0.1.15", features = ["font-kit"] }
+gpui_platform = { package = "gpui-fast-platform", version = "=0.1.25", features = ["font-kit"] }
 
 # The text systems by themselves, for bidi_tests.rs: GPUI's own copies, nothing new.
 [target.'cfg(windows)'.dev-dependencies]
-gpui_windows = { package = "gpui-fast-windows", version = "=0.1.15" }
+gpui_windows = { package = "gpui-fast-windows", version = "=0.1.25" }
 [target.'cfg(target_os = "macos")'.dev-dependencies]
-gpui_apple = { package = "gpui-fast-apple", version = "=0.1.15", features = ["font-kit"] }
+gpui_apple = { package = "gpui-fast-apple", version = "=0.1.25", features = ["font-kit"] }
 
 # GPUI unoptimized is too slow to judge by hand; the app's own code stays quick to rebuild.
 [profile.dev]

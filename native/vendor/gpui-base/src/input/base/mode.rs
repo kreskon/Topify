@@ -2,7 +2,7 @@ use crate::input::InputModeKind;
 use std::rc::Rc;
 use std::{cell::RefCell, ops::Range};
 
-use gpui::{Context, Window};
+use gpui::{Context, SharedString, Window};
 use ropey::Rope;
 
 use super::DisplayMap;
@@ -47,11 +47,15 @@ pub(crate) enum LayoutMode {
         language: Box<EditorLanguage>,
         indent_guides: bool,
         folding: bool,
+        active_line_only_when_focused: bool,
         highlighter: Rc<RefCell<Option<Box<dyn InputHighlighter>>>>,
         highlighter_factory: Option<InputHighlighterFactory>,
         diagnostics: DiagnosticSet,
         /// Automatic delimiter ranges, adjusted with document edits.
         auto_closed_pairs: super::auto_close::AutoClosedPairs,
+        /// The brackets marked at the carets, dropped when the language changes.
+        bracket_matches: Box<super::bracket_match::BracketMatches>,
+        match_brackets: bool,
         auto_close: bool,
         smart_indent: bool,
     },
@@ -86,19 +90,23 @@ impl LayoutMode {
             line_number: true,
             indent_guides: true,
             folding: true,
+            active_line_only_when_focused: false,
             diagnostics: DiagnosticSet::new(&Rope::new()),
             auto_closed_pairs: Default::default(),
+            bracket_matches: Default::default(),
+            match_brackets: true,
             auto_close: true,
             smart_indent: true,
         }
     }
 
-    /// Create an auto grow input mode with given min and max rows.
+    /// Create an auto grow input mode with given min and max rows. A maximum
+    /// below the minimum is raised to it.
     pub(super) fn auto_grow(min_rows: usize, max_rows: usize) -> Self {
         LayoutMode::AutoGrow {
             rows: min_rows,
             min_rows,
-            max_rows,
+            max_rows: max_rows.max(min_rows),
         }
     }
 
@@ -110,6 +118,14 @@ impl LayoutMode {
         }
 
         matches!(self, LayoutMode::CodeEditor { folding: true, .. })
+    }
+
+    /// The canonical identifier of the language, such as `rust` for `rs`.
+    pub(crate) fn canonical_language(&self) -> Option<SharedString> {
+        match self {
+            Self::CodeEditor { language, .. } => Some(language.canonical_name()),
+            _ => None,
+        }
     }
 
     pub(super) fn language_config(&self) -> Option<Rc<LanguageConfig>> {
@@ -145,6 +161,16 @@ impl LayoutMode {
             self,
             Self::CodeEditor {
                 smart_indent: true,
+                ..
+            }
+        )
+    }
+
+    pub(super) fn is_active_line_only_when_focused(&self) -> bool {
+        matches!(
+            self,
+            Self::CodeEditor {
+                active_line_only_when_focused: true,
                 ..
             }
         )
@@ -197,6 +223,15 @@ impl LayoutMode {
             return;
         };
         auto_closed_pairs.adjust(edit, new_len);
+    }
+
+    pub(super) fn adjust_bracket_matches(&mut self, edit: &Range<usize>, new_len: usize) {
+        if let Self::CodeEditor {
+            bracket_matches, ..
+        } = self
+        {
+            bracket_matches.adjust(edit, new_len);
+        }
     }
 
     #[inline]
@@ -360,11 +395,13 @@ impl LayoutMode {
         if let LayoutMode::CodeEditor {
             highlighter_factory,
             highlighter,
+            bracket_matches,
             ..
         } = self
         {
             *highlighter_factory = Some(factory);
             *highlighter.borrow_mut() = None;
+            **bracket_matches = Default::default();
         }
     }
 
@@ -450,11 +487,13 @@ mod tests {
         assert_eq!(mode.max_rows(), usize::MAX);
         assert_eq!(mode.min_rows(), 1);
         assert_eq!(mode.is_folding(), true);
+        assert_eq!(mode.is_active_line_only_when_focused(), false);
 
         let mode = LayoutMode::CodeEditor {
             line_number: false,
             indent_guides: false,
             folding: false,
+            active_line_only_when_focused: true,
             rows: 0,
             tab: Default::default(),
             language: Box::default(),
@@ -462,6 +501,8 @@ mod tests {
             highlighter_factory: None,
             diagnostics: DiagnosticSet::new(&Rope::new()),
             auto_closed_pairs: Default::default(),
+            bracket_matches: Default::default(),
+            match_brackets: false,
             auto_close: false,
             smart_indent: false,
         };
@@ -469,6 +510,7 @@ mod tests {
         assert_eq!(mode.has_indent_guides(), false);
         assert_eq!(mode.min_rows(), 1);
         assert_eq!(mode.is_folding(), false);
+        assert_eq!(mode.is_active_line_only_when_focused(), true);
         assert_eq!(mode.is_auto_close(), false);
         assert_eq!(mode.is_smart_indent(), false);
     }

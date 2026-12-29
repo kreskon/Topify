@@ -51,7 +51,7 @@ pub(super) fn show(fired: Fired, cx: &mut App) {
     }
     let card = std::rc::Rc::new(std::cell::RefCell::new(None));
     let made = card.clone();
-    let opened = cx.open_window(options(cx), move |_, cx| {
+    let opened = cx.open_window_sync(options(cx), move |_, cx| {
         let e = cx.new(|cx| Card::new(fired, cx));
         *made.borrow_mut() = Some(e.clone());
         e
