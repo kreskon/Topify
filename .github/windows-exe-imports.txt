@@ -57,6 +57,7 @@ shell32.dll
 uiautomationcore.dll
 user32.dll
 userenv.dll
+uxtheme.dll
 vcruntime140_1.dll
 vcruntime140.dll
 winmm.dll
