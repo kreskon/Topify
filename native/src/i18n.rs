@@ -109,6 +109,28 @@ pub fn current(setting: Option<&str>) -> &'static str {
     CATALOGS.iter().find(|c| c.0 == id).map_or("en", |c| c.0)
 }
 
+/// The language to start in when none was ever picked: the first of the system's that there is a
+/// catalog for. `None` when it has none of them, which leaves English.
+pub fn of_system() -> Option<&'static str> {
+    first_known(sys_locale::get_locales())
+}
+
+/// The catalog for the first of `tags` (`ru-RU`, `zh-TW`, `pt_BR.UTF-8`) that has one.
+fn first_known(tags: impl IntoIterator<Item = String>) -> Option<&'static str> {
+    tags.into_iter().find_map(|tag| {
+        let tag = tag.split(['.', '@']).next().unwrap_or_default().replace('_', "-").to_lowercase();
+        let known = |id: &str| CATALOGS.iter().find(|c| c.0.to_lowercase() == id).map(|c| c.0);
+        let mut parts = tag.split('-');
+        let language = parts.next().unwrap_or_default();
+        if language == "zh" {
+            let traditional = parts.any(|p| matches!(p, "hant" | "tw" | "hk" | "mo"));
+            return known(if traditional { "zh-hant" } else { "zh-hans" });
+        }
+        // Portuguese has no catalog of its own, only the two: Brazil's says so in its tag.
+        known(&tag).or_else(|| known(if language == "pt" { "pt-pt" } else { language }))
+    })
+}
+
 /// Every language, as the picker lists them: (id, own name, English name).
 pub fn locales() -> Vec<(&'static str, &'static str, &'static str)> {
     CATALOGS.iter().map(|&(id, own, english, _)| (id, own, english)).collect()
@@ -262,6 +284,19 @@ mod tests {
         translate_kit();
         assert_eq!(gpui_component::_rust_i18n_translate("en", "Input.Select All"), "Select all");
         assert_eq!(gpui_component::_rust_i18n_translate("en", "Dialog.ok"), "OK");
+    }
+
+    #[test]
+    fn the_first_start_takes_the_systems_language() {
+        let pick = |tags: &[&str]| first_known(tags.iter().map(|t| t.to_string()));
+        assert_eq!(pick(&["ru-RU", "en-US"]), Some("ru"));
+        assert_eq!(pick(&["en-GB", "ru"]), Some("en"), "the first one wins, English too");
+        assert_eq!(pick(&["xx-XX", "uk-UA"]), Some("uk"), "past a language we lack");
+        assert_eq!(pick(&["pt_BR.UTF-8"]), Some("pt-BR"));
+        assert_eq!(pick(&["pt-AO"]), Some("pt-PT"));
+        assert_eq!(pick(&["zh-CN"]), Some("zh-Hans"));
+        assert_eq!(pick(&["zh-Hant-HK"]), Some("zh-Hant"));
+        assert_eq!(pick(&["C", ""]), None);
     }
 
     #[test]

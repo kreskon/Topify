@@ -173,6 +173,13 @@ fn main() {
         db.set_setting(update::EXE_KEY, &path.to_string_lossy());
     }
     let proxy = boot::proxy(&db);
+    // No language picked yet: the system's, saved so that everything that reads the setting, what
+    // YouTube is asked in too, speaks the same one. A pick in Settings stays, English included.
+    if db.get_setting("locale").is_none() {
+        if let Some(id) = i18n::of_system() {
+            db.set_setting("locale", id);
+        }
+    }
     i18n::init(db.get_setting("locale").as_deref());
 
     let front = host::App::new(front::NativeFront(tx.clone()));

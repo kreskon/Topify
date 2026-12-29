@@ -9354,6 +9354,7 @@ dependencies = [
  "rust-i18n",
  "semver 1.0.28",
  "serde_json",
+ "sys-locale",
  "tar",
  "tokio",
  "topify-core",
