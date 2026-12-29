@@ -8977,13 +8977,13 @@ mod tests {
         format_duration, freshen, get_url, guest_insert_index, guest_row, history_threshold,
         interleave_suggestions, is_mix, karaoke_prepare_request, link_status, lists_a_video,
         loading_current, loudness_gain, merge_radio, next_index, parse_duration_ms,
-        persist_fingerprint, personal_mix_id, playlist_context, prefer_version, prev_track_title, put_url,
-        queue_fingerprint, radio_seed_for, reloads_on_air, remote_list, remote_queue_json, retain_upcoming,
-        seed_row, shuffle_new_queue, shuffle_upcoming, splice_radio_into, suggestion_anchor,
-        swap_version, take_song, track_to_song, trim_played, twin_position, unshuffled,
-        upcoming_queued, LoadInFlight, QueueState, RepeatMode, Shuffle, TransportDecision,
-        TransportIntent, VideoUrls, KEEP_PLAYED, LOCAL_PLAYLIST_PREFIX, MAX_BOOST_DB,
-        MAX_STARVE_RELOADS,
+        persist_fingerprint, personal_mix_id, playlist_context, prefer_version, prev_track_title,
+        put_url, queue_fingerprint, radio_seed_for, reloads_on_air, remote_list, remote_queue_json,
+        retain_upcoming, seed_row, shuffle_new_queue, shuffle_upcoming, splice_radio_into,
+        suggestion_anchor, swap_version, take_song, track_to_song, trim_played, twin_position,
+        unshuffled, upcoming_queued, LoadInFlight, QueueState, RepeatMode, Shuffle,
+        TransportDecision, TransportIntent, VideoUrls, KEEP_PLAYED, LOCAL_PLAYLIST_PREFIX,
+        MAX_BOOST_DB, MAX_STARVE_RELOADS,
     };
     use std::sync::atomic::{AtomicU64, Ordering};
 
