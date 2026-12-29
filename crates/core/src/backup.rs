@@ -183,7 +183,7 @@ pub const NATIVE_KEYS: [&str; 76] = [
 /// whether it ran well enough here to retire the classic app (Windows), when it took over the
 /// Tauri app's look on this profile (D120), when the AI filter last checked its lists, and which
 /// picked app icon this computer's shortcuts were given.
-pub const NATIVE_INTERNAL_KEYS: [&str; 16] = [
+pub const NATIVE_INTERNAL_KEYS: [&str; 17] = [
     "native_recap_seen",
     "native_ai_checked_at",
     "native_front",
@@ -200,6 +200,7 @@ pub const NATIVE_INTERNAL_KEYS: [&str; 16] = [
     "native_classic_carried",
     "native_classic_lyrics_carried",
     "native_app_icon_worn",
+    "native_window",
 ];
 
 /// The five things the dialog offers, in its order. These strings cross the Tauri boundary, so the
