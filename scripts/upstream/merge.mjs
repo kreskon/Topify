@@ -1,0 +1,92 @@
+// Merges a whole Limusic version onto Topify. Both Limusic trees are rebranded first, so the name is
+// not a difference, and the merge works on git objects alone: nobody's working tree is touched.
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const MAX_OUTPUT = 512 * 1024 * 1024;
+const FILES_PER_CALL = 100;
+const IDENTITY = {
+	GIT_AUTHOR_NAME: 'weekly-upstream',
+	GIT_AUTHOR_EMAIL: 'weekly-upstream@example.invalid',
+	GIT_COMMITTER_NAME: 'weekly-upstream',
+	GIT_COMMITTER_EMAIL: 'weekly-upstream@example.invalid'
+};
+
+function runner(repo, env = {}) {
+	return (args, { input, okStatuses = [0] } = {}) => {
+		try {
+			return execFileSync('git', ['-C', repo, '-c', 'core.autocrlf=false', '-c', 'core.longpaths=true', ...args], {
+				env: { ...process.env, ...IDENTITY, ...env },
+				input,
+				encoding: 'utf8',
+				maxBuffer: MAX_OUTPUT
+			});
+		} catch (error) {
+			if (okStatuses.includes(error.status)) return error.stdout;
+			throw error;
+		}
+	};
+}
+
+const chunks = (list, size) =>
+	Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
+
+/** A commit without parents whose tree is `ref`'s with the name changed in every text file. */
+export function rebrandedCommit(repo, ref, rebrandScript) {
+	const work = mkdtempSync(join(tmpdir(), 'rebrand-'));
+	try {
+		const git = runner(repo, { GIT_INDEX_FILE: join(work, 'index') });
+		git(['read-tree', ref]);
+		// -I leaves binaries out; status 1 is "nothing matches".
+		const named = git(['grep', '-IilzF', '--cached', 'limusic'], { okStatuses: [0, 1] }).split('\0').filter(Boolean);
+		const files = join(work, 'files');
+		git(['checkout-index', '-z', '--stdin', `--prefix=${files.replaceAll('\\', '/')}/`], { input: named.join('\0') });
+		for (const paths of chunks(named, FILES_PER_CALL))
+			execFileSync('perl', [rebrandScript, ...paths], { cwd: files });
+		if (named.length) {
+			const modes = new Map(
+				git(['ls-files', '-sz']).split('\0').filter(Boolean).map((line) => {
+					const [info, path] = line.split('\t');
+					return [path, info.split(' ')[0]];
+				})
+			);
+			const blobs = git(['hash-object', '-w', '--no-filters', '--stdin-paths'], {
+				input: named.map((path) => `${join(files, path).replaceAll('\\', '/')}\n`).join('')
+			}).trim().split('\n');
+			git(['update-index', '-z', '--index-info'], {
+				input: named.map((path, i) => `${modes.get(path)} ${blobs[i]}\t${path}\0`).join('')
+			});
+		}
+		return git(['commit-tree', git(['write-tree']).trim(), '-m', `rebranded ${ref}`]).trim();
+	} finally {
+		rmSync(work, { recursive: true, force: true, maxRetries: 5 });
+	}
+}
+
+/** The conflicts in `git merge-tree -z` output: after the file list, `<n> <paths> <type> <message>`. */
+function parseConflicts(output) {
+	const fields = output.slice(output.indexOf('\0\0') + 2).split('\0');
+	const conflicts = [];
+	for (let i = 0; i < fields.length - 1; ) {
+		const count = Number(fields[i]);
+		const type = fields[i + 1 + count];
+		const kind = /^CONFLICT \((.+)\)$/.exec(type)?.[1];
+		if (kind) conflicts.push({ path: fields[i + 1], kind: kind === 'contents' ? 'content' : kind });
+		i += count + 3;
+	}
+	return conflicts;
+}
+
+/** Topify (`ours`) with everything Limusic changed from `base` to `theirs`. */
+export function mergeVersion({ repo, base, theirs, ours, rebrandScript }) {
+	const git = runner(repo);
+	const root = rebrandedCommit(repo, base, rebrandScript);
+	const onRoot = (ref) => git(['commit-tree', `${ref}^{tree}`, '-p', root, '-m', 'side']).trim();
+	const output = git(
+		['merge-tree', '--write-tree', '-z', '--messages', onRoot(ours), onRoot(rebrandedCommit(repo, theirs, rebrandScript))],
+		{ okStatuses: [0, 1] }
+	);
+	return { tree: output.slice(0, output.indexOf('\0')), conflicts: parseConflicts(output) };
+}
