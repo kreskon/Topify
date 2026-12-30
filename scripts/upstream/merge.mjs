@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 const MAX_OUTPUT = 512 * 1024 * 1024;
 const FILES_PER_CALL = 100;
@@ -44,7 +44,7 @@ export function rebrandedCommit(repo, ref, rebrandScript) {
 		const files = join(work, 'files');
 		git(['checkout-index', '-z', '--stdin', `--prefix=${files.replaceAll('\\', '/')}/`], { input: named.join('\0') });
 		for (const paths of chunks(named, FILES_PER_CALL))
-			execFileSync('perl', [rebrandScript, ...paths], { cwd: files });
+			execFileSync('perl', [resolve(rebrandScript), ...paths], { cwd: files });
 		if (named.length) {
 			const modes = new Map(
 				git(['ls-files', '-sz']).split('\0').filter(Boolean).map((line) => {

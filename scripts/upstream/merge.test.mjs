@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { mergeVersion, rebrandedCommit } from './merge.mjs';
 
@@ -79,4 +79,10 @@ test('leaves the working tree, index and branches alone', (t) => {
 	const before = [git('status', '--porcelain'), git('for-each-ref')].map(String);
 	mergeVersion({ repo, base: commits[0], theirs: commits[1], ours: commits[0], rebrandScript });
 	assert.deepEqual([git('status', '--porcelain'), git('for-each-ref')].map(String), before);
+});
+
+test('takes the rebrand script by a relative path', (t) => {
+	const { repo, git, commits } = repository(t, { 'a.txt': 'limusic\n' });
+	const commit = rebrandedCommit(repo, commits[0], relative(process.cwd(), rebrandScript));
+	assert.equal(git('show', `${commit}:a.txt`).toString(), 'topify\n');
 });
