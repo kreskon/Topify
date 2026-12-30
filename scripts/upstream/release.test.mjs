@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { REQUIRED_WORKFLOWS, UPDATING } from './config.mjs';
-import { afterRedChecks, bumpManifest, draftProblems, mayRelease, notes } from './release.mjs';
+import { afterRedChecks, bumpManifest, conclusions, draftProblems, mayRelease, notes } from './release.mjs';
 
 const green = Object.fromEntries(REQUIRED_WORKFLOWS.map((name) => [name, 'success']));
 const good = { state: { status: 'testing' }, checks: green, masterSha: 'm', testedMasterSha: 'm', markers: [], enabled: 'on' };
@@ -84,4 +84,10 @@ test('leaves the state alone while checks run or when all are green', () => {
 	const state = { status: 'testing' };
 	assert.equal(afterRedChecks(state, green), state);
 	assert.equal(afterRedChecks(state, { ...green, Checks: '' }), state);
+});
+
+test('a run nobody approved or that was cancelled is no verdict', () => {
+	const run = (workflowName, conclusion) => ({ workflowName, conclusion });
+	const newestFirst = [run('Checks', 'action_required'), run('Checks', 'success'), run('Checks', 'failure'), run('Native app', 'cancelled')];
+	assert.deepEqual(conclusions(newestFirst), { Checks: 'success' });
 });
