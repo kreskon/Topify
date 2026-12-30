@@ -1,8 +1,8 @@
 name: Weekly upstream
 
 # Merges the newest stable Limusic, whole, onto a branch of its own and opens its pull request
-# (scripts/upstream/weekly.mjs). A branch that needs judgement is marked `needs-claude` in
-# .github/upstream-state.json and finished by a scheduled Claude task. Publishes nothing.
+# (scripts/upstream/weekly.mjs). A branch that needs judgement gets the label `needs-claude`,
+# which wakes a Claude task (docs/WEEKLY-UPSTREAM.md). No label, no Claude. Publishes nothing.
 
 on:
   schedule:
@@ -20,6 +20,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  issues: write # the label
   actions: write
 
 concurrency:
@@ -85,6 +86,7 @@ jobs:
             "", "New features:", (.features[] | "- \(.)")' .github/upstream-state.json > "$RUNNER_TEMP/body.md"
           gh pr create --base master --head "$BRANCH" --title "feat: bring in Limusic ${BRANCH#upstream/v}" \
             --body-file "$RUNNER_TEMP/body.md"
-          if [ "$STATUS" = ready ]; then
-            for workflow in checks.yml native.yml native-macos.yml; do gh workflow run "$workflow" --ref "$BRANCH"; done
+          if [ "$STATUS" = needs-claude ] && [[ "$BRANCH" != upstream/v0-trial-* ]]; then
+            gh label create needs-claude --color FF54A5 --description 'Wakes the Claude task' --force
+            gh pr edit "$BRANCH" --add-label needs-claude
           fi

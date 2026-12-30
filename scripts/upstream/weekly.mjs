@@ -8,6 +8,7 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { parseSkips } from '../l10n-merge.mjs';
+import { RENAME_PATH, UPSTREAM } from './config.mjs';
 import { mergeVersion, runner } from './merge.mjs';
 import { settle } from './settle.mjs';
 import { pickVersion } from './version.mjs';
@@ -24,7 +25,7 @@ export function planRun({ openBranch, version }) {
 
 export function branchState({ version, forClaude, subjects }) {
 	const features = subjects.filter((subject) => FEATURE.test(subject));
-	const status = forClaude.length || features.length ? 'needs-claude' : 'ready';
+	const status = forClaude.length ? 'needs-claude' : 'ready';
 	return { version: version.name, base: version.sha, status, conflicts: forClaude, features };
 }
 
@@ -36,7 +37,7 @@ export function currentBase(trailers) {
 }
 
 export const commitMessage = ({ name, sha }) =>
-	`feat: bring in Limusic ${name.replace(/^v/, '')}\n\nMerged whole from SimoHypers/limusic by scripts/upstream/weekly.mjs.\n\nLimusic-Base: ${sha}\n`;
+	`feat: bring in Limusic ${name.replace(/^v/, '')}\n\nMerged whole from ${UPSTREAM} by scripts/upstream/weekly.mjs.\n\nLimusic-Base: ${sha}\n`;
 
 function stableTags(git) {
 	const lines = git(['ls-remote', '--tags', 'limusic', 'v*']).split('\n').filter(Boolean);
@@ -83,7 +84,7 @@ function main() {
 	if (plan.branch) report('branch', plan.branch);
 	if (plan.action !== 'start') return;
 
-	const merged = mergeVersion({ repo: '.', base, theirs: version.sha, ours: 'origin/master', rebrandScript: 'scripts/rebrand.pl' });
+	const merged = mergeVersion({ repo: '.', base, theirs: version.sha, ours: 'origin/master', rebrandScript: 'scripts/rebrand.pl', renamePath: RENAME_PATH });
 	const skips = parseSkips(readFileSync('.github/upstream-skip.txt', 'utf8'));
 	const { tree, settled, forClaude } = settle({ repo: '.', ...merged, skips });
 	const subjects = git(['log', '--no-merges', '--format=%s', `${base}..${version.sha}`]).split('\n').filter(Boolean);

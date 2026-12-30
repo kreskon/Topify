@@ -75,3 +75,18 @@ test('a hotfix cut beside the base adds its fix and undoes nothing', (t) => {
 	assert.deepEqual(conflicts, []);
 	assert.equal(git('show', `${tree}:a.rs`).toString(), `hotfix\n${LINES}beta feature\n`);
 });
+
+test('moves files to Topify\'s paths, so an upstream change finds them', (t) => {
+	const { repo, git, commits } = repository(
+		t,
+		{ 'com/simohypers/limusic/A.kt': LINES },
+		{ 'com/simohypers/limusic/A.kt': `${LINES}eight\n`, 'com/simohypers/limusic/New.kt': 'new\n' },
+		{ 'com/simohypers/limusic/A.kt': null, 'com/simohypers/limusic/New.kt': null, 'com/kreskon/topify/A.kt': `zero\n${LINES}` }
+	);
+	const [base, theirs, ours] = commits;
+	const renamePath = (path) => path.replace('com/simohypers/limusic', 'com/kreskon/topify');
+	const { tree, conflicts } = mergeVersion({ repo, base, theirs, ours, rebrandScript, renamePath });
+	assert.deepEqual(conflicts, []);
+	assert.equal(git('show', `${tree}:com/kreskon/topify/A.kt`).toString(), `zero\n${LINES}eight\n`);
+	assert.equal(git('ls-tree', '-r', '--name-only', tree).toString(), 'com/kreskon/topify/A.kt\ncom/kreskon/topify/New.kt\n');
+});

@@ -31,9 +31,9 @@ test('a conflict needs Claude', () => {
 	assert.deepEqual(state.conflicts, [conflict]);
 });
 
-test('a new feature needs Claude even when it merged clean', () => {
+test('a new feature that merged clean needs nobody and is listed', () => {
 	const state = branchState({ version, forClaude: [], subjects: ['feat(lyrics): sing along', 'fix: a'] });
-	assert.equal(state.status, 'needs-claude');
+	assert.equal(state.status, 'ready');
 	assert.deepEqual(state.features, ['feat(lyrics): sing along']);
 });
 

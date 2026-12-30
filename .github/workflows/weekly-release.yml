@@ -8,7 +8,7 @@ name: Weekly release
 
 on:
   schedule:
-    - cron: '17 * * * 0,6'
+    - cron: '17 */2 * * *'
   workflow_dispatch:
 
 permissions:
@@ -75,12 +75,22 @@ jobs:
         if: steps.find.outputs.status == 'testing'
         env:
           WEEKLY_RELEASE: ${{ vars.WEEKLY_RELEASE }}
+          BRANCH: ${{ steps.find.outputs.branch }}
         run: |
           set -euo pipefail
           if reason="$(node scripts/upstream/release.mjs gate)"; then echo 'go=true' >> "$GITHUB_OUTPUT"; exit 0; fi
           echo "$reason" | tee -a "$GITHUB_STEP_SUMMARY"
-          # Still running, or switched off, is no failure. Red checks and markers are.
-          case "$reason" in *'not finished'*|*'switched off'*) ;; *) exit 1 ;; esac
+          # Still running, or switched off, is no failure. Red checks went into the state file.
+          if git diff --quiet; then
+            case "$reason" in *'not finished'*|*'switched off'*) exit 0 ;; *) exit 1 ;; esac
+          fi
+          git commit -qam 'ci: the checks of this version are red'
+          git push -q origin "$BRANCH"
+          [ "$(jq -r .status .github/upstream-state.json)" = needs-claude ] || exit 1
+          # Off and on again: the label's arrival is what wakes the task.
+          gh label create needs-claude --color FF54A5 --description 'Wakes the Claude task' --force
+          gh pr edit "$BRANCH" --remove-label needs-claude || true
+          gh pr edit "$BRANCH" --add-label needs-claude
 
       - name: Merge and build the signed draft
         id: draft

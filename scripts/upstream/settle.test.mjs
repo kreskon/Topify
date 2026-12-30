@@ -69,3 +69,31 @@ test('settles what it can in the tree and lists the rest, deletions included', (
 	assert.equal(git('show', `${tree}:Cargo.toml`).toString(), 'version = "2.0.0"\n');
 	assert.match(git('show', `${tree}:a.rs`).toString(), /<<<<<<</);
 });
+
+test('adds upstream\'s new Android strings and keeps Topify\'s wording', () => {
+	const string = (name, text) => `    <string name="${name}">${text}</string>\n`;
+	const merged = `<resources>\n${conflict(string('a', 'ours'), string('a', 'theirs') + string('b', 'new') + string('z', 'dup'))}${string('z', 'kept')}</resources>\n`;
+	assert.equal(
+		settleText('x/values-fr/strings.xml', { merged }),
+		`<resources>\n${string('a', 'ours')}${string('b', 'new')}${string('z', 'kept')}</resources>\n`
+	);
+});
+
+test('leaves Android strings for Claude when a conflict holds anything else', () => {
+	assert.equal(settleText('x/values/strings.xml', { merged: conflict('<plurals name="a">\n', '<plurals name="b">\n') }), null);
+});
+
+test('keeps Topify\'s version name in the Gradle catalog', () => {
+	const merged = conflict('version-name = "1.2.0"\n', 'version-name = "1.3.0"\n');
+	assert.equal(settleText('gradle/libs.versions.toml', { merged }), 'version-name = "1.2.0"\n');
+});
+
+test('keeps a language Topify does not ship deleted', (t) => {
+	const path = 'app/values-de/strings.xml';
+	const { repo, git, commits } = repository(t, { [path]: 'a\n', 'k.txt': 'k\n' }, { [path]: 'b\n' }, { [path]: null });
+	const [base, theirs, ours] = commits;
+	const merged = mergeVersion({ repo, base, theirs, ours, rebrandScript: resolve(import.meta.dirname, '../rebrand.pl') });
+	const { tree, settled, forClaude } = settle({ repo, ...merged });
+	assert.deepEqual([settled, forClaude], [[path], []]);
+	assert.equal(git('ls-tree', '-r', '--name-only', tree).toString(), 'k.txt\n');
+});

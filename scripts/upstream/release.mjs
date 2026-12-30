@@ -3,21 +3,15 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { MANIFESTS, REQUIRED_WORKFLOWS, UPDATING } from './config.mjs';
 import { nextVersion } from './version.mjs';
 import { STATE_FILE } from './weekly.mjs';
 
-export const REQUIRED_WORKFLOWS = ['Checks', 'Native app', 'Native app (macOS)'];
-const MANIFESTS = ['Cargo.toml', 'native/Cargo.toml'];
+const VERSION = /^(version(?:-name)? *= *)"([^"]*)"/m;
 const PLATFORMS = {
 	latest: ['linux-x86_64', 'windows-x86_64', 'darwin-aarch64'],
 	native: ['linux-x86_64-appimage', 'windows-x86_64-nsis', 'darwin-aarch64-app']
 };
-const UPDATING = `Updating
-- Topify 2.0 and 1.0 update to this version by themselves
-- Linux: the .deb and .rpm do not update themselves, download the new one here
-- macOS needs version 15 or later and Apple Silicon. The app is unsigned: the first launch needs \`xattr -dr com.apple.quarantine /Applications/Topify.app\`
-`;
-
 export function mayRelease({ state, checks, masterSha, testedMasterSha, markers, enabled }) {
 	const refuse = (reason) => ({ ok: false, reason });
 	if (enabled !== 'on') return refuse('publishing is switched off (repository variable WEEKLY_RELEASE)');
@@ -27,6 +21,16 @@ export function mayRelease({ state, checks, masterSha, testedMasterSha, markers,
 	const red = REQUIRED_WORKFLOWS.filter((name) => checks[name] !== 'success');
 	if (red.length) return refuse(red.map((name) => `${name}: ${checks[name] || 'not finished'}`).join(', '));
 	return { ok: true, reason: '' };
+}
+
+const MAX_ATTEMPTS = 4;
+
+/** The state once the checks are over: red ones go to Claude, but not for ever. */
+export function afterRedChecks(state, checks) {
+	const failed = REQUIRED_WORKFLOWS.filter((name) => checks[name] && checks[name] !== 'success');
+	if (!failed.length) return state;
+	const attempts = (state.attempts ?? 0) + 1;
+	return { ...state, status: attempts > MAX_ATTEMPTS ? 'needs-person' : 'needs-claude', attempts, failed };
 }
 
 export function notes({ upstream, subjects }) {
@@ -40,13 +44,13 @@ export function notes({ upstream, subjects }) {
 		`Everything from Limusic ${upstream.replace(/^v/, '')}.\n`,
 		...section('New (from Limusic)', list('feat')),
 		...section('Fixes (from Limusic)', list('fix|perf')),
-		UPDATING
+		...(UPDATING ? [UPDATING] : [])
 	].join('\n');
 }
 
 export function bumpManifest(text, version) {
-	if (!/^version = "/m.test(text)) throw new Error('the manifest has no version');
-	return text.replace(/^version = "[^"]*"/m, `version = "${version}"`);
+	if (!VERSION.test(text)) throw new Error('the manifest has no version');
+	return text.replace(VERSION, `$1"${version}"`);
 }
 
 export function draftProblems({ version, assets, latest, native }) {
@@ -74,7 +78,7 @@ export function draftProblems({ version, assets, latest, native }) {
 
 const run = (command, args) => execFileSync(command, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).trim();
 const readState = () => JSON.parse(readFileSync(STATE_FILE, 'utf8'));
-const appVersion = (ref) => /^version = "([^"]+)"/m.exec(run('git', ['show', `${ref}:Cargo.toml`]))[1];
+const appVersion = (ref) => VERSION.exec(run('git', ['show', `${ref}:${MANIFESTS[0]}`]))[2];
 
 function subjectsOf(state) {
 	const before = run('git', ['log', 'origin/master', '--format=%(trailers:key=Limusic-Base,valueonly)'])
@@ -92,6 +96,15 @@ function conflictMarkers() {
 	}
 }
 
+const writeState = (state) => writeFileSync(STATE_FILE, `${JSON.stringify(state, null, '\t')}\n`);
+
+function checksOfHead() {
+	const head = run('git', ['rev-parse', 'HEAD']);
+	const runs = JSON.parse(run('gh', ['run', 'list', '--commit', head, '-L', '50', '--json', 'workflowName,conclusion']));
+	// Newest first, so reversed: the latest run of a workflow is the one that counts.
+	return Object.fromEntries(runs.reverse().map(({ workflowName, conclusion }) => [workflowName, conclusion]));
+}
+
 const commands = {
 	/** Turns a `ready` branch into a release candidate for the checks: version bumped, `testing`. */
 	prepare() {
@@ -100,21 +113,21 @@ const commands = {
 		if (markers.length) throw new Error(`conflict markers in ${markers.join(', ')}`);
 		const version = nextVersion(appVersion('origin/master'), subjectsOf(state));
 		for (const path of MANIFESTS) writeFileSync(path, bumpManifest(readFileSync(path, 'utf8'), version));
-		writeFileSync(STATE_FILE, `${JSON.stringify({ ...state, status: 'testing', release: version }, null, '\t')}\n`);
+		writeState({ ...state, status: 'testing', release: version });
 		console.log(version);
 	},
-	/** Exits 1 with the reason unless HEAD may be released. */
+	/** Exits 1 with the reason unless HEAD may be released. Red checks change the state file. */
 	gate() {
-		const head = run('git', ['rev-parse', 'HEAD']);
-		const runs = JSON.parse(run('gh', ['run', 'list', '--commit', head, '-L', '50', '--json', 'workflowName,conclusion']));
-		// Newest first, so an earlier run never hides a later one.
-		const checks = Object.fromEntries(runs.reverse().map(({ workflowName, conclusion }) => [workflowName, conclusion]));
+		const state = readState();
+		const checks = checksOfHead();
 		const masterSha = run('git', ['rev-parse', 'origin/master']);
 		const testedMasterSha = run('git', ['merge-base', 'origin/master', 'HEAD']);
 		const enabled = process.env.WEEKLY_RELEASE ?? '';
-		const { ok, reason } = mayRelease({ state: readState(), checks, masterSha, testedMasterSha, markers: conflictMarkers(), enabled });
+		const { ok, reason } = mayRelease({ state, checks, masterSha, testedMasterSha, markers: conflictMarkers(), enabled });
 		console.log(ok ? 'may be released' : reason);
 		if (!ok) process.exitCode = 1;
+		const next = afterRedChecks(state, checks);
+		if (next !== state) writeState(next);
 	},
 	notes() {
 		const state = readState();

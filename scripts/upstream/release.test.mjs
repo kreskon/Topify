@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bumpManifest, draftProblems, mayRelease, notes, REQUIRED_WORKFLOWS } from './release.mjs';
+import { REQUIRED_WORKFLOWS, UPDATING } from './config.mjs';
+import { afterRedChecks, bumpManifest, draftProblems, mayRelease, notes } from './release.mjs';
 
 const green = Object.fromEntries(REQUIRED_WORKFLOWS.map((name) => [name, 'success']));
 const good = { state: { status: 'testing' }, checks: green, masterSha: 'm', testedMasterSha: 'm', markers: [], enabled: 'on' };
@@ -31,12 +32,13 @@ test('notes list features and fixes, leave chores out and say how to update', ()
 	assert.match(text, /New \(from Limusic\)\n- Sing along\n/);
 	assert.match(text, /Fixes \(from Limusic\)\n- No crash\n/);
 	assert.doesNotMatch(text, /chore|- X/);
-	assert.match(text, /Updating\n[\s\S]*xattr -dr com\.apple\.quarantine/);
+	assert.ok(text.endsWith(UPDATING));
 });
 
 test('bumps only the package version of a manifest', () => {
 	const manifest = '[package]\nversion = "2.2.0"\n[dependencies.a]\nversion = "2.2.0"\n';
 	assert.equal(bumpManifest(manifest, '2.3.0'), '[package]\nversion = "2.3.0"\n[dependencies.a]\nversion = "2.2.0"\n');
+	assert.equal(bumpManifest('version-name = "1.2.0"\n', '1.3.0'), 'version-name = "1.3.0"\n');
 	assert.throws(() => bumpManifest('[package]\n', '2.3.0'), /no version/);
 });
 
@@ -66,4 +68,20 @@ test('names what a draft lacks', () => {
 		'latest.json: linux-x86_64 is missing or unsigned',
 		'native.json: darwin-aarch64-app is missing or unsigned'
 	]);
+});
+
+test('hands red checks to Claude four times and then to a person', () => {
+	const checks = { ...green, Checks: 'failure' };
+	let state = { status: 'testing' };
+	for (const attempts of [1, 2, 3, 4]) {
+		state = afterRedChecks({ ...state, status: 'testing' }, checks);
+		assert.deepEqual(state, { status: 'needs-claude', attempts, failed: ['Checks'] });
+	}
+	assert.equal(afterRedChecks({ ...state, status: 'testing' }, checks).status, 'needs-person');
+});
+
+test('leaves the state alone while checks run or when all are green', () => {
+	const state = { status: 'testing' };
+	assert.equal(afterRedChecks(state, green), state);
+	assert.equal(afterRedChecks(state, { ...green, Checks: '' }), state);
 });
