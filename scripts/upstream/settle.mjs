@@ -55,7 +55,7 @@ export function settle({ repo, tree, conflicts, sides, skips = [] }) {
 		git(['read-tree', tree]);
 		const settled = [];
 		const forClaude = [];
-		if (git(['ls-files', OURS])) git(['rm', '-rq', '--cached', OURS]);
+		if (git(['ls-files', OURS])) git(['rm', '-rqf', '--cached', OURS]);
 		if (git(['ls-tree', sides.ours, OURS])) git(['read-tree', `--prefix=${OURS}/`, `${sides.ours}:${OURS}`]);
 		for (const conflict of conflicts.filter(({ path }) => !path.startsWith(`${OURS}/`))) {
 			const { path, kind } = conflict;
