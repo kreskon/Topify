@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { REQUIRED_WORKFLOWS, UPDATING } from './config.mjs';
-import { afterRedChecks, bumpManifest, conclusions, draftProblems, mayRelease, notes } from './release.mjs';
+import { afterRedChecks, afterStall, bumpManifest, conclusions, labelFor, draftProblems, mayRelease, notes } from './release.mjs';
 
 const green = Object.fromEntries(REQUIRED_WORKFLOWS.map((name) => [name, 'success']));
 const good = { state: { status: 'testing' }, checks: green, masterSha: 'm', testedMasterSha: 'm', markers: [], enabled: 'on' };
@@ -90,4 +90,28 @@ test('a run nobody approved or that was cancelled is no verdict', () => {
 	const run = (workflowName, conclusion) => ({ workflowName, conclusion });
 	const newestFirst = [run('Checks', 'action_required'), run('Checks', 'success'), run('Checks', 'failure'), run('Native app', 'cancelled')];
 	assert.deepEqual(conclusions(newestFirst), { Checks: 'success' });
+});
+
+test('a first red build wakes the cheap model, everything harder the strong one', () => {
+	assert.equal(labelFor({ attempts: 1, failed: ['Checks'] }), 'needs-claude');
+	assert.equal(labelFor({ attempts: 2, failed: ['Checks'] }), 'needs-sonnet');
+	assert.equal(labelFor({ conflicts: [{ path: 'a.rs' }] }), 'needs-sonnet');
+});
+
+test('a branch nobody finished is tried again, but not for ever', () => {
+	assert.deepEqual(afterStall({ status: 'needs-claude', attempts: 1 }), { status: 'needs-claude', attempts: 2 });
+	assert.equal(afterStall({ status: 'needs-claude', attempts: 4 }).status, 'needs-person');
+});
+
+test('a beta needs no manifest for the old app', () => {
+	const text = JSON.stringify(draft()).replaceAll('2.3.0', '2.3.0-beta.1').replaceAll('/v2.3.0', '/native-v2.3.0');
+	const beta = JSON.parse(text);
+	beta.assets = beta.assets.filter((name) => name !== 'latest.json');
+	assert.deepEqual(draftProblems({ ...beta, latest: null }), []);
+});
+
+test('notes do not point at issues of this repository by Limusic\'s numbers', () => {
+	const text = notes({ upstream: 'v2.1.0', subjects: ['fix: a (#12)', 'fix: b, see #7'] });
+	assert.doesNotMatch(text, /#\d/);
+	assert.match(text, /- A\n- B, see 7\n/);
 });

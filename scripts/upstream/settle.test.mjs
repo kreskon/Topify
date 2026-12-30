@@ -113,3 +113,35 @@ test('keeps .github as Topify has it, conflicts and new files included', (t) => 
 	assert.equal(git('show', `${tree}:.github/a.yml`).toString(), 'ours\n');
 	assert.equal(git('show', `${tree}:k.txt`).toString(), 'k2\n');
 });
+
+test('brings in whole plurals and drops upstream\'s copy of a name Topify has', () => {
+	const plurals = (name) => `    <plurals name="${name}">\n        <item quantity="one">1</item>\n    </plurals>\n`;
+	const ours = `    <string name="a">ours</string>\n`;
+	const merged = `${conflict(ours, plurals('p') + plurals('q'))}    <string name="a">theirs</string>\n${plurals('q')}`;
+	assert.equal(settleText('x/values-fr/strings.xml', { merged, ours }), ours + plurals('p') + plurals('q'));
+});
+
+test('joins Kotlin imports, without repeats and without what nothing uses', () => {
+	const merged = `${conflict('import a.One\n', 'import a.One\nimport b.Two\nimport b.Unused\nimport c.getValue\nimport d.Three\n')}import d.Three\n\nval x = Two(One, Three)\n`;
+	assert.equal(
+		settleText('x/A.kt', { merged }),
+		'import a.One\nimport b.Two\nimport c.getValue\nimport d.Three\n\nval x = Two(One, Three)\n'
+	);
+	assert.equal(settleText('x/A.kt', { merged: conflict('import a.One\n', 'val y = 1\n') }), null);
+});
+
+test('keeps Topify\'s list of languages', () => {
+	assert.equal(settleText('res/xml/locale_config.xml', { merged: conflict('a\n', 'b\n'), ours: 'a\n' }), 'a\n');
+	const list = (code) => `        localeFilters += listOf("${code}")\n`;
+	assert.equal(settleText('androidApp/build.gradle.kts', { merged: conflict(list('en'), list('de')) }), list('en'));
+	assert.equal(settleText('androidApp/build.gradle.kts', { merged: conflict(list('en'), 'x()\n') }), null);
+});
+
+test('keeps a test Topify removed deleted, and asks about removed code', (t) => {
+	const [spec, code] = ['core/src/commonTest/kotlin/A.kt', 'core/src/commonMain/kotlin/A.kt'];
+	const { repo, commits } = repository(t, { [spec]: 'a\n', [code]: 'b\n', 'k.txt': 'k\n' }, { [spec]: 'a2\n', [code]: 'b2\n' }, { [spec]: null, [code]: null });
+	const [base, theirs, ours] = commits;
+	const merged = mergeVersion({ repo, base, theirs, ours, rebrandScript: resolve(import.meta.dirname, '../rebrand.pl') });
+	const { settled, forClaude } = settle({ repo, ...merged });
+	assert.deepEqual([settled, forClaude.map(({ path }) => path)], [[spec], [code]]);
+});

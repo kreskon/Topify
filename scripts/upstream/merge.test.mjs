@@ -90,3 +90,17 @@ test('moves files to Topify\'s paths, so an upstream change finds them', (t) => 
 	assert.equal(git('show', `${tree}:com/kreskon/topify/A.kt`).toString(), `zero\n${LINES}eight\n`);
 	assert.equal(git('ls-tree', '-r', '--name-only', tree).toString(), 'com/kreskon/topify/A.kt\ncom/kreskon/topify/New.kt\n');
 });
+
+test('keeps the old name where Topify kept it, in lines and in identifiers', (t) => {
+	const { repo, git, commits } = repository(
+		t,
+		{ 'a.rs': `let s = "limusic";\n// Limusic app\n${LINES}limusic_root();\n`, 'b.rs': 'x\n' },
+		{ 'a.rs': `let s = "limusic";\n// Limusic app\n${LINES}limusic_root(1);\n`, 'b.rs': 'x\nlimusic_root(2); // Limusic\n' },
+		{ 'a.rs': `let s = "limusic";\n// Topify app\n${LINES}limusic_root();\n`, 'b.rs': 'x\n' }
+	);
+	const [base, theirs, ours] = commits;
+	const { tree, conflicts } = mergeVersion({ repo, base, theirs, ours, rebrandScript });
+	assert.deepEqual(conflicts, []);
+	assert.equal(git('show', `${tree}:a.rs`).toString(), `let s = "limusic";\n// Topify app\n${LINES}limusic_root(1);\n`);
+	assert.equal(git('show', `${tree}:b.rs`).toString(), 'x\nlimusic_root(2); // Topify\n');
+});

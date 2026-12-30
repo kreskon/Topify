@@ -52,6 +52,8 @@ jobs:
             git merge -q --no-edit origin/master
             status=ready
           fi
+          # Handed to Claude and nobody finished it: once more, and at last a person.
+          if [ "$status" = needs-claude ] && [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -gt 21600 ]; then status=stalled; fi
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
           echo "status=$status" >> "$GITHUB_OUTPUT"
 
@@ -75,31 +77,39 @@ jobs:
 
       - name: May it be released
         id: gate
-        if: steps.find.outputs.status == 'testing'
+        if: steps.find.outputs.status == 'testing' || steps.find.outputs.status == 'stalled'
         env:
           WEEKLY_RELEASE: ${{ vars.WEEKLY_RELEASE }}
           BRANCH: ${{ steps.find.outputs.branch }}
+          STATUS: ${{ steps.find.outputs.status }}
         run: |
           set -euo pipefail
-          if reason="$(node "$RUNNER_TEMP/tools/scripts/upstream/release.mjs" gate)"; then echo 'go=true' >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$STATUS" = stalled ]; then
+            node "$RUNNER_TEMP/tools/scripts/upstream/release.mjs" stall
+            reason='nobody finished the branch'
+          elif reason="$(node "$RUNNER_TEMP/tools/scripts/upstream/release.mjs" gate)"; then echo 'go=true' >> "$GITHUB_OUTPUT"; exit 0; fi
           echo "$reason" | tee -a "$GITHUB_STEP_SUMMARY"
           # Still running, or switched off, is no failure. Red checks went into the state file.
           if git diff --quiet; then
             case "$reason" in *'not finished'*|*'switched off'*) exit 0 ;; *) exit 1 ;; esac
           fi
           # What failed, short, so that whoever fixes it need not read whole logs.
-          gh run list --commit "$(git rev-parse HEAD)" --status failure -L 5 --json databaseId --jq '.[].databaseId' \
+          [ "$STATUS" = stalled ] || gh run list --commit "$(git rev-parse HEAD)" --status failure -L 5 --json databaseId --jq '.[].databaseId' \
             | while read -r id; do gh run view "$id" --log-failed < /dev/null || true; done \
             | sed -E 's/^[^\t]*\t[^\t]*\t[^ ]* //' | { grep -E -A8 '^(error|e: |FAILURE)|FAILED|panicked at|##\[error\]' || true; } \
-            | cut -c1-240 | awk 'NR <= 150' > .github/upstream-errors.txt
-          git add .github/upstream-errors.txt
-          git commit -qam 'ci: the checks of this version are red'
+            | cut -c1-240 | awk 'NR <= 150' > "$RUNNER_TEMP/errors.txt"
+          if [ -s "$RUNNER_TEMP/errors.txt" ]; then cp "$RUNNER_TEMP/errors.txt" .github/upstream-errors.txt; fi
+          if [ -f .github/upstream-errors.txt ]; then git add .github/upstream-errors.txt; fi
+          git commit -qam "ci: $([ "$STATUS" = stalled ] && echo 'nobody finished this version' || echo 'the checks of this version are red')"
           git push -q origin "$BRANCH"
           [ "$(jq -r .status .github/upstream-state.json)" = needs-claude ] || exit 1
           # Off and on again: the label's arrival is what wakes the task.
-          gh label create needs-claude --color FF54A5 --description 'Wakes the Claude task' --force
-          gh pr edit "$BRANCH" --remove-label needs-claude || true
-          gh pr edit "$BRANCH" --add-label needs-claude
+          label="$(node "$RUNNER_TEMP/tools/scripts/upstream/release.mjs" label)"
+          for name in needs-claude needs-sonnet; do
+            gh label create "$name" --color FF54A5 --description 'Wakes the Claude task' --force
+            gh pr edit "$BRANCH" --remove-label "$name" || true
+          done
+          gh pr edit "$BRANCH" --add-label "$label"
 
       - name: Merge and build the signed draft
         id: draft
@@ -133,14 +143,27 @@ jobs:
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/draft"
-          gh release download "v$VERSION" -D "$RUNNER_TEMP/draft" -p latest.json -p native.json
+          tag="v$VERSION"; if [[ "$VERSION" == *-* ]]; then tag="native-$tag"; fi
+          gh release download "$tag" -D "$RUNNER_TEMP/draft" -p '*.json'
           node "$RUNNER_TEMP/tools/scripts/upstream/release.mjs" draft "$RUNNER_TEMP/draft" "$VERSION"
-          gh release edit "v$VERSION" --draft --notes-file "$RUNNER_TEMP/notes.md"
+          gh release edit "$tag" --draft --notes-file "$RUNNER_TEMP/notes.md"
           bash scripts/channel.sh publish "$VERSION"
           git fetch -q origin master
           git push -q origin origin/master:refs/heads/dev
           # A release published by a workflow starts no other workflow.
-          gh workflow run release-notes.yml --ref master
+          if [[ "$VERSION" != *-* ]]; then gh workflow run release-notes.yml --ref master; fi
+
+      # Only what this automation opened, or the sync before it. People's issues are for the monthly look.
+      - name: Close what this release settled
+        if: steps.gate.outputs.go == 'true'
+        run: |
+          set -euo pipefail
+          gh issue list --state open --limit 100 --json number,title,body \
+            --jq '.[] | select(.title == "Weekly release stopped" or (.body | startswith("<!-- upstream-sync -->"))) | .number' \
+            | while read -r number; do gh issue close "$number" --comment 'Settled by the release that just came out.' < /dev/null; done
+          gh pr list --state open --limit 100 --json number,headRefName,isCrossRepository \
+            --jq '.[] | select((.isCrossRepository | not) and (.headRefName | test("^(claude/upstream-|upstream/)"))) | .number' \
+            | while read -r number; do gh pr close "$number" --delete-branch --comment 'Limusic is taken whole now: this is in the release that just came out.' < /dev/null; done
 
       - name: Say what is wrong
         if: failure()

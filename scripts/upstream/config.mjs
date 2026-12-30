@@ -9,3 +9,5 @@ export const UPDATING = `Updating
 - Linux: the .deb and .rpm do not update themselves, download the new one here
 - macOS needs version 15 or later and Apple Silicon. The app is unsigned: the first launch needs \`xattr -dr com.apple.quarantine /Applications/Topify.app\`
 `;
+/** What a beta is called in this app's versions: 1.2.0-beta.1. */
+export const BETA_KIND = 'beta';

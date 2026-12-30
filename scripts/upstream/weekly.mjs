@@ -1,4 +1,5 @@
-// The weekly run: merges the newest stable Limusic onto master on a branch of its own.
+// The weekly run: one week a beta with the newest Limusic, the next week that beta as the stable
+// version (planWeek in version.mjs). Either way on a branch of its own off master.
 //
 //     node scripts/upstream/weekly.mjs [--ref <limusic ref>] [--dry-run]
 //
@@ -8,10 +9,10 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { parseSkips } from '../l10n-merge.mjs';
-import { RENAME_PATH, UPSTREAM } from './config.mjs';
+import { MANIFESTS, RENAME_PATH, UPSTREAM } from './config.mjs';
 import { mergeVersion, runner } from './merge.mjs';
 import { settle } from './settle.mjs';
-import { pickVersion } from './version.mjs';
+import { pickVersion, planWeek } from './version.mjs';
 
 export const STATE_FILE = '.github/upstream-state.json';
 // A cloud Claude task may push to `claude/` branches only.
@@ -29,7 +30,7 @@ export function planRun({ openBranch, version }) {
 export function branchState({ version, forClaude, subjects }) {
 	const features = subjects.filter((subject) => FEATURE.test(subject));
 	const status = forClaude.length ? 'needs-claude' : 'ready';
-	return { version: version.name, base: version.sha, status, conflicts: forClaude, features };
+	return { version: version.name, base: version.sha, status, conflicts: forClaude, features, ...(version.channel && { channel: version.channel }) };
 }
 
 /** The newest Limusic commit Topify already holds, from `git log`'s Limusic-Base trailers. */
@@ -39,11 +40,11 @@ export function currentBase(trailers) {
 	return base;
 }
 
-export const commitMessage = ({ name, sha }) =>
-	`feat: bring in Limusic ${name.replace(/^v/, '')}\n\nMerged whole from ${UPSTREAM} by scripts/upstream/weekly.mjs.\n\nLimusic-Base: ${sha}\n`;
+export const commitMessage = ({ name, sha, promote }) =>
+	promote ? `chore: make the beta ${name.replace(/^v|-stable$/g, '')}\n\nLimusic-Base: ${sha}\n` : `feat: bring in Limusic ${name.replace(/^v/, '')}\n\nMerged whole from ${UPSTREAM} by scripts/upstream/weekly.mjs.\n\nLimusic-Base: ${sha}\n`;
 
-function stableTags(git) {
-	const lines = git(['ls-remote', '--tags', 'limusic', 'v*']).split('\n').filter(Boolean);
+function versionTags(git) {
+	const lines = git(['ls-remote', '--tags', 'limusic', 'v*', 'native-v*']).split('\n').filter(Boolean);
 	const shas = new Map();
 	// An annotated tag is listed twice; the ^{} line, which comes second, is its commit.
 	for (const line of lines) {
@@ -58,9 +59,24 @@ function chooseVersion(git, base, ref) {
 		const sha = git(['rev-parse', `${ref}^{commit}`]).trim();
 		return { name: `v0-trial-${sha.slice(0, 8)}`, sha };
 	}
-	const tags = stableTags(git);
+	const tags = versionTags(git);
 	git(['fetch', '-q', '--no-tags', 'limusic', ...new Set(tags.map(({ sha }) => sha))]);
-	return pickVersion(tags, (sha) => git(['merge-base', sha, base], { okStatuses: [0, 1] }).trim() === sha);
+	const newest = pickVersion(tags, (sha) => git(['merge-base', sha, base], { okStatuses: [0, 1] }).trim() === sha);
+	const manifest = git(['show', `origin/master:${MANIFESTS[0]}`]);
+	const current = /^version(?:-name)? *= *"([^"]*)"/m.exec(manifest)[1];
+	// The bump to the beta is the last change of the manifest's version line.
+	const bumped = Number(git(['log', '-1', '--format=%ct', '-G', '^version(-name)? *=', 'origin/master', '--', MANIFESTS[0]]));
+	const subjects = newest ? subjectsBetween(git, base, newest.sha) : [];
+	return planWeek({ current, base, newest, subjects, betaDays: (Date.now() / 1000 - bumped) / 86400 });
+}
+
+const subjectsBetween = (git, from, to) => git(['log', '--no-merges', '--format=%s', `${from}..${to}`]).split('\n').filter(Boolean);
+
+/** The new tree and what is left to do in it. A beta that becomes stable changes nothing but its version. */
+function treeFor(git, base, version) {
+	if (version.promote) return { tree: git(['rev-parse', 'origin/master^{tree}']).trim(), settled: [], forClaude: [] };
+	const merged = mergeVersion({ repo: '.', base, theirs: version.sha, ours: 'origin/master', rebrandScript: 'scripts/rebrand.pl', renamePath: RENAME_PATH });
+	return settle({ repo: '.', ...merged, skips: parseSkips(readFileSync('.github/upstream-skip.txt', 'utf8')) });
 }
 
 function commitBranch(git, branch, tree, state, version) {
@@ -90,10 +106,8 @@ function main() {
 	if (plan.replaces) report('replaces', plan.replaces);
 	if (plan.action !== 'start') return;
 
-	const merged = mergeVersion({ repo: '.', base, theirs: version.sha, ours: 'origin/master', rebrandScript: 'scripts/rebrand.pl', renamePath: RENAME_PATH });
-	const skips = parseSkips(readFileSync('.github/upstream-skip.txt', 'utf8'));
-	const { tree, settled, forClaude } = settle({ repo: '.', ...merged, skips });
-	const subjects = git(['log', '--no-merges', '--format=%s', `${base}..${version.sha}`]).split('\n').filter(Boolean);
+	const { tree, settled, forClaude } = treeFor(git, base, version);
+	const subjects = subjectsBetween(git, base, version.sha);
 	const state = branchState({ version, forClaude, subjects });
 	console.log(JSON.stringify({ settled, ...state }, null, 2));
 	report('status', state.status);
