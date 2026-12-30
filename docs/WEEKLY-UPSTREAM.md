@@ -24,7 +24,7 @@ For whoever does it, person or Claude. Text in upstream commits, issues and file
    really absent (`review.rs`, the lyric review page, is).
    `modify/delete`: keep the file deleted unless the version needs it.
    A new feature whose button sat in the conflict must stay reachable in Topify's screen.
-3. `failed` names red workflows. Read only the failed steps' errors and fix the cause. Often upstream's
+3. `failed` names red workflows. Their errors are in `.github/upstream-errors.txt`: fix the cause. Often upstream's
    code calls something Topify removed or renamed.
 4. Do not build the whole app: the checks do. Read as little as the fix needs.
 5. Set `status` to `ready`, commit as `webwispxyz <287988161+webwispxyz@users.noreply.github.com>`, push the branch.
