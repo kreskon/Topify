@@ -8,15 +8,22 @@ test('stops when there is no new version', () => {
 	assert.deepEqual(planRun({ openBranch: null, version: null }), { action: 'stop' });
 });
 
-test('continues an unfinished branch instead of starting over', () => {
-	assert.deepEqual(planRun({ openBranch: 'upstream/v2.0.1', version }), {
-		action: 'continue',
-		branch: 'upstream/v2.0.1'
+test('leaves the open branch of the same version alone', () => {
+	const openBranch = 'claude/upstream-v2.1.0';
+	assert.deepEqual(planRun({ openBranch, version }), { action: 'continue', branch: openBranch });
+	assert.deepEqual(planRun({ openBranch, version: null }), { action: 'continue', branch: openBranch });
+});
+
+test('a newer version replaces a branch that never got finished', () => {
+	assert.deepEqual(planRun({ openBranch: 'claude/upstream-v2.0.1', version }), {
+		action: 'start',
+		branch: 'claude/upstream-v2.1.0',
+		replaces: 'claude/upstream-v2.0.1'
 	});
 });
 
 test('starts a branch named after the version', () => {
-	assert.deepEqual(planRun({ openBranch: null, version }), { action: 'start', branch: 'upstream/v2.1.0' });
+	assert.deepEqual(planRun({ openBranch: null, version }), { action: 'start', branch: 'claude/upstream-v2.1.0' });
 });
 
 test('a clean merge of fixes needs nobody', () => {

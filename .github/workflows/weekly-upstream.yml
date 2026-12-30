@@ -78,15 +78,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ steps.merge.outputs.branch }}
           STATUS: ${{ steps.merge.outputs.status }}
+          REPLACES: ${{ steps.merge.outputs.replaces }}
         run: |
           set -euo pipefail
+          if [ -n "$REPLACES" ]; then
+            gh pr close "$REPLACES" --comment "Replaced by a newer version: $BRANCH" --delete-branch
+          fi
           git push -q origin "$BRANCH"
           jq -r '"Limusic \(.version), merged whole. Status: **\(.status)**.",
             "", "Conflicts left:", (.conflicts[] | "- `\(.path)` (\(.kind))"),
             "", "New features:", (.features[] | "- \(.)")' .github/upstream-state.json > "$RUNNER_TEMP/body.md"
-          gh pr create --base master --head "$BRANCH" --title "feat: bring in Limusic ${BRANCH#upstream/v}" \
+          gh pr create --base master --head "$BRANCH" --title "feat: bring in Limusic ${BRANCH#claude/upstream-v}" \
             --body-file "$RUNNER_TEMP/body.md"
-          if [ "$STATUS" = needs-claude ] && [[ "$BRANCH" != upstream/v0-trial-* ]]; then
+          if [ "$STATUS" = needs-claude ] && [[ "$BRANCH" != claude/upstream-v0-trial-* ]]; then
             gh label create needs-claude --color FF54A5 --description 'Wakes the Claude task' --force
             gh pr edit "$BRANCH" --add-label needs-claude
           fi

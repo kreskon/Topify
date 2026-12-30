@@ -97,3 +97,19 @@ test('keeps a language Topify does not ship deleted', (t) => {
 	assert.deepEqual([settled, forClaude], [[path], []]);
 	assert.equal(git('ls-tree', '-r', '--name-only', tree).toString(), 'k.txt\n');
 });
+
+test('keeps .github as Topify has it, conflicts and new files included', (t) => {
+	const { repo, git, commits } = repository(
+		t,
+		{ '.github/a.yml': 'x\n', 'k.txt': 'k\n' },
+		{ '.github/a.yml': 'theirs\n', '.github/new.yml': 'n\n', 'k.txt': 'k2\n' },
+		{ '.github/a.yml': 'ours\n', '.github/new.yml': null, 'k.txt': 'k\n' }
+	);
+	const [base, theirs, ours] = commits;
+	const merged = mergeVersion({ repo, base, theirs, ours, rebrandScript: resolve(import.meta.dirname, '../rebrand.pl') });
+	const { tree, forClaude } = settle({ repo, ...merged });
+	assert.deepEqual(forClaude, []);
+	assert.equal(git('ls-tree', '-r', '--name-only', tree).toString(), '.github/a.yml\nk.txt\n');
+	assert.equal(git('show', `${tree}:.github/a.yml`).toString(), 'ours\n');
+	assert.equal(git('show', `${tree}:k.txt`).toString(), 'k2\n');
+});

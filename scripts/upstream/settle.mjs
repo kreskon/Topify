@@ -12,6 +12,8 @@ const MANIFEST = /^(Cargo|libs\.versions)\.toml$/;
 const STRINGS = /\/values(-[^/]+)?\/strings\.xml$/;
 const STRING_LINE = /^\s*<string name="([^"]+)"[^>]*>.*<\/string>\s*$/;
 const ENGLISH = 'locales/en.json';
+/** Topify's own workflows and bots. A workflow's token may not push changes to them either. */
+const OURS = '.github';
 
 const isLocale = (path) => /^locales\/[^/]+\.json$/.test(path) && path !== ENGLISH;
 
@@ -53,7 +55,9 @@ export function settle({ repo, tree, conflicts, sides, skips = [] }) {
 		git(['read-tree', tree]);
 		const settled = [];
 		const forClaude = [];
-		for (const conflict of conflicts) {
+		if (git(['ls-files', OURS])) git(['rm', '-rq', '--cached', OURS]);
+		if (git(['ls-tree', sides.ours, OURS])) git(['read-tree', `--prefix=${OURS}/`, `${sides.ours}:${OURS}`]);
+		for (const conflict of conflicts.filter(({ path }) => !path.startsWith(`${OURS}/`))) {
 			const { path, kind } = conflict;
 			// A language Topify does not ship stays out, however upstream changed it.
 			if (kind === 'modify/delete' && STRINGS.test(path) && !git(['ls-tree', '--name-only', sides.ours, path])) {

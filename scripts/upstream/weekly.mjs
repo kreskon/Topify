@@ -14,13 +14,16 @@ import { settle } from './settle.mjs';
 import { pickVersion } from './version.mjs';
 
 export const STATE_FILE = '.github/upstream-state.json';
-const BRANCH_PREFIX = 'upstream/v';
+// A cloud Claude task may push to `claude/` branches only.
+const BRANCH_PREFIX = 'claude/upstream-';
 const PORT_AUTHOR = ['webwispxyz', '287988161+webwispxyz@users.noreply.github.com'];
 const FEATURE = /^feat(\([^)]*\))?!?:/;
 
 export function planRun({ openBranch, version }) {
-	if (openBranch) return { action: 'continue', branch: openBranch };
-	return version ? { action: 'start', branch: `upstream/${version.name}` } : { action: 'stop' };
+	const branch = version && BRANCH_PREFIX + version.name;
+	if (openBranch && (!branch || branch === openBranch)) return { action: 'continue', branch: openBranch };
+	if (!branch) return { action: 'stop' };
+	return { action: 'start', branch, ...(openBranch && { replaces: openBranch }) };
 }
 
 export function branchState({ version, forClaude, subjects }) {
@@ -77,11 +80,14 @@ function main() {
 		if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${value}\n`);
 	};
 	const base = currentBase(git(['log', 'origin/master', '--format=%(trailers:key=Limusic-Base,valueonly)']));
-	const open = git(['ls-remote', '--heads', 'origin', `${BRANCH_PREFIX}*`]).split('\n').filter(Boolean)[0];
+	const open = git(['ls-remote', '--heads', 'origin', `${BRANCH_PREFIX}*`])
+		.split('\n')
+		.find((line) => line && !line.includes('-v0-trial-'));
 	const version = chooseVersion(git, base, values.ref);
 	const plan = planRun({ openBranch: open?.split('refs/heads/')[1] ?? null, version });
 	report('action', plan.action);
 	if (plan.branch) report('branch', plan.branch);
+	if (plan.replaces) report('replaces', plan.replaces);
 	if (plan.action !== 'start') return;
 
 	const merged = mergeVersion({ repo: '.', base, theirs: version.sha, ours: 'origin/master', rebrandScript: 'scripts/rebrand.pl', renamePath: RENAME_PATH });
