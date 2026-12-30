@@ -33,6 +33,12 @@ export function afterRedChecks(state, checks) {
 	return { ...state, status: attempts > MAX_ATTEMPTS ? 'needs-person' : 'needs-claude', attempts, failed };
 }
 
+/** Each workflow's latest verdict, from runs listed newest first. */
+export function conclusions(runs) {
+	const verdicts = runs.filter(({ conclusion }) => !['action_required', 'cancelled'].includes(conclusion));
+	return Object.fromEntries(verdicts.reverse().map(({ workflowName, conclusion }) => [workflowName, conclusion]));
+}
+
 export function notes({ upstream, subjects }) {
 	const list = (type) =>
 		subjects
@@ -101,8 +107,7 @@ const writeState = (state) => writeFileSync(STATE_FILE, `${JSON.stringify(state,
 function checksOfHead() {
 	const head = run('git', ['rev-parse', 'HEAD']);
 	const runs = JSON.parse(run('gh', ['run', 'list', '--commit', head, '-L', '50', '--json', 'workflowName,conclusion']));
-	// Newest first, so reversed: the latest run of a workflow is the one that counts.
-	return Object.fromEntries(runs.reverse().map(({ workflowName, conclusion }) => [workflowName, conclusion]));
+	return conclusions(runs);
 }
 
 const commands = {

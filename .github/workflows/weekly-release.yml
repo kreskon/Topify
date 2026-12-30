@@ -43,6 +43,8 @@ jobs:
           branch="$(git for-each-ref --format='%(refname:lstrip=3)' 'refs/remotes/origin/claude/upstream-v*' | grep -v -- '-v0-trial-' | head -1 || true)"
           # A trial of a beta is never released.
           [ -n "$branch" ] || { echo 'nothing to release'; exit 0; }
+          # Master's scripts decide, so a branch cannot loosen its own gate.
+          git worktree add -q --detach "$RUNNER_TEMP/tools" origin/master
           git switch -q "$branch"
           status="$(jq -r .status .github/upstream-state.json)"
           # Tested against an older master: take the new one in and test again.
@@ -64,7 +66,7 @@ jobs:
           set -euo pipefail
           git remote add limusic https://github.com/SimoHypers/limusic.git
           git fetch -q --no-tags limusic "$(jq -r .base .github/upstream-state.json)"
-          version="$(node scripts/upstream/release.mjs prepare)"
+          version="$(node "$RUNNER_TEMP/tools/scripts/upstream/release.mjs" prepare)"
           git rm -qf --ignore-unmatch .github/upstream-errors.txt
           for manifest in Cargo.toml native/Cargo.toml; do cargo metadata --format-version 1 --manifest-path "$manifest" >/dev/null; done
           git diff --quiet HEAD || git commit -qam "chore: release $version"
@@ -79,7 +81,7 @@ jobs:
           BRANCH: ${{ steps.find.outputs.branch }}
         run: |
           set -euo pipefail
-          if reason="$(node scripts/upstream/release.mjs gate)"; then echo 'go=true' >> "$GITHUB_OUTPUT"; exit 0; fi
+          if reason="$(node "$RUNNER_TEMP/tools/scripts/upstream/release.mjs" gate)"; then echo 'go=true' >> "$GITHUB_OUTPUT"; exit 0; fi
           echo "$reason" | tee -a "$GITHUB_STEP_SUMMARY"
           # Still running, or switched off, is no failure. Red checks went into the state file.
           if git diff --quiet; then
@@ -110,7 +112,7 @@ jobs:
           git remote add limusic https://github.com/SimoHypers/limusic.git
           git fetch -q --no-tags limusic "$(jq -r .base .github/upstream-state.json)"
           # Before the merge: afterwards master holds the new base and nothing is new.
-          node scripts/upstream/release.mjs notes > "$RUNNER_TEMP/notes.md"
+          node "$RUNNER_TEMP/tools/scripts/upstream/release.mjs" notes > "$RUNNER_TEMP/notes.md"
           gh pr merge "$BRANCH" --merge --match-head-commit "$(git rev-parse HEAD)" --delete-branch
           started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           gh workflow run native-release.yml --ref master -f version="$version"
@@ -132,7 +134,7 @@ jobs:
           set -euo pipefail
           mkdir "$RUNNER_TEMP/draft"
           gh release download "v$VERSION" -D "$RUNNER_TEMP/draft" -p latest.json -p native.json
-          node scripts/upstream/release.mjs draft "$RUNNER_TEMP/draft" "$VERSION"
+          node "$RUNNER_TEMP/tools/scripts/upstream/release.mjs" draft "$RUNNER_TEMP/draft" "$VERSION"
           gh release edit "v$VERSION" --draft --notes-file "$RUNNER_TEMP/notes.md"
           bash scripts/channel.sh publish "$VERSION"
           git fetch -q origin master
