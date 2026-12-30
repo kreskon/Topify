@@ -4,7 +4,7 @@ Topify takes each stable Limusic version whole: fixes, features and translations
 
 | Step | Where | When |
 |---|---|---|
-| Merge the version, settle versions, lockfiles, translations and decision logs | `weekly-upstream.yml` | Saturday 03:00 UTC |
+| Merge the version, settle versions, lockfiles, translations and decision logs | `weekly-upstream.yml` | Wednesday 03:00 UTC |
 | Finish a branch the script could not | a Claude task, woken by the label `needs-claude` | only then |
 | Bump, test, merge, build, publish | `weekly-release.yml` | every two hours, when there is a branch |
 

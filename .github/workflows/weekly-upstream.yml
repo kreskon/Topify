@@ -6,7 +6,7 @@ name: Weekly upstream
 
 on:
   schedule:
-    - cron: '0 3 * * 6'
+    - cron: '0 3 * * 3'
   workflow_dispatch:
     inputs:
       ref:
