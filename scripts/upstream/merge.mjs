@@ -82,7 +82,10 @@ function parseConflicts(output) {
 /** Topify (`ours`) with everything Limusic changed from `base` to `theirs`. */
 export function mergeVersion({ repo, base, theirs, ours, rebrandScript }) {
 	const git = runner(repo);
-	const root = rebrandedCommit(repo, base, rebrandScript);
+	// A hotfix can be cut beside a base that is ahead of it. Compared with that base itself, it would
+	// take back everything it lacks.
+	const shared = git(['merge-base', base, theirs]).trim();
+	const root = rebrandedCommit(repo, shared, rebrandScript);
 	const onRoot = (ref) => git(['commit-tree', `${ref}^{tree}`, '-p', root, '-m', 'side']).trim();
 	const sides = { base: root, theirs: onRoot(rebrandedCommit(repo, theirs, rebrandScript)), ours: onRoot(ours) };
 	const output = git(['merge-tree', '--write-tree', '-z', '--messages', sides.ours, sides.theirs], {

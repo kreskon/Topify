@@ -63,3 +63,15 @@ test('takes the rebrand script by a relative path', (t) => {
 	const commit = rebrandedCommit(repo, commits[0], relative(process.cwd(), rebrandScript));
 	assert.equal(git('show', `${commit}:a.txt`).toString(), 'topify\n');
 });
+
+test('a hotfix cut beside the base adds its fix and undoes nothing', (t) => {
+	const { repo, git, commits } = repository(t, { 'a.rs': LINES }, { 'a.rs': `${LINES}beta feature\n` });
+	const [stable, beta] = commits;
+	git('checkout', '-q', stable);
+	writeFileSync(join(repo, 'a.rs'), `hotfix\n${LINES}`);
+	git('commit', '-qam', 'hotfix');
+	const hotfix = git('rev-parse', 'HEAD').toString().trim();
+	const { tree, conflicts } = mergeVersion({ repo, base: beta, theirs: hotfix, ours: beta, rebrandScript });
+	assert.deepEqual(conflicts, []);
+	assert.equal(git('show', `${tree}:a.rs`).toString(), `hotfix\n${LINES}beta feature\n`);
+});

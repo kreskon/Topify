@@ -21,6 +21,8 @@ on:
   push:
     branches: [master, dev]
   pull_request:
+  # weekly-upstream.yml starts it on its branch: a push by a workflow starts nothing itself.
+  workflow_dispatch:
 
 # A second push to the same PR makes the earlier run irrelevant.
 concurrency:
@@ -48,7 +50,7 @@ jobs:
 
       - name: The bots' scripts
         if: always()
-        run: node --test .github/scripts/*.test.cjs
+        run: node --test .github/scripts/*.test.cjs scripts/upstream/*.test.mjs
 
       - name: How to fix
         if: failure()

@@ -1,0 +1,96 @@
+// The weekly run: merges the newest stable Limusic onto master on a branch of its own.
+//
+//     node scripts/upstream/weekly.mjs [--ref <limusic ref>] [--dry-run]
+//
+// Needs the `limusic` remote. It commits and names the branch, and never pushes: the workflow does.
+// .github/upstream-state.json on that branch says whether Claude has to finish it.
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+import { pathToFileURL } from 'node:url';
+import { parseSkips } from '../l10n-merge.mjs';
+import { mergeVersion, runner } from './merge.mjs';
+import { settle } from './settle.mjs';
+import { pickVersion } from './version.mjs';
+
+export const STATE_FILE = '.github/upstream-state.json';
+const BRANCH_PREFIX = 'upstream/v';
+const PORT_AUTHOR = ['webwispxyz', '287988161+webwispxyz@users.noreply.github.com'];
+const FEATURE = /^feat(\([^)]*\))?!?:/;
+
+export function planRun({ openBranch, version }) {
+	if (openBranch) return { action: 'continue', branch: openBranch };
+	return version ? { action: 'start', branch: `upstream/${version.name}` } : { action: 'stop' };
+}
+
+export function branchState({ version, forClaude, subjects }) {
+	const features = subjects.filter((subject) => FEATURE.test(subject));
+	const status = forClaude.length || features.length ? 'needs-claude' : 'ready';
+	return { version: version.name, base: version.sha, status, conflicts: forClaude, features };
+}
+
+/** The newest Limusic commit Topify already holds, from `git log`'s Limusic-Base trailers. */
+export function currentBase(trailers) {
+	const base = trailers.split('\n').find((line) => /^[0-9a-f]{40}$/.test(line));
+	if (!base) throw new Error('no Limusic-Base trailer with a full sha');
+	return base;
+}
+
+export const commitMessage = ({ name, sha }) =>
+	`feat: bring in Limusic ${name.replace(/^v/, '')}\n\nMerged whole from SimoHypers/limusic by scripts/upstream/weekly.mjs.\n\nLimusic-Base: ${sha}\n`;
+
+function stableTags(git) {
+	const lines = git(['ls-remote', '--tags', 'limusic', 'v*']).split('\n').filter(Boolean);
+	const shas = new Map();
+	// An annotated tag is listed twice; the ^{} line, which comes second, is its commit.
+	for (const line of lines) {
+		const [sha, ref] = line.split('\t');
+		shas.set(ref.replace('refs/tags/', '').replace('^{}', ''), sha);
+	}
+	return [...shas].map(([name, sha]) => ({ name, sha }));
+}
+
+function chooseVersion(git, base, ref) {
+	if (ref) {
+		const sha = git(['rev-parse', `${ref}^{commit}`]).trim();
+		return { name: `v0-trial-${sha.slice(0, 8)}`, sha };
+	}
+	const tags = stableTags(git);
+	git(['fetch', '-q', '--no-tags', 'limusic', ...new Set(tags.map(({ sha }) => sha))]);
+	return pickVersion(tags, (sha) => git(['merge-base', sha, base], { okStatuses: [0, 1] }).trim() === sha);
+}
+
+function commitBranch(git, branch, tree, state, version) {
+	git(['switch', '-q', '-c', branch, 'origin/master']);
+	git(['read-tree', '-u', '--reset', tree]);
+	writeFileSync(STATE_FILE, `${JSON.stringify(state, null, '\t')}\n`);
+	git(['add', STATE_FILE]);
+	const [name, email] = PORT_AUTHOR;
+	git(['commit', '-q', `--author=${name} <${email}>`, '-F', '-'], { input: commitMessage(version) });
+}
+
+function main() {
+	const { values } = parseArgs({ options: { ref: { type: 'string' }, 'dry-run': { type: 'boolean' } } });
+	const git = runner('.');
+	const report = (key, value) => {
+		console.log(`${key}=${value}`);
+		if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${value}\n`);
+	};
+	const base = currentBase(git(['log', 'origin/master', '--format=%(trailers:key=Limusic-Base,valueonly)']));
+	const open = git(['ls-remote', '--heads', 'origin', `${BRANCH_PREFIX}*`]).split('\n').filter(Boolean)[0];
+	const version = chooseVersion(git, base, values.ref);
+	const plan = planRun({ openBranch: open?.split('refs/heads/')[1] ?? null, version });
+	report('action', plan.action);
+	if (plan.branch) report('branch', plan.branch);
+	if (plan.action !== 'start') return;
+
+	const merged = mergeVersion({ repo: '.', base, theirs: version.sha, ours: 'origin/master', rebrandScript: 'scripts/rebrand.pl' });
+	const skips = parseSkips(readFileSync('.github/upstream-skip.txt', 'utf8'));
+	const { tree, settled, forClaude } = settle({ repo: '.', ...merged, skips });
+	const subjects = git(['log', '--no-merges', '--format=%s', `${base}..${version.sha}`]).split('\n').filter(Boolean);
+	const state = branchState({ version, forClaude, subjects });
+	console.log(JSON.stringify({ settled, ...state }, null, 2));
+	report('status', state.status);
+	if (!values['dry-run']) commitBranch(git, plan.branch, tree, state, version);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main();
