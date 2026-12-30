@@ -57,6 +57,7 @@ mod playlists;
 mod queue;
 mod rating;
 mod room;
+mod rows;
 mod scrollbar;
 mod search;
 mod select;
@@ -176,6 +177,7 @@ pub fn open(state: Arc<AppState>, mut rx: UnboundedReceiver<Msg>, cx: &mut App) 
     episode::init(&state, cx);
     chapters::init(&playback, cx);
     equalizer::init(cx);
+    rows::init(cx);
     karaoke::init(&state, cx);
     topbar::init(&state, cx);
     updates::init(&state, cx);
@@ -1129,12 +1131,24 @@ impl Shell {
             }
         });
         let mut subs = vec![dragged];
+        // What had the focus is gone (a menu's page, a row of buttons scrolled away): what held it has
+        // it now, else the shell, or the shell's keys would die until a click.
+        subs.push(cx.on_focus_lost(window, |this, window, cx| {
+            let to = window.focus_lost_restore_target(cx).unwrap_or_else(|| this.focus.clone());
+            window.focus(&to, cx);
+        }));
         let mut side = panels.read(cx).side;
-        subs.push(cx.observe_in(&panels, window, move |this, p, window, cx| {
-            let now = p.read(cx).side;
+        subs.push(cx.observe_in(&panels, window, move |this, panels, window, cx| {
+            let now = panels.read(cx).side;
             if now != side {
                 side = now;
                 this.state.db.set_setting(side::KEY, if now { "1" } else { "0" });
+            }
+            // The player view comes over a list that has the keyboard, or goes: its keys go back.
+            if let Some(d) = this.detail.as_ref().map(|d| d.read(cx)) {
+                if d.rows_focused(window) && (d.covered || panels.read(cx).player) {
+                    window.focus(&this.focus, cx);
+                }
             }
             covers::moved(window, cx);
             this.want_lyrics(cx);
@@ -1351,6 +1365,21 @@ impl Shell {
         match (&self.nav.read(cx).page, &self.detail) {
             (Page::Search, _) => leave(&self.search, cx),
             (Page::Album(_) | Page::Playlist(_), Some(d)) => leave(d, cx),
+            _ => false,
+        }
+    }
+
+    /// Tab while nothing is focused, on a page whose rows take the keyboard: to them (D210). The page's
+    /// own buttons are a Shift+Tab away. Not under a view or a dialog that covers the page.
+    fn tab_to_rows(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let p = self.panels.read(cx);
+        let covered =
+            p.player || p.theater || gpui_component::WindowExt::has_active_dialog(window, cx);
+        if covered || window.focused(cx).is_some_and(|f| f != self.focus) {
+            return false;
+        }
+        match (&self.nav.read(cx).page, &self.detail) {
+            (Page::Playlist(_), Some(d)) => d.update(cx, |d, cx| d.focus_rows(window, cx)),
             _ => false,
         }
     }
@@ -1589,6 +1618,11 @@ impl Shell {
                 let v = this.videos.read(cx);
                 let (cinema, playing) = (v.cinema, this.models.playback.read(cx).now.clone());
                 let on_stage = v.on_stage(playing.as_ref());
+                let leaving = key == "escape"
+                    && this
+                        .detail
+                        .as_ref()
+                        .is_some_and(|d| d.update(cx, |d, _| std::mem::take(&mut d.leaving)));
                 let p = this.panels.read(cx);
                 let theater = p.theater;
                 let staged = on_stage && (theater || (p.player && now::parts(p, window).0));
@@ -1613,6 +1647,10 @@ impl Shell {
                         stepped
                     });
                     if stepped || this.stop_selecting(cx) {
+                        cx.stop_propagation();
+                    } else if leaving {
+                        // Nothing left to close: the keyboard lets go of the list.
+                        window.focus(&this.focus, cx);
                         cx.stop_propagation();
                     }
                 } else if (key == "left" && alt && nav::back(cx))

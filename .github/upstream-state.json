@@ -1,0 +1,13 @@
+{
+	"version": "v2.1.0-beta.2",
+	"base": "c5adacddd18e411aeee1f6da3199c5458f142b49",
+	"status": "testing",
+	"conflicts": [],
+	"features": [
+		"feat(ui): a playlist's songs and their menu work from the keyboard",
+		"feat(playback): skip the parts of a music video that are not music",
+		"feat(lyrics): Unison, Boidu, LyricsPlus and lyric files say who sings",
+		"feat(lyrics): what everyone sings is in the middle"
+	],
+	"release": "2.3.0"
+}
