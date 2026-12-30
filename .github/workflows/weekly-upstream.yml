@@ -1,0 +1,96 @@
+name: Weekly upstream
+
+# Merges the newest stable Limusic, whole, onto a branch of its own and opens its pull request
+# (scripts/upstream/weekly.mjs). A branch that needs judgement gets the label `needs-claude`,
+# which wakes a Claude task (docs/WEEKLY-UPSTREAM.md). No label, no Claude. Publishes nothing.
+
+on:
+  schedule:
+    - cron: '0 3 * * 3'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: A Limusic branch, tag or commit to try instead of the newest stable version
+        type: string
+      dry_run:
+        description: Merge and report only
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write # the label
+  actions: write
+
+concurrency:
+  group: weekly-upstream
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Merge the version
+        id: merge
+        env:
+          REF: ${{ inputs.ref }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git remote add limusic https://github.com/SimoHypers/limusic.git
+          git fetch -q --no-tags limusic
+          args=()
+          if [ -n "$REF" ]; then
+            git fetch -q --no-tags limusic "$REF"
+            args+=(--ref "$(git rev-parse FETCH_HEAD)")
+          fi
+          if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
+          node scripts/upstream/weekly.mjs "${args[@]}"
+
+      # Both lockfiles were kept as Topify's; cargo adds what the merged manifests ask for. A
+      # manifest still in conflict cannot be read, and is left to whoever finishes the branch.
+      - name: Bring the lockfiles up to date
+        if: steps.merge.outputs.action == 'start' && !inputs.dry_run
+        run: |
+          set -euo pipefail
+          for manifest in Cargo.toml native/Cargo.toml; do
+            cargo metadata --format-version 1 --manifest-path "$manifest" >/dev/null \
+              || echo "::warning::$manifest cannot be read yet, so its lockfile is not updated"
+          done
+          if ! git diff --quiet -- Cargo.lock native/Cargo.lock; then
+            git commit -q --author='webwispxyz <287988161+webwispxyz@users.noreply.github.com>' \
+              -m 'chore(deps): bring the lockfiles up to date' -- Cargo.lock native/Cargo.lock
+          fi
+
+      - name: Open the pull request
+        if: steps.merge.outputs.action == 'start' && !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.merge.outputs.branch }}
+          STATUS: ${{ steps.merge.outputs.status }}
+          REPLACES: ${{ steps.merge.outputs.replaces }}
+        run: |
+          set -euo pipefail
+          if [ -n "$REPLACES" ]; then
+            gh pr close "$REPLACES" --comment "Replaced by a newer version: $BRANCH" --delete-branch
+          fi
+          git push -q origin "$BRANCH"
+          jq -r '"Limusic \(.version), merged whole. Status: **\(.status)**.",
+            "", "Conflicts left:", (.conflicts[] | "- `\(.path)` (\(.kind))"),
+            "", "New features:", (.features[] | "- \(.)")' .github/upstream-state.json > "$RUNNER_TEMP/body.md"
+          gh pr create --base master --head "$BRANCH" --title "feat: bring in Limusic ${BRANCH#claude/upstream-v}" \
+            --body-file "$RUNNER_TEMP/body.md"
+          if [ "$STATUS" = needs-claude ] && [[ "$BRANCH" != claude/upstream-v0-trial-* ]]; then
+            gh label create needs-claude --color FF54A5 --description 'Wakes the Claude task' --force
+            gh pr edit "$BRANCH" --add-label needs-claude
+          fi
