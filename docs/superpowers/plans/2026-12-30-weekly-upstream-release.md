@@ -42,9 +42,9 @@
 
 ### Task 3: Settle mechanical conflicts
 **Files:** Create `scripts/upstream/settle.mjs`; Test `scripts/upstream/settle.test.mjs`
-**Interfaces:** Consumes `conflicts` of Task 2. Produces `settle(conflicts): {settled: string[], forClaude: {path, kind}[]}`.
+**Interfaces:** Consumes `conflicts` of Task 2. Produces `settle({repo, tree, conflicts, sides}): {tree, settled: string[], forClaude: {path, kind}[]}`.
 
-- [ ] Write tests: `locales/*.json` go through `mergeLocaleText`; the workspace `version` in `Cargo.toml` stays Topify's while a dependency change is taken; two different edits of one dependency go to `forClaude`; `native/DECISIONS.md`, `PARITY.md`, `SCREENS.md` take upstream's side of a conflict; any `.rs` and every `modify/delete` go to `forClaude`.
+- [ ] Write tests: `locales/*.json` go through `mergeLocaleText`; the workspace `version` in `Cargo.toml` stays Topify's while a dependency change is taken; two different edits of one dependency go to `forClaude`; `native/DECISIONS.md`, `PARITY.md`, `SCREENS.md` keep both sides of a conflict, Topify's first; any `.rs` and every `modify/delete` go to `forClaude`.
 - [ ] Run; expect FAIL. Implement; lockfiles are regenerated with `cargo update --workspace` after the manifests; run; expect PASS. Commit `feat(ci): settle version, translation and document conflicts`.
 
 ### Task 4: The weekly workflow

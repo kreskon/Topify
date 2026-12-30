@@ -14,7 +14,7 @@ const IDENTITY = {
 	GIT_COMMITTER_EMAIL: 'weekly-upstream@example.invalid'
 };
 
-function runner(repo, env = {}) {
+export function runner(repo, env = {}) {
 	return (args, { input, okStatuses = [0] } = {}) => {
 		try {
 			return execFileSync('git', ['-C', repo, '-c', 'core.autocrlf=false', '-c', 'core.longpaths=true', ...args], {
@@ -84,9 +84,9 @@ export function mergeVersion({ repo, base, theirs, ours, rebrandScript }) {
 	const git = runner(repo);
 	const root = rebrandedCommit(repo, base, rebrandScript);
 	const onRoot = (ref) => git(['commit-tree', `${ref}^{tree}`, '-p', root, '-m', 'side']).trim();
-	const output = git(
-		['merge-tree', '--write-tree', '-z', '--messages', onRoot(ours), onRoot(rebrandedCommit(repo, theirs, rebrandScript))],
-		{ okStatuses: [0, 1] }
-	);
-	return { tree: output.slice(0, output.indexOf('\0')), conflicts: parseConflicts(output) };
+	const sides = { base: root, theirs: onRoot(rebrandedCommit(repo, theirs, rebrandScript)), ours: onRoot(ours) };
+	const output = git(['merge-tree', '--write-tree', '-z', '--messages', sides.ours, sides.theirs], {
+		okStatuses: [0, 1]
+	});
+	return { tree: output.slice(0, output.indexOf('\0')), conflicts: parseConflicts(output), sides };
 }

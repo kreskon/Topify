@@ -1,34 +1,11 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { writeFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { mergeVersion, rebrandedCommit } from './merge.mjs';
+import { repository } from './test-repository.mjs';
 
 const rebrandScript = resolve(import.meta.dirname, '../rebrand.pl');
-
-/** A repository with one commit per map of path to content; null deletes the path. */
-function repository(t, ...versions) {
-	const repo = mkdtempSync(join(tmpdir(), 'merge-test-'));
-	t.after(() => rmSync(repo, { recursive: true, force: true, maxRetries: 5 }));
-	const git = (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'buffer' });
-	git('init', '-q');
-	for (const [key, value] of [['user.name', 't'], ['user.email', 't@example.invalid'], ['core.autocrlf', 'false']])
-		git('config', key, value);
-	const commits = versions.map((files) => {
-		for (const [path, content] of Object.entries(files)) {
-			const file = join(repo, path);
-			mkdirSync(dirname(file), { recursive: true });
-			if (content === null) rmSync(file);
-			else writeFileSync(file, content);
-		}
-		git('add', '-A');
-		git('commit', '-qm', 'version');
-		return git('rev-parse', 'HEAD').toString().trim();
-	});
-	return { repo, git, commits };
-}
 
 const LINES = 'one\ntwo\nthree\nfour\nfive\nsix\nseven\n';
 
