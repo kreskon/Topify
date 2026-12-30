@@ -23,6 +23,7 @@ use player::{Band, BandKind};
 use topify_core::equalizer::{
     headroom, read_presets, Equalizer, Headphones, Preset, Shape, CENTRES, PRESETS_KEY, RANGE,
 };
+use topify_core::rt;
 
 use super::tracks::Hi;
 use super::widgets::{self, button, ghost, icon, icon_button};
@@ -289,6 +290,7 @@ impl Board {
         }
         self.busy = true;
         let job = nav::state(cx).set_equalizer(self.eq.clone(), save);
+        super::topbar::relight(cx);
         cx.spawn(async move |this, cx| {
             let got = job.await.unwrap_or_else(|e| Err(e.to_string()));
             let _ = this.update(cx, |this, cx| {
@@ -631,6 +633,24 @@ impl Board {
         }
         self.naming = false;
         self.store(cx);
+    }
+
+    /// Write what is heard now, the headphones' correction included, to a filter file where the
+    /// listener picks.
+    fn export(&self, cx: &mut Context<Self>) {
+        let text = topify_core::equalizer::write_filters(&self.eq);
+        let dir = dirs::document_dir().or_else(dirs::home_dir).unwrap_or_else(|| ".".into());
+        let target = cx.prompt_for_new_path(&dir, Some("Topify equalizer.txt"));
+        cx.spawn(async move |_, cx| {
+            let Ok(Ok(Some(path))) = target.await else { return };
+            let wrote = rt::spawn_blocking(move || std::fs::write(path, text)).await;
+            cx.update(|cx| match wrote.map_err(|e| e.to_string()) {
+                Ok(Ok(())) => toast::success(cx, t("dialogs.equalizer.export_done")),
+                Ok(Err(e)) => toast::error(cx, e.to_string()),
+                Err(e) => toast::error(cx, e),
+            });
+        })
+        .detach();
     }
 
     fn forget(&mut self, name: &str, cx: &mut Context<Self>) {
@@ -1044,7 +1064,7 @@ impl Board {
     fn graph(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         // As tall as leaves every preset in view (588 px is all the rest of the dialog at its full
         // width), and in the smallest window the first row of them, so they are known to be there.
-        let tall = (f32::from(window.viewport_size().height) - 588.).clamp(150., 280.);
+        let tall = (f32::from(super::page_size(window).height) - 588.).clamp(150., 280.);
         let (curve, moving) = self.curve(cx);
         if moving {
             window.request_animation_frame();
@@ -1266,6 +1286,7 @@ impl Board {
                 cx,
                 cx.listener(move |this, _, _, cx| match id {
                     "eq-undo" => this.take_back(cx),
+                    "eq-export" => this.export(cx),
                     _ => this.do_again(cx),
                 }),
             )
@@ -1273,6 +1294,7 @@ impl Board {
             .disabled(!some)
             .when(!some, |b| b.cursor_default())
         };
+        let flat = self.eq.shape.is_flat() && self.eq.headphones.is_none();
         let pair = self.eq.headphones.as_ref().map(|h| h.name.clone());
         let worn = pair.is_some();
         let (view, open) = (cx.entity().downgrade(), cx.entity().downgrade());
@@ -1342,6 +1364,7 @@ impl Board {
             )
             .child(step("eq-undo", "Undo02Icon", "lyrics_editor.undo", !self.past.is_empty()))
             .child(step("eq-redo", "Redo02Icon", "lyrics_editor.redo", !self.undone.is_empty()))
+            .child(step("eq-export", "FileExportIcon", "dialogs.equalizer.export", !flat))
             .child(div().flex_1().min_w_0().flex().justify_end().child(pairs))
     }
 
@@ -1750,7 +1773,7 @@ impl Render for Board {
         self.sync(window, cx);
         // The dialog's width less its padding, as the kit caps it: 16 px clear of the window, and
         // 24 px inside.
-        let w = f32::from(window.viewport_size().width - px(32.)).min(WIDTH) - 48.;
+        let w = f32::from(crate::ui::page_size(window).width - px(32.)).min(WIDTH) - 48.;
         let cols = (((w + 8.) / (TILE_MIN + 8.)) as u16).clamp(3, 6);
         let muted = cx.theme().muted_foreground;
         let graph = self.graph(window, cx);

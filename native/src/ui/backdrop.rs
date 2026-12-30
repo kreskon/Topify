@@ -72,7 +72,7 @@ pub(super) fn ground(cx: &gpui::App) -> Hsla {
 
 /// The ground's colour at a point of the window.
 pub(super) fn at(p: Point<Pixels>, window: &Window, cx: &gpui::App) -> Hsla {
-    let size = window.viewport_size();
+    let size = crate::ui::page_size(window);
     let cell = |v: f32, n: usize| ((v.clamp(0., 1.) * n as f32) as usize).min(n - 1);
     let i = cell(p.y / size.height, H) * W + cell(p.x / size.width, W);
     let flat: Rgba = ground(cx).into();

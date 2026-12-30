@@ -14,9 +14,7 @@
 //! shaping each candidate. Text whose shaped width is no more than the sum,
 //! which is most Latin text, is truncated exactly as the line wrapper did.
 
-use crate::text_system::{
-    needs_placing, update_runs_after_middle_truncation, update_runs_after_truncation,
-};
+use crate::text_system::truncate_runs;
 use crate::{Pixels, SharedString, TextRun, TruncateFrom, Window, WrappedLine};
 use gpui_util::ResultExt as _;
 use std::borrow::Cow;
@@ -63,15 +61,11 @@ pub(crate) fn fit<'a>(
             .saturating_sub(affix.chars().count())
     };
     let mut fitting = 0;
-    // LIMUSIC: right-to-left text comes here uncut, and may be a long description of which two
-    // lines show. Halving all of it would shape most of it over and over.
-    let mut first = if needs_placing(text) { 32 } else { usize::MAX };
     while fitting + 1 < overflows {
-        let kept = first.min((fitting + overflows) / 2);
+        let kept = (fitting + overflows) / 2;
         let (candidate, candidate_runs) = keep(text, runs, kept, affix, truncate_from);
         if fits(&candidate, &candidate_runs, room, font_size, window) {
             fitting = kept;
-            first = first.saturating_mul(2);
         } else {
             overflows = kept;
         }
@@ -91,18 +85,18 @@ fn keep(
     affix: &str,
     truncate_from: TruncateFrom,
 ) -> (SharedString, Vec<TextRun>) {
-    let mut runs = runs.to_vec();
     match truncate_from {
         TruncateFrom::End => {
             let kept = text[..first_chars(text, kept)]
                 .trim_end_matches(|c: char| c.is_whitespace() || c.is_ascii_punctuation());
             let result = SharedString::from(format!("{kept}{affix}"));
-            update_runs_after_truncation(&result, affix, &mut runs, TruncateFrom::End);
+            let runs = truncate_runs(runs, kept.len()..text.len(), affix, TruncateFrom::End);
             (result, runs)
         }
         TruncateFrom::Start => {
-            let result = SharedString::from(format!("{affix}{}", &text[last_chars(text, kept)..]));
-            update_runs_after_truncation(&result, affix, &mut runs, TruncateFrom::Start);
+            let start = last_chars(text, kept);
+            let result = SharedString::from(format!("{affix}{}", &text[start..]));
+            let runs = truncate_runs(runs, 0..start, affix, TruncateFrom::Start);
             (result, runs)
         }
         TruncateFrom::Middle => {
@@ -114,7 +108,7 @@ fn keep(
                 &text[..front_end],
                 &text[back_start..]
             ));
-            update_runs_after_middle_truncation(affix, &mut runs, front_end, back_start);
+            let runs = truncate_runs(runs, front_end..back_start, affix, TruncateFrom::Middle);
             (result, runs)
         }
     }
@@ -179,8 +173,6 @@ fn fits(
                     .map(|line| line.wrap_boundaries.len() + 1)
                     .sum();
                 count <= max_lines
-                    // LIMUSIC: right-to-left text leaves out what does not fit its last line.
-                    && !lines.iter().any(|line| line.unwrapped_layout.cut())
                     && lines
                         .last()
                         .is_none_or(|line| last_line_width(line) <= wrap_width)

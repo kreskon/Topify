@@ -5,7 +5,7 @@ use std::future::Future;
 use std::sync::Arc;
 
 use gpui::{App, AppContext as _, Context, Entity, Global, WeakEntity};
-use topify_core::state::AppState;
+use topify_core::state::{AppState, Rest};
 
 use super::Panels;
 use crate::i18n::{t, tf};
@@ -18,6 +18,8 @@ pub enum Page {
     History,
     Stats,
     Settings,
+    /// The lyric editor, for one song by its video id.
+    Editor(String),
     Album(String),
     Artist(String),
     Playlist(String),
@@ -154,7 +156,9 @@ impl Nav {
 pub struct Ui {
     pub state: Arc<AppState>,
     pub playback: Entity<crate::model::Playback>,
+    pub queue: Entity<crate::model::Queue>,
     pub library: Entity<crate::model::Library>,
+    pub lyrics: Entity<crate::model::NowLyrics>,
     pub nav: Entity<Nav>,
     pub panels: Entity<Panels>,
     pub hover: Entity<super::hover::HoverLayer>,
@@ -358,7 +362,7 @@ pub fn enqueue(
     songs: Vec<innertube::SongItem>,
     next: bool,
     from: Option<String>,
-    more: Option<String>,
+    more: Option<Rest>,
 ) {
     try_run(cx, move |st| async move { Ok(add(&st, songs, next, from, more).await) });
 }
@@ -369,7 +373,7 @@ pub async fn add(
     songs: Vec<innertube::SongItem>,
     next: bool,
     from: Option<String>,
-    more: Option<String>,
+    more: Option<Rest>,
 ) -> Option<String> {
     let n = songs.len();
     if next {

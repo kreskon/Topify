@@ -35,7 +35,7 @@ struct Stage {
 
 impl Stage {
     fn new(p: Paint, age: f32, window: &Window) -> Self {
-        let vp = window.viewport_size();
+        let vp = crate::ui::page_size(window);
         let (vw, vh) = (f32::from(vp.width), f32::from(vp.height) - TOP);
         let wide = vw >= 900.;
         let room = (vw - 2. * SIDE).min(MAX_W);

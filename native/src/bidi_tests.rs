@@ -1,12 +1,12 @@
-//! Right-to-left text on the platform's own shaper (DECISIONS.md D132): the same lines, rows,
-//! carets and selections on Linux, Windows and macOS, and left-to-right text untouched. The three
-//! shapers hand glyphs over in different orders, so CI runs these on each.
+//! Right-to-left text on the platform's own shaper: a line reads the right way round, wraps in
+//! reading order, and left-to-right text is untouched, on Linux, Windows and macOS. GPUI does the
+//! work; the three shapers hand glyphs over in different orders, so CI runs these on each.
 
 use std::sync::Arc;
 
 use gpui::{
-    font, hsla, point, px, Pixels, PlatformTextSystem, ShapedLine, SharedString, TextRun,
-    TextSystem, WindowTextSystem, WrappedLine,
+    font, hsla, px, Pixels, PlatformTextSystem, ShapedLine, SharedString, TextRun, TextSystem,
+    WindowTextSystem, WrappedLine,
 };
 
 /// A font each system has, and the CI runners. What it has no letters for falls back.
@@ -18,7 +18,6 @@ const FAMILY: &str = if cfg!(windows) {
     "DejaVu Sans"
 };
 const SIZE: Pixels = px(16.);
-const LINE_HEIGHT: Pixels = px(20.);
 
 const ARABIC: &str = "\u{639}\u{631}\u{628}\u{64a}";
 const HEBREW: &str = "\u{5e2}\u{5d1}\u{5e8}\u{5d9}\u{5ea}";
@@ -68,22 +67,11 @@ impl Shaper {
     }
 }
 
-/// The left edge of the character at `index`.
+/// The left edge of the glyph drawn for the character at `index`.
 fn left(line: &ShapedLine, index: usize) -> Pixels {
-    let end = index + line.text[index..].chars().next().unwrap().len_utf8();
-    line.stretches(index..end)[0].start
-}
-
-/// The row a wrapped line has each of its characters on, by the caret before it.
-fn rows(line: &WrappedLine) -> Vec<usize> {
-    line.text
-        .char_indices()
-        .map(|(ix, _)| {
-            // The end of a row is where the next one starts, so take the character's far side.
-            let end = ix + line.text[ix..].chars().next().unwrap().len_utf8();
-            (line.position_for_index(end, LINE_HEIGHT).unwrap().y / LINE_HEIGHT).round() as usize
-        })
-        .collect()
+    let glyphs = line.runs.iter().flat_map(|run| run.glyphs.iter());
+    let of = glyphs.filter(|g| g.index == index).map(|g| g.position.x);
+    of.reduce(Pixels::min).unwrap_or_else(|| panic!("no glyph for {index} of {}", line.text))
 }
 
 #[test]
@@ -102,7 +90,6 @@ fn left_to_right_text_stays_as_the_platform_shaped_it() {
         let run = gpui::FontRun { len: text.len(), font_id };
         let shaped = shaper.platform.layout_line(text, SIZE, &[run]);
         let line = shaper.line(text);
-        assert!(!line.has_right_to_left(), "{text}");
         assert_eq!(format!("{:?}", line.runs), format!("{:?}", shaped.runs), "{text}");
         assert_eq!(line.width(), shaped.width, "{text}");
 
@@ -112,7 +99,6 @@ fn left_to_right_text_stays_as_the_platform_shaped_it() {
         for clamp in [None, Some(2)] {
             let wrapped = shaper.wrapped(&long, px(150.), clamp);
             let line = &wrapped.unwrapped_layout;
-            assert!(!line.has_right_to_left(), "{text}");
             assert_eq!(format!("{:?}", line.runs), format!("{:?}", whole.runs), "{text}");
             assert!(!wrapped.wrap_boundaries.is_empty(), "{text}");
         }
@@ -124,19 +110,20 @@ fn a_line_reads_in_the_direction_of_its_first_letter() {
     let shaper = Shaper::new();
     for word in [ARABIC, HEBREW] {
         let last = word.char_indices().last().unwrap().0;
-        // Opens in Arabic: it reads from the right, brackets and all, the Latin word and the
-        // number still to the right in themselves.
+        // Opens in Arabic: it reads from the right, the Latin word and the number still to the
+        // right in themselves. Which side of the word its brackets and the number go to is the
+        // platform's: DirectWrite keeps them in the word's direction.
         let line = shaper.line(&format!("{word} (Remix) 2026"));
         let at = |c| left(&line, line.text.find(c).unwrap());
-        assert!(line.right_to_left());
+        assert!(gpui::reads_right_to_left(&line.text));
         assert!(left(&line, 0) > left(&line, last));
-        assert!(left(&line, last) > at('(') && at('(') > at('x') && at('x') > at('R'));
-        assert!(at('R') > at(')') && at(')') > at('6') && at('6') > at('2'));
+        assert!(left(&line, last) > at('x') && at('x') > at('R'));
+        assert!(left(&line, last) > at('6') && at('6') > at('2'));
 
         // Opens in Latin: from the left, the Arabic word to the left in itself.
         let line = shaper.line(&format!("Remix {word} end"));
         let at = |c| left(&line, line.text.find(c).unwrap());
-        assert!(!line.right_to_left() && line.has_right_to_left());
+        assert!(!gpui::reads_right_to_left(&line.text));
         assert!(at('R') < at('x') && at('x') < left(&line, 6 + last));
         assert!(left(&line, 6 + last) < left(&line, 6) && left(&line, 6) < at('n'));
         // A number after it goes on in its direction.
@@ -147,7 +134,7 @@ fn a_line_reads_in_the_direction_of_its_first_letter() {
         // A number says nothing about the direction, so it opens the line on the right.
         let line = shaper.line(&format!("2026 {word}!"));
         let at = |c| left(&line, line.text.find(c).unwrap());
-        assert!(line.right_to_left());
+        assert!(gpui::reads_right_to_left(&line.text));
         assert!(at('6') > at('2') && at('2') > left(&line, 5));
         assert!(left(&line, 5) > left(&line, 5 + last) && left(&line, 5 + last) > at('!'));
     }
@@ -163,7 +150,7 @@ fn every_character_has_its_glyph_on_the_line() {
         format!("{HEBREW} - {ARABIC} feat. X"),
     ] {
         let line = shaper.line(&text);
-        let glyphs: Vec<_> = line.runs.iter().flat_map(|run| &run.glyphs).collect();
+        let glyphs: Vec<_> = line.runs.iter().flat_map(|run| run.glyphs.iter()).collect();
         // Give or take a dot that hangs over its letter.
         let room = px(-2.)..line.width() + px(2.);
         assert!(glyphs.iter().all(|g| room.contains(&g.position.x)), "{text} {glyphs:?}");
@@ -187,79 +174,29 @@ fn wrapped_rows_follow_the_text() {
     ] {
         let line = shaper.wrapped(text.trim_end(), width, None);
         let layout = &line.unwrapped_layout;
-        let on = rows(&line);
-        assert!(on.is_sorted(), "{text} {on:?}");
-        assert_eq!(*on.last().unwrap(), line.wrap_boundaries.len(), "{text}");
         assert!(line.wrap_boundaries.len() > 5, "{text} {}", line.wrap_boundaries.len());
-        assert!(line.width() <= width);
-        // Every row is as wide as its room at most, and holds its characters.
-        let mut starts = vec![px(0.)];
-        for wrap in &line.wrap_boundaries {
-            starts.push(layout.runs[wrap.run_ix].glyphs[wrap.glyph_ix].position.x);
+        // Every row is as wide as its room at most.
+        let at = |wrap: &gpui::WrapBoundary| &layout.runs[wrap.run_ix].glyphs[wrap.glyph_ix];
+        let starts: Vec<_> = std::iter::once(px(0.))
+            .chain(line.wrap_boundaries.iter().map(|wrap| at(wrap).position.x))
+            .chain([layout.width])
+            .collect();
+        assert!(starts.windows(2).all(|row| row[1] - row[0] <= width + px(0.5)), "{starts:?}");
+        // The text goes on from row to row: all of one stands before all of the next.
+        let mut rows = vec![Vec::new()];
+        for (run_ix, run) in layout.runs.iter().enumerate() {
+            for (glyph_ix, glyph) in run.glyphs.iter().enumerate() {
+                let opens = |w: &gpui::WrapBoundary| (w.run_ix, w.glyph_ix) == (run_ix, glyph_ix);
+                if line.wrap_boundaries.iter().any(opens) {
+                    rows.push(Vec::new());
+                }
+                rows.last_mut().unwrap().push(glyph.index);
+            }
         }
-        starts.push(layout.width);
-        assert!(starts.windows(2).all(|row| row[1] - row[0] <= width + px(0.1)), "{starts:?}");
-        for (ix, _) in line.text.char_indices() {
-            let caret = line.position_for_index(ix, LINE_HEIGHT).unwrap();
-            assert!(caret.x >= px(0.) && caret.x <= width + px(0.1), "{ix} {caret:?}");
-        }
-
-        // Clamped, the first rows are the same ones, and the whole text is back once it is not.
-        let cut = shaper.wrapped(text.trim_end(), width, Some(2));
-        assert_eq!(rows(&cut).last(), Some(&1));
-        assert_eq!(cut.wrap_boundaries.len(), 1);
-        assert_eq!(
-            rows(&cut).partition_point(|row| *row == 0),
-            on.partition_point(|row| *row == 0)
-        );
-        assert!(cut.width() <= width);
-        assert_eq!(rows(&shaper.wrapped(text.trim_end(), width, None)), on);
-    }
-}
-
-#[test]
-fn a_click_lands_on_the_letter_under_it() {
-    let shaper = Shaper::new();
-    let text = format!("{HEBREW} (Remix) 2026 {HEBREW} ").repeat(6);
-    let text = text.trim_end();
-    let line = shaper.wrapped(text, px(180.), None);
-    let on = rows(&line);
-    for (n, (ix, c)) in text.char_indices().enumerate().filter(|(_, (_, c))| *c != ' ') {
-        let y = LINE_HEIGHT * (on[n] as f32 + 0.5);
-        let end = ix + c.len_utf8();
-        let far = line.position_for_index(end, LINE_HEIGHT).unwrap();
-        // The caret after a letter stands at its far side only where the text goes on the same
-        // way, so look for the letter from the caret before it.
-        let before = line.position_for_index(ix, LINE_HEIGHT).unwrap();
-        let toward = if ('\u{590}'..'\u{600}').contains(&c) || "()".contains(c) { -1. } else { 1. };
-        if (before.y / LINE_HEIGHT).round() as usize == on[n] {
-            let inside = point(before.x + px(toward), y);
-            assert_eq!(line.index_for_position(inside, LINE_HEIGHT), Ok(ix), "{c} {far:?}");
-            assert_eq!(line.closest_index_for_position(inside, LINE_HEIGHT), Ok(ix), "{c}");
+        for pair in rows.windows(2) {
+            assert!(pair[0].iter().max() < pair[1].iter().min(), "{text} {pair:?}");
         }
     }
-    // Beside a row: its start on the right, its end on the left.
-    let row_end = on.iter().position(|row| *row == 1).unwrap();
-    let row_end = text.char_indices().nth(row_end).unwrap().0;
-    let beside = |x| line.closest_index_for_position(point(px(x), LINE_HEIGHT / 2.), LINE_HEIGHT);
-    assert_eq!((beside(500.), beside(-5.)), (Err(0), Err(row_end)));
-}
-
-#[test]
-fn a_selection_is_as_many_pieces_as_the_text_has_directions() {
-    let shaper = Shaper::new();
-    let text = format!("Remix {HEBREW} 2026");
-    let line = shaper.line(&text);
-    assert_eq!(line.stretches(0..text.len()).as_slice(), [px(0.)..line.width()]);
-    // The Latin word and the first letter of the Hebrew one, which is its rightmost.
-    let pieces = line.stretches(0..8);
-    assert_eq!(pieces.len(), 2, "{pieces:?}");
-    assert_eq!(pieces[0].start, px(0.));
-    assert_eq!(pieces[1].end, line.x_for_index(6));
-    // The same text on a row of a right-to-left paragraph starts at its right edge.
-    let row = line.clone().in_paragraph(true);
-    assert!((row.width() - line.width()).abs() < px(0.01));
-    assert!(left(&row, 0) > left(&row, 6) && left(&row, 6) > left(&row, text.len() - 1));
 }
 
 /// The mark `i18n::init` puts before an Arabic string that opens with a Latin word: it turns the

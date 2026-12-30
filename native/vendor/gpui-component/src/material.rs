@@ -29,7 +29,10 @@ pub struct Press {
 impl Press {
     pub fn new(id: impl Into<ElementId>, window: &mut Window, cx: &mut App) -> Self {
         let state = window.use_keyed_state(id.into(), cx, |_, _| false);
-        Press { on: *state.read(cx), state }
+        Press {
+            on: *state.read(cx),
+            state,
+        }
     }
 
     /// Feeds the element's presses into this, in the capture phase: a listener on the same

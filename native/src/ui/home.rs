@@ -20,6 +20,7 @@ use gpui_component::{ActiveTheme as _, Icon, Sizable as _};
 use innertube::models::browse::{HomeChip, Section};
 use innertube::BrowseItem;
 use topify_core::home_layout::{self, Layout};
+use topify_core::orchestrator::NOT_OFFERED;
 use topify_core::state::AppState;
 use topify_core::stats::TopArtist;
 
@@ -484,8 +485,17 @@ impl HomePage {
             cx,
             async move {
                 let client = topify_core::pages::metadata_client(&st)?;
-                let mut home =
-                    st.it.home(client, params.as_deref()).await.map_err(|e| e.to_string())?;
+                let got = st.it.home(client, params.as_deref()).await.map_err(|e| e.to_string());
+                // Nothing in it, or refused: where YouTube Music is not offered, say that. A saved
+                // feed on screen (`behind`) stays, as after any failed refresh.
+                let nothing = match &got {
+                    Ok(home) => home.sections.is_empty(),
+                    Err(e) => !super::toast::is_unreachable(e),
+                };
+                if nothing && st.it.music_offered(client).await == Some(false) {
+                    return Err(NOT_OFFERED.to_owned());
+                }
+                let mut home = got?;
                 let mut kept = None;
                 if params.is_none() {
                     find_mixes(&st, client, &mut home).await;
@@ -840,6 +850,8 @@ impl HomePage {
             .pt_4()
             .pb_3()
             .flex()
+            // Too narrow for both: the controls go under the greeting rather than over it.
+            .flex_wrap()
             .items_center()
             .gap_2()
             .child(div().flex_1().min_w_0().child(self.chips(cx)))

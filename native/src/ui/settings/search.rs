@@ -54,6 +54,7 @@ const TABLE: &[(Tab, Option<&str>, &[R])] = &[
                 Some("settings.hotkeys.osd_hint"),
                 Some("settings.hotkeys.enable"),
             ),
+            ("settings.hotkeys.in_app", Some("settings.hotkeys.in_app_hint"), None),
         ],
     ),
     (
@@ -156,7 +157,10 @@ const TABLE: &[(Tab, Option<&str>, &[R])] = &[
     (
         Tab::General,
         Some("settings.sections.activity"),
-        &[("player.history", Some("settings.playback.play_history_hint"), None)],
+        &[
+            ("player.history", Some("settings.playback.play_history_hint"), None),
+            ("private.title", Some("private.hint"), None),
+        ],
     ),
     (
         Tab::General,
@@ -193,6 +197,7 @@ const TABLE: &[(Tab, Option<&str>, &[R])] = &[
         &[
             ("settings.sections.theme", None, None),
             ("settings.themes.mode", Some("settings.themes.mode_hint"), None),
+            ("settings.themes.match", Some("settings.themes.match_hint_any"), None),
         ],
     ),
     (
@@ -210,6 +215,7 @@ const TABLE: &[(Tab, Option<&str>, &[R])] = &[
             ("settings.themes.primary_color", Some("settings.themes.accent_hint"), None),
             ("settings.themes.background_color", Some("settings.themes.background_hint"), None),
             ("settings.themes.artwork_accent", Some("settings.themes.artwork_accent_hint"), None),
+            ("settings.themes.matugen", Some("settings.themes.matugen_hint"), None),
         ],
     ),
     (
@@ -229,7 +235,7 @@ const TABLE: &[(Tab, Option<&str>, &[R])] = &[
                 Some("settings.themes.now_playing_pill_hint"),
                 None,
             ),
-            ("settings.themes.sidebar", Some("settings.themes.sidebar_hint"), None),
+            ("settings.themes.bars", Some("settings.themes.bars_hint"), None),
             ("settings.themes.hide_liked", Some("settings.themes.hide_liked_hint"), None),
             ("settings.themes.hide_on_repeat", Some("settings.themes.hide_on_repeat_hint"), None),
         ],
@@ -303,6 +309,11 @@ const TABLE: &[(Tab, Option<&str>, &[R])] = &[
                 Some("settings.playback.crossfade"),
             ),
             (
+                "settings.playback.crossfade_manual",
+                Some("settings.playback.crossfade_manual_hint"),
+                Some("settings.playback.crossfade"),
+            ),
+            (
                 "settings.playback.prevent_duplicates",
                 Some("settings.playback.prevent_duplicates_hint"),
                 None,
@@ -369,6 +380,25 @@ const TABLE: &[(Tab, Option<&str>, &[R])] = &[
             (
                 "settings.playback.lyrics_prefer_words",
                 Some("settings.playback.lyrics_prefer_words_hint"),
+                None,
+            ),
+            ("lyrics.delay", Some("lyrics.delay_hint"), None),
+        ],
+    ),
+    (
+        Tab::Playback,
+        Some("settings.sections.translation"),
+        &[
+            ("settings.playback.translate", Some("settings.playback.translate_hint"), None),
+            (
+                "settings.playback.translate_with",
+                Some("settings.playback.translate_with_hint"),
+                Some("settings.playback.translate"),
+            ),
+            ("settings.playback.translate_to", None, Some("settings.playback.translate")),
+            (
+                "settings.playback.translate_words",
+                Some("settings.playback.translate_words_hint"),
                 None,
             ),
         ],
@@ -542,6 +572,7 @@ const TABLE: &[(Tab, Option<&str>, &[R])] = &[
         &[
             ("settings.about.check_updates", None, None),
             ("settings.general.update_banner", Some("settings.general.update_banner_hint"), None),
+            ("settings.about.beta", Some("settings.about.beta_hint"), None),
             ("settings.about.back_classic", Some("settings.about.back_classic_hint"), None),
         ],
     ),

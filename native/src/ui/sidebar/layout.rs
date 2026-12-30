@@ -1,4 +1,4 @@
-//! How the listener arranged the sidebar (D137): the order of its links and of the library's
+//! How the listener arranged the sidebar (D138): the order of its links and of the library's
 //! parts, and what is switched on or off. Only what was touched is kept, so a link or a part added
 //! later shows up by itself.
 
@@ -14,8 +14,8 @@ const ORDER_KEY: &str = "native_sidebar_order";
 const SHOWN_KEY: &str = "native_sidebar_shown";
 
 /// A link over the library.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Link {
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(in crate::ui) enum Link {
     Home,
     Search,
     Library,

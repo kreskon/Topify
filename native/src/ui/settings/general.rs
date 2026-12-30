@@ -102,13 +102,21 @@ impl Settings {
         }
         vec![
             // The shortcuts list has no other way in from the chrome but its key.
-            Section::bare(keys::settings_chip()),
+            Section::bare(keys::settings_chip(cx)),
             Section::new("settings.sections.language", vec![language]),
             Section::new(
                 "settings.sections.activity",
-                vec![Row::new("player.history")
-                    .hint("settings.playback.play_history_hint")
-                    .control(self.flag("enable_history", true, cx, |_, _, _| {}))],
+                vec![
+                    Row::new("player.history")
+                        .hint("settings.playback.play_history_hint")
+                        .control(self.flag("enable_history", true, cx, |_, _, _| {})),
+                    Row::new("private.title").hint("private.hint").wide_desc().control(self.flag(
+                        "private_session",
+                        false,
+                        cx,
+                        |_, on, cx| super::super::topbar::switch_private(on, cx),
+                    )),
+                ],
             ),
             Section::new("settings.sections.system", system),
         ]
@@ -333,6 +341,8 @@ impl Settings {
         crate::taskbar::refresh();
         self.lang_open = false;
         self.relabel(window, cx);
+        // Lyrics are translated into the app's language unless told otherwise.
+        super::translate::again(cx);
         (self.redraw)(cx);
         cx.notify();
     }

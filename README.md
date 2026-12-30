@@ -38,7 +38,7 @@ Music videos, live radio, podcasts, and your own local files. Tempo, pitch and r
 
 ### Lyrics & karaoke
 
-Synced lyrics from eight sources, word by word where they have it, with translations.
+Synced lyrics from nine sources, word by word where they have it, with translations.
 Karaoke takes the vocals out on your own computer.
 
 </td>
@@ -110,11 +110,16 @@ Themes can be saved to a file and brought back from one.
 
 ## Lyrics
 
-Open them with the microphone in the player bar. Eight sources are asked in order: Unison, LyricsPlus,
+Open them with the microphone in the player bar. Nine sources are asked in order:
+[Limusic Lyrics](https://lyrics.limusic.app), Unison, LyricsPlus,
 [Lrc.Red](https://lrc.red), [LRCLIB](https://lrclib.net), YouTube Music's own, then Netease, QQ Music and Kugou.
 Synced lyrics beat plain text, and matching goes by the track's exact length, so the right cut of a song
 gets the right timing. Reorder the sources or switch them off in **Settings ▸ Playback ▸ Lyrics sources**;
 to try another source for one song, click its name under the lyrics.
+
+No lyrics, or badly timed ones? Open the editor from under the lyrics, tap the words along with the song and
+send them. They go to Limusic Lyrics, the service of the app Topify is built on, so everyone who uses either
+app gets them. A draft stays on your computer until you send it.
 
 ## Karaoke
 
@@ -139,6 +144,13 @@ marked experimental.
 If Device Link, Listen Together or anything else that goes through Topify's own servers stops working,
 check [status.kreskon.com](https://status.kreskon.com/) first: it shows whether they are up. The same link
 is in **Settings ▸ About ▸ Service status**. If everything there is green, open an issue.
+
+## Plans & community
+
+[What is agreed on](https://github.com/kreskon/Topify/issues?q=is%3Aopen+label%3Aaccepted) will be built;
+[Ideas](https://github.com/kreskon/Topify/discussions/categories/ideas) is where you suggest and upvote the
+rest. You get a comment when a release has what you reported. How to help, translations included, is in
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Build from source
 

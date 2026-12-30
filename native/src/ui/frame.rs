@@ -47,7 +47,7 @@ pub(super) fn side(p: &Panels, playing: bool, w: f32) -> Option<Side> {
 /// What the plate at the right takes of the page's width, its gap included.
 pub(super) fn side_w(window: &Window, cx: &App) -> f32 {
     let ui = cx.global::<Ui>();
-    let w = f32::from(window.viewport_size().width);
+    let w = f32::from(crate::ui::page_size(window).width);
     let playing = ui.playback.read(cx).now.is_some();
     match side(ui.panels.read(cx), playing, w) {
         Some(_) if docks(w) => PANEL_W + GAP,
@@ -57,7 +57,7 @@ pub(super) fn side_w(window: &Window, cx: &App) -> f32 {
 
 /// The page's plate.
 pub(super) fn page_width(window: &Window, cx: &App) -> f32 {
-    let w = f32::from(window.viewport_size().width);
+    let w = f32::from(crate::ui::page_size(window).width);
     w - sidebar::width_in(w) - GAP - side_w(window, cx)
 }
 

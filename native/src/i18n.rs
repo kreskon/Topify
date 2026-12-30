@@ -109,6 +109,28 @@ pub fn current(setting: Option<&str>) -> &'static str {
     CATALOGS.iter().find(|c| c.0 == id).map_or("en", |c| c.0)
 }
 
+/// The language to start in when none was ever picked: the first of the system's that there is a
+/// catalog for. `None` when it has none of them, which leaves English.
+pub fn of_system() -> Option<&'static str> {
+    first_known(sys_locale::get_locales())
+}
+
+/// The catalog for the first of `tags` (`ru-RU`, `zh-TW`, `pt_BR.UTF-8`) that has one.
+fn first_known(tags: impl IntoIterator<Item = String>) -> Option<&'static str> {
+    tags.into_iter().find_map(|tag| {
+        let tag = tag.split(['.', '@']).next().unwrap_or_default().replace('_', "-").to_lowercase();
+        let known = |id: &str| CATALOGS.iter().find(|c| c.0.to_lowercase() == id).map(|c| c.0);
+        let mut parts = tag.split('-');
+        let language = parts.next().unwrap_or_default();
+        if language == "zh" {
+            let traditional = parts.any(|p| matches!(p, "hant" | "tw" | "hk" | "mo"));
+            return known(if traditional { "zh-hant" } else { "zh-hans" });
+        }
+        // Portuguese has no catalog of its own, only the two: Brazil's says so in its tag.
+        known(&tag).or_else(|| known(if language == "pt" { "pt-pt" } else { language }))
+    })
+}
+
 /// Every language, as the picker lists them: (id, own name, English name).
 pub fn locales() -> Vec<(&'static str, &'static str, &'static str)> {
     CATALOGS.iter().map(|&(id, own, english, _)| (id, own, english)).collect()
@@ -169,6 +191,47 @@ pub fn tf(key: &str, params: &[(&str, &str)]) -> String {
     s
 }
 
+/// `said`, a sentence from the engine or the Listen Together server, in the window's language. They
+/// write English and know no other, so the sentence itself is the key: en.json's `engine` holds each
+/// one as it is written there, `{name}` where a title or a name goes, and the longest that fits is
+/// the one. `None` for a sentence that is not listed, and always in English.
+pub fn engine(said: &str) -> Option<String> {
+    engine_in(CATALOG.read().unwrap().as_ref().filter(|c| c.active.is_some())?, said)
+}
+
+fn engine_in(c: &Catalogs, said: &str) -> Option<String> {
+    let listed = c.en.get("engine")?.as_object()?;
+    let (key, parts) = (listed.iter())
+        .filter_map(|(key, english)| Some((key, parts(english.as_str()?, said)?)))
+        // What the placeholders took is the part of the sentence nobody recognised.
+        .min_by_key(|(_, parts)| parts.iter().map(|(_, v)| v.len()).sum::<usize>())?;
+    let mut s = lookup(c.active.as_ref()?, &format!("engine.{key}"))?.to_owned();
+    for (name, value) in parts {
+        // An error inside an error has words of its own.
+        let inner = if name == "error" { engine_in(c, value) } else { None };
+        s = s.replace(&format!("{{{name}}}"), inner.as_deref().unwrap_or(value));
+    }
+    Some(s)
+}
+
+/// What stands in `said` for each placeholder of `template`, when the two fit.
+fn parts<'a>(template: &'a str, said: &'a str) -> Option<Vec<(&'a str, &'a str)>> {
+    let mut pieces = template.split('{');
+    let mut rest = said.strip_prefix(pieces.next()?)?;
+    let mut out = Vec::new();
+    let mut pieces = pieces.peekable();
+    while let Some(piece) = pieces.next() {
+        let (name, text) = piece.split_once('}')?;
+        let at = match pieces.peek() {
+            Some(_) => rest.find(text)?,
+            None => rest.strip_suffix(text)?.len(),
+        };
+        out.push((name, &rest[..at]));
+        rest = &rest[at + text.len()..];
+    }
+    rest.is_empty().then_some(out)
+}
+
 /// The words the kit draws by itself (a text field's right-click menu), out of our catalogs: its
 /// own has five of our languages. A key not listed here stays the kit's.
 struct KitWords;
@@ -224,6 +287,19 @@ mod tests {
     }
 
     #[test]
+    fn the_first_start_takes_the_systems_language() {
+        let pick = |tags: &[&str]| first_known(tags.iter().map(|t| t.to_string()));
+        assert_eq!(pick(&["ru-RU", "en-US"]), Some("ru"));
+        assert_eq!(pick(&["en-GB", "ru"]), Some("en"), "the first one wins, English too");
+        assert_eq!(pick(&["xx-XX", "uk-UA"]), Some("uk"), "past a language we lack");
+        assert_eq!(pick(&["pt_BR.UTF-8"]), Some("pt-BR"));
+        assert_eq!(pick(&["pt-AO"]), Some("pt-PT"));
+        assert_eq!(pick(&["zh-CN"]), Some("zh-Hans"));
+        assert_eq!(pick(&["zh-Hant-HK"]), Some("zh-Hant"));
+        assert_eq!(pick(&["C", ""]), None);
+    }
+
+    #[test]
     fn falls_back_and_interpolates() {
         let fr: Value = serde_json::json!({ "nav": { "home": "Accueil", "search": "" } });
         let en: Value = serde_json::json!({ "nav": { "home": "Home", "search": "Search" } });
@@ -234,6 +310,55 @@ mod tests {
         assert_eq!(lookup(&en, "nav"), None);
         assert_eq!(tf("common.no_results", &[("query", "abc")]), "No results for “abc”.");
         assert_eq!(t("no.such.key"), "no.such.key");
+    }
+
+    #[test]
+    fn an_engine_sentence_is_taken_apart() {
+        let fits = |t, s| parts(t, s).map(|p| p.iter().map(|p| p.1.to_owned()).collect::<Vec<_>>());
+        assert_eq!(fits("No room with that code.", "No room with that code."), Some(vec![]));
+        assert_eq!(fits("No room with that code.", "No room with that code. Hm"), None);
+        assert_eq!(
+            fits("{name} added {title}", "Ann added Song (added later)"),
+            Some(vec!["Ann".into(), "Song (added later)".into()])
+        );
+        assert_eq!(
+            fits("{title} is gone", "It is gone, is gone"),
+            Some(vec!["It is gone,".into()])
+        );
+        assert_eq!(fits("Skipped (unavailable): {title}", "Skipped (sign-in needed): A"), None);
+    }
+
+    /// The English in `engine` is what the engine and the server write, word for word: changed on one
+    /// side only, that sentence would be English in every language again.
+    #[test]
+    fn the_engine_still_says_what_is_listed() {
+        let mut said = String::new();
+        let mut stack: Vec<_> = ["core", "innertube", "sync-server"]
+            .map(|c| {
+                std::path::PathBuf::from(format!(
+                    "{}/../crates/{c}/src",
+                    env!("CARGO_MANIFEST_DIR")
+                ))
+            })
+            .into();
+        while let Some(path) = stack.pop() {
+            if path.is_dir() {
+                stack.extend(std::fs::read_dir(&path).unwrap().map(|e| e.unwrap().path()));
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                said += &std::fs::read_to_string(&path).unwrap();
+            }
+        }
+        let en = parse(CATALOGS[0].3);
+        // `emit_skip` puts its reason in.
+        said += "Skipped (unavailable): Skipped (sign-in needed): Skipped (its server did not answer): ";
+        for reason in ["unavailable", "sign-in needed", "its server did not answer"] {
+            assert!(said.contains(&format!("\"{reason}\"")), "{reason}");
+        }
+        for (key, english) in en["engine"].as_object().unwrap() {
+            for piece in english.as_str().unwrap().split(['{', '}']).step_by(2) {
+                assert!(said.contains(piece), "engine.{key}: nothing says {piece:?}");
+            }
+        }
     }
 
     #[test]

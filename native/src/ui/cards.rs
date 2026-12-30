@@ -21,7 +21,7 @@ use innertube::{BrowseItem, SongItem};
 use topify_core::state::{AppState, ON_REPEAT_ID};
 use topify_core::writes::LIKED_MUSIC_ID;
 
-use crate::model::Library;
+use crate::model::{rest, Library};
 
 use super::detail::Source;
 use super::hover::{self, Draw, Look};
@@ -119,13 +119,13 @@ pub fn play_item(item: &BrowseItem, shuffle: bool, card: Option<ElementId>, cx: 
             let got = if kind == "album" {
                 topify_core::pages::album(&st, id.clone())
                     .await
-                    .map(|a| (a.items, a.playlist_id, a.continuation))
+                    .map(|a| (a.items, a.playlist_id, rest(a.continuation, None)))
             } else {
                 // On Repeat is built here: it has no radio to seed autoplay with.
                 let source = (id != ON_REPEAT_ID).then(|| id.clone());
                 topify_core::pages::playlist(&st, id.clone(), None, None)
                     .await
-                    .map(|p| (p.items, source, p.continuation))
+                    .map(|p| (p.items, source, rest(p.continuation, p.subtitle.as_deref())))
             };
             got.map(Some).map_err(|e| {
                 tracing::warn!("could not play {id}: {e}");
@@ -178,12 +178,12 @@ fn enqueue_item(item: &BrowseItem, next: bool, cx: &mut App) {
         let got = if kind == "album" {
             topify_core::pages::album(&st, id.clone())
                 .await
-                .map(|a| (a.items, a.playlist_id, a.continuation))
+                .map(|a| (a.items, a.playlist_id, rest(a.continuation, None)))
         } else {
             let source = (id != ON_REPEAT_ID).then(|| id.clone());
             topify_core::pages::playlist(&st, id.clone(), None, None)
                 .await
-                .map(|p| (p.items, source, p.continuation))
+                .map(|p| (p.items, source, rest(p.continuation, p.subtitle.as_deref())))
         };
         let (items, source, more) = got.map_err(|e| {
             tracing::warn!("could not queue {id}: {e}");
@@ -1311,7 +1311,7 @@ pub fn seeded_shelf(
     let page = window.current_view();
     // What the row may show: never more than the window's width. Its own width is last frame's,
     // which after the window grew left cards out until something redrew the page.
-    let view = f32::from(window.viewport_size().width);
+    let view = f32::from(crate::ui::page_size(window).width);
     let mut head = seeded_heading(title.to_owned(), more.as_ref(), seed, false, cx)
         .px_6()
         .child(div().flex_1().min_w_6());
@@ -1528,7 +1528,8 @@ pub fn grid_row(
     grid_of(key, items, r, cols, width, |item, id, w| sized(item, id, w, w, Tag::None, cx))
 }
 
-/// [`grid_row`] of music videos' 16:9 cards, `cols` from [`wide_columns`].
+/// [`grid_row`] of music videos' 16:9 cards, `cols` from [`wide_columns`]. `over` gets each card with
+/// its picture's width and height, to lay something on it.
 pub fn video_row(
     key: &str,
     items: &[BrowseItem],
@@ -1536,9 +1537,11 @@ pub fn video_row(
     cols: usize,
     width: f32,
     cx: &App,
+    over: impl Fn(&BrowseItem, AnyElement, f32, f32) -> AnyElement,
 ) -> Div {
     grid_of(key, items, r, cols, width, |item, id, w| {
-        sized(item, id, w, (w * 9. / 16.).round(), Tag::Length, cx)
+        let h = (w * 9. / 16.).round();
+        over(item, sized(item, id, w, h, Tag::Length, cx), w, h)
     })
 }
 

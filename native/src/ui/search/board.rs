@@ -2,7 +2,7 @@
 
 use gpui::{div, prelude::*, px, Context, Div};
 use gpui_component::skeleton::Skeleton;
-use innertube::SongItem;
+use innertube::BrowseItem;
 
 use super::super::{cards, skeleton};
 use super::top::top_card;
@@ -27,6 +27,20 @@ fn split(w: f32) -> (f32, bool) {
 }
 
 impl SearchPage {
+    /// The songs beside the top result, by their place in the songs: the one it already is does not
+    /// show again.
+    pub(super) fn board_songs_shown(&self) -> Vec<usize> {
+        let top = self.top().map(|i| i.id.as_str());
+        let songs = self.song_rows.iter().enumerate();
+        let songs = songs.filter(|(_, s)| top != Some(s.video_id.as_str())).map(|(i, _)| i);
+        songs.take(ROWS).collect()
+    }
+
+    /// The videos on the board: one row of them.
+    pub(super) fn board_videos_shown(&self) -> Vec<BrowseItem> {
+        self.some(Cat::Videos, cards::wide_columns(self.width))
+    }
+
     pub(super) fn board_rows(&self) -> Vec<Row> {
         let has = |cat| !self.some(cat, 1).is_empty();
         let mut rows = Vec::new();
@@ -43,10 +57,7 @@ impl SearchPage {
     pub(super) fn board_top(&mut self, cx: &mut Context<Self>) -> Div {
         let (w, beside) = split(self.width);
         let top = self.top().cloned();
-        // The one the top result already is does not show again.
-        let songs =
-            self.song_rows.iter().filter(|s| top.as_ref().is_none_or(|i| i.id != s.video_id));
-        let songs: Vec<SongItem> = songs.take(ROWS).cloned().collect();
+        let songs = self.board_songs_shown();
         let plate = top.map(|i| {
             div()
                 .flex_none()
@@ -64,14 +75,17 @@ impl SearchPage {
     }
 
     /// The songs under their heading and See all.
-    fn board_songs(&self, songs: &[SongItem], cx: &mut Context<Self>) -> Div {
+    fn board_songs(&self, songs: &[usize], cx: &mut Context<Self>) -> Div {
         let more = self.see_all(Cat::Songs, cx);
+        let near = |i: usize| (i.checked_sub(1).map(|i| songs[i]), songs.get(i + 1).copied());
         let rows = songs.iter().enumerate();
         div()
             .child(cards::heading(t("common.songs"), Some(&more), cx))
             // The rows' covers line up with the heading: a row pads its own by 8 px.
             .child(
-                div().mx(px(-8.)).children(rows.map(|(i, s)| self.song("songs", i, s, false, cx))),
+                div()
+                    .mx(px(-8.))
+                    .children(rows.map(|(i, &s)| self.song("songs", s, near(i), false, cx))),
             )
     }
 
@@ -91,17 +105,31 @@ impl SearchPage {
         let more = self.see_all(cat, cx);
         let head = cards::heading(title, Some(&more), cx);
         let row = match cat {
-            Cat::Videos => cards::video_row("search-video", &items, 0, cols, w, cx),
+            Cat::Videos => self.video_row("search-video", &items, 0, cols, cx),
             _ => cards::grid_row(cat.key(), &items, 0, cols, w, cx),
         };
         div().child(head).child(row)
+    }
+
+    /// Row `r` of `items`' cards, `cols` across the page, each one to tick.
+    fn video_row(
+        &self,
+        key: &str,
+        items: &[BrowseItem],
+        r: usize,
+        cols: usize,
+        cx: &Context<Self>,
+    ) -> Div {
+        cards::video_row(key, items, r, cols, self.width, cx, |item, card, w, h| {
+            self.pickable(item, card, (w, h, theme::radius_md()), cx)
+        })
     }
 
     /// Row `r` of the grid on a category's own tab.
     pub(super) fn grid_row(&self, r: usize, cx: &mut Context<Self>) -> Div {
         let (items, w, cols) = (self.grid(), self.width, self.grid_columns(self.width));
         match self.cat {
-            Cat::Videos => cards::video_row("search-card", items, r, cols, w, cx),
+            Cat::Videos => self.video_row("search-card", items, r, cols, cx),
             _ => cards::grid_row("search-card", items, r, cols, w, cx),
         }
     }

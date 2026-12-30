@@ -519,13 +519,6 @@ struct Pinned {
     child: AnyElement,
 }
 
-impl IntoElement for Pinned {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for Pinned {
     type RequestLayoutState = ();
     /// `None`: not drawn (its surface is gone); otherwise the clip it is drawn in, if any.

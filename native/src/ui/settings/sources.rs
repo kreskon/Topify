@@ -591,11 +591,11 @@ mod tests {
 
     #[test]
     fn the_order_saves_as_the_setting_core_reads() {
-        let rows = vec![("lrclib", true), ("netease", false), ("qq", true)];
-        assert_eq!(encode(&rows), "lrclib,-netease,qq");
+        let rows = vec![("lrclib", true), ("limusic", false), ("qq", true)];
+        assert_eq!(encode(&rows), "lrclib,-limusic,qq");
         assert_eq!(&provider_order(Some(&encode(&rows)))[..3], &rows[..]);
         assert_eq!(ranks(&rows), vec![Some(1), None, Some(2)]);
-        assert_eq!(moved(&rows, 0, 2), vec![("netease", false), ("qq", true), ("lrclib", true)]);
+        assert_eq!(moved(&rows, 0, 2), vec![("limusic", false), ("qq", true), ("lrclib", true)]);
         assert_eq!(moved(&rows, 2, 0)[0], ("qq", true));
     }
 

@@ -2,9 +2,9 @@
 use crate::{
     ActiveTooltip, AnyView, App, Bounds, DispatchPhase, Element, ElementId, GlobalElementId,
     HighlightStyle, Hitbox, HitboxBehavior, InspectorElementId, IntoElement, LayoutId,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, SharedString, Size, TextAlign,
-    TextRun, TextStyle, TooltipId, Window, WrappedLine, WrappedLineLayout,
-    register_tooltip_mouse_handlers, set_tooltip_on_window,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, SharedString, Size, TextRun,
+    TextStyle, TooltipId, Window, WrappedLine, WrappedLineLayout, register_tooltip_mouse_handlers,
+    set_tooltip_on_window,
 };
 use anyhow::Context as _;
 use gpui_util::ResultExt;
@@ -167,14 +167,6 @@ macro_rules! text {
     }};
 }
 
-impl IntoElement for Text {
-    type Element = Self;
-    #[inline]
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 impl Element for Text {
     type RequestLayoutState = TextLayout;
     type PrepaintState = ();
@@ -272,7 +264,7 @@ impl Element for &'static str {
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
         let state = TextLayout::default();
-        let layout_id = state.layout(SharedString::from(*self), None, window, cx);
+        let layout_id = state.layout(SharedString::new_static(self), None, window, cx);
         (layout_id, state)
     }
 
@@ -299,14 +291,6 @@ impl Element for &'static str {
         cx: &mut App,
     ) {
         text_layout.paint(self, window, cx)
-    }
-}
-
-impl IntoElement for &'static str {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
     }
 }
 
@@ -373,14 +357,6 @@ impl Element for SharedString {
         cx: &mut App,
     ) {
         text_layout.paint(self.as_ref(), window, cx)
-    }
-}
-
-impl IntoElement for SharedString {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
     }
 }
 
@@ -602,14 +578,6 @@ impl Element for StyledText {
     }
 }
 
-impl IntoElement for StyledText {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 /// The Layout for TextElement. This can be used to map indices to pixels and vice versa.
 #[derive(Default, Clone)]
 pub struct TextLayout(pub(crate) Rc<RefCell<Option<TextLayoutInner>>>);
@@ -629,35 +597,6 @@ pub(crate) struct TextLayoutInner {
     pub(crate) truncate_width: Option<Pixels>,
     pub(crate) size: Option<Size<Pixels>>,
     pub(crate) bounds: Option<Bounds<Pixels>>,
-}
-
-impl TextLayoutInner {
-    /// LIMUSIC: how `line` is aligned where the style says `align`. Text over several lines sits
-    /// against the edge its paragraph is read from, so one that reads right to left goes to the
-    /// right. Text on a single line stays where the layout put it, beside its picture or its label.
-    fn align_of(&self, line: &WrappedLine, align: TextAlign) -> TextAlign {
-        if align == TextAlign::Left
-            && (self.lines.len() > 1 || !line.wrap_boundaries.is_empty())
-            && line.unwrapped_layout.right_to_left()
-        {
-            TextAlign::Right
-        } else {
-            align
-        }
-    }
-
-    /// LIMUSIC: how far from the left edge of the text's box [`Self::align_of`] moves the row of
-    /// `line` that `y`, from the line's top, is on. Nothing for any other text: the alignment a
-    /// style asks for is not looked at here, as upstream.
-    pub(crate) fn row_offset(&self, line: &WrappedLine, y: Pixels) -> Pixels {
-        match self.bounds {
-            Some(bounds) if self.align_of(line, TextAlign::Left) == TextAlign::Right => {
-                let row = (y / self.line_height).max(0.) as usize;
-                bounds.size.width - line.unwrapped_layout.row_width(row)
-            }
-            _ => Pixels::ZERO,
-        }
-    }
 }
 
 impl TextLayout {
@@ -710,13 +649,11 @@ impl TextLayout {
         let mut line_origin = bounds.origin;
         let text_style = crate::fast::text_style::text_paint_style(window);
         for line in &element_state.lines {
-            // LIMUSIC
-            let text_align = element_state.align_of(line, text_style.text_align);
             if matches!(pass, TextPaintPass::All | TextPaintPass::Background) {
                 line.paint_background(
                     line_origin,
                     line_height,
-                    text_align,
+                    text_style.text_align,
                     Some(bounds),
                     window,
                     cx,
@@ -727,7 +664,7 @@ impl TextLayout {
                 line.paint(
                     line_origin,
                     line_height,
-                    text_align,
+                    text_style.text_align,
                     Some(bounds),
                     window,
                     cx,
@@ -762,9 +699,7 @@ impl TextLayout {
                 line_origin.y = line_bottom;
                 line_start_ix += line.len() + 1;
             } else {
-                let mut position_within_line = position - line_origin;
-                // LIMUSIC
-                position_within_line.x -= element_state.row_offset(line, position_within_line.y);
+                let position_within_line = position - line_origin;
                 match line.index_for_position(position_within_line, line_height) {
                     Ok(index_within_line) => return Ok(line_start_ix + index_within_line),
                     Err(index_within_line) => return Err(line_start_ix + index_within_line),
@@ -799,10 +734,7 @@ impl TextLayout {
                 continue;
             } else {
                 let ix_within_line = index - line_start_ix;
-                let mut position = line.position_for_index(ix_within_line, line_height)?;
-                // LIMUSIC: from the middle of the row, whose top may round into the one above.
-                position.x += element_state.row_offset(line, position.y + line_height / 2.);
-                return Some(line_origin + position);
+                return Some(line_origin + line.position_for_index(ix_within_line, line_height)?);
             }
         }
 
@@ -830,18 +762,6 @@ impl TextLayout {
         }
 
         None
-    }
-
-    /// LIMUSIC: how each of [`Self::line_layouts`] is painted where the style says `align`, which
-    /// for a right-to-left paragraph over several lines is not what it says.
-    pub fn line_aligns(&self, align: TextAlign) -> SmallVec<[TextAlign; 1]> {
-        let inner = self.0.borrow();
-        let inner = inner.as_ref().expect("measurement has not been performed");
-        inner
-            .lines
-            .iter()
-            .map(|line| inner.align_of(line, align))
-            .collect()
     }
 
     /// Retrieve all line layouts in source order.
@@ -889,13 +809,10 @@ impl TextLayout {
 
         for wrapped in self.0.borrow().as_ref().unwrap().lines.iter() {
             let mut seen = 0;
-            for (row, boundary) in wrapped.layout.wrap_boundaries.iter().enumerate() {
-                // LIMUSIC: a row of right-to-left text does not start with its leftmost glyph.
-                let line = &wrapped.layout.unwrapped_layout;
-                let index = line.bidi().map_or_else(
-                    || line.runs[boundary.run_ix].glyphs[boundary.glyph_ix].index,
-                    |bidi| bidi.text_range(row).end,
-                );
+            for boundary in wrapped.layout.wrap_boundaries.iter() {
+                let index = wrapped.layout.unwrapped_layout.runs[boundary.run_ix].glyphs
+                    [boundary.glyph_ix]
+                    .index;
 
                 accumulator.push_str(&wrapped.text[seen..index]);
                 accumulator.push('\n');
@@ -1209,14 +1126,6 @@ impl Element for InteractiveText {
                 ((), interactive_state)
             },
         );
-    }
-}
-
-impl IntoElement for InteractiveText {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
     }
 }
 

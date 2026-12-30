@@ -71,7 +71,7 @@ pub(super) fn entity(cx: &App) -> Entity<Account> {
     account(cx)
 }
 
-fn account(cx: &App) -> Entity<Account> {
+pub(super) fn account(cx: &App) -> Entity<Account> {
     cx.global::<Handle>().0.clone()
 }
 
@@ -254,7 +254,7 @@ fn ask_remove(id: String, name: String, window: &mut Window, cx: &mut App) {
 }
 
 /// The button in the titlebar and the menu under it.
-pub fn control(cx: &App) -> impl IntoElement {
+pub fn control(anchor: Anchor, cx: &App) -> impl IntoElement {
     let acc = account(cx);
     let a = acc.read(cx);
     let theme = cx.theme();
@@ -302,7 +302,7 @@ pub fn control(cx: &App) -> impl IntoElement {
                 .when(a.busy != Busy::No, |d| d.child(motion::waiting(14., muted, cx))),
         );
     Popover::new("account-menu")
-        .anchor(Anchor::TopRight)
+        .anchor(anchor)
         .open(a.open)
         .on_open_change(move |open, _, cx| {
             let open = *open;
@@ -452,6 +452,11 @@ fn menu(_window: &mut Window, cx: &App) -> AnyElement {
         .child(line_item("account-settings", "Settings01Icon", t("nav.settings"), |window, cx| {
             super::open_settings(window, cx)
         }));
+    let private = super::topbar::private(cx);
+    let session = t(if private { "private.end" } else { "private.start" });
+    body = body.child(line_item("account-private", "IncognitoIcon", session, move |_, cx| {
+        super::topbar::switch_private(!private, cx)
+    }));
     for (mark, name, how, light, tab) in super::topbar::services(cx) {
         body = body.child(line_row(
             name,
@@ -543,7 +548,8 @@ fn line_item(
     line_row(id, name, label, None, on)
 }
 
-/// [`line_item`], with a service's light and how it is at the end.
+/// [`line_item`], with a service's light on its icon's lower right corner. How it is stays in the
+/// tooltip.
 fn line_row(
     id: &'static str,
     name: &'static str,
@@ -569,20 +575,28 @@ fn line_row(
                 account(cx).update(cx, |a, cx| a.close_menu(cx));
                 on(window, cx)
             })
-            .child(icon(name).size(px(18.)).flex_none().text_color(theme.muted_foreground))
+            .child(
+                div()
+                    .relative()
+                    .flex_none()
+                    .child(icon(name).size(px(18.)).text_color(theme.muted_foreground))
+                    .children(live.as_ref().map(|(_, light)| {
+                        div()
+                            .absolute()
+                            .bottom(px(-2.))
+                            .right(px(-2.))
+                            .size(px(9.))
+                            .rounded_full()
+                            .border_2()
+                            .border_color(theme.popover)
+                            .bg(*light)
+                    })),
+            )
             .child(div().flex_none().child(label.clone()))
-            .when_some(live.clone(), |d, (how, light)| {
-                d.child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_right()
-                        .truncate()
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
-                        .child(how),
-                )
-                .child(div().size(px(6.)).flex_none().rounded_full().bg(light))
+            .when_some(live.clone(), |d, (how, _)| {
+                d.tooltip(move |window, cx| {
+                    gpui_component::tooltip::Tooltip::new(how.clone()).build(window, cx)
+                })
             });
         h.track(el).into_any_element()
     })
@@ -852,8 +866,7 @@ impl Render for Channels {
         let list = match &self.identities {
             Identities::Loading => note(t("common.loading")).into_any_element(),
             Identities::Failed(e) => {
-                let msg =
-                    if toast::is_unreachable(e) { t("errors.unreachable") } else { e.clone() };
+                let msg = toast::words(e);
                 div()
                     .px_3()
                     .py_6()
@@ -965,7 +978,7 @@ impl CookieForm {
                         window.close_dialog(cx);
                         signed_in(Ok(outcome), window, cx);
                     }
-                    Ok(Err(e)) => this.error = Some(e),
+                    Ok(Err(e)) => this.error = Some(toast::words(&e)),
                     Err(_) => {}
                 }
             });

@@ -205,7 +205,7 @@ pub(super) fn label(text: String, cx: &App) -> Div {
 
 /// `children` one under another, plain on the page; Material You keeps its plate
 /// (`[data-settings-card]`, D130).
-pub(super) fn card(children: Vec<AnyElement>, cx: &App) -> Div {
+pub(in crate::ui) fn card(children: Vec<AnyElement>, cx: &App) -> Div {
     let extra = theme::extra(cx);
     div()
         .flex()

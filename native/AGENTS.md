@@ -15,8 +15,8 @@ requests go into `dev`, one change each.
 
 ## Never
 
-- Invent a GPUI or GPUI Kit API. They are pinned (`gpui-fast` 0.1.15, `gpui-component` 0.9.1
-  vendored in `native/vendor/gpui-component`, `gpui-base` 0.9.1) and their online docs and newer
+- Invent a GPUI or GPUI Kit API. They are pinned (`gpui-fast` 0.1.25, `gpui-component` 1.2.0
+  vendored in `native/vendor/gpui-component`, `gpui-base` 1.2.0) and their online docs and newer
   examples use names that do not exist here. Grep the pinned source for every method you have not
   already seen in `native/src`.
 - Bump, add or swap a dependency as part of another change. Ask in the PR first.

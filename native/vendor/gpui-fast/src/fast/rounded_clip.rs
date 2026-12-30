@@ -103,10 +103,9 @@ impl Shape {
         })
     }
 
-    /// CPU reference for testing the geometric intersection independently of
+    /// Tests the geometric intersection independently of
     /// antialiasing. Check every corner: an unusually thick opposite border
     /// can cut through a corner's quarter ellipse.
-    #[cfg(test)]
     fn contains(&self, position: crate::Point<ScaledPixels>) -> bool {
         let b = self.bounds;
         if b.is_empty() || !b.contains(&position) {
@@ -131,6 +130,36 @@ impl Shape {
     }
 }
 
+/// Hitboxes use rectangular bounds. A native view under a rounded clip only
+/// receives a pointer where its opening was painted, including ancestor clips.
+pub(crate) fn hit_native_view(
+    scene: &Scene,
+    hovered: &[crate::HitboxId],
+    position: crate::Point<ScaledPixels>,
+) -> Option<crate::NativeViewId> {
+    let view = scene
+        .native_views
+        .iter()
+        .find(|view| hovered.contains(&view.hitbox_id))?;
+    let hitbox = view.hitbox_id;
+    if scene.fast_rounded_clip.native_batches.is_none() {
+        return Some(view.id);
+    }
+    let index = scene.paint_operations.iter().position(|op| {
+        matches!(op,
+            crate::scene::PaintOperation::Primitive(crate::Primitive::NativeView(painted))
+                if painted.hitbox_id == hitbox
+        )
+    })?;
+    scene
+        .fast_rounded_clip
+        .scopes
+        .iter()
+        .filter(|scope| scope.operations.contains(&index))
+        .all(|scope| scope.shape.contains(position))
+        .then_some(view.id)
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Scope {
     pub(crate) operations: Range<usize>,
@@ -145,6 +174,14 @@ pub(crate) struct SceneClips {
     pub(crate) scopes: Vec<Scope>,
     active: Vec<usize>,
     pub(crate) compiled: bool,
+    pub(crate) native_batches: Option<Box<super::rounded_clip_scene::NativeBatches>>,
+    /// The bounds trees `compile` orders the clip scenes with, kept from one
+    /// frame to the next so each is replayed rather than built from scratch.
+    pub(crate) trees: super::rounded_clip_scene::ClipTrees,
+    /// The vector the last `compile` replayed the root's operations into,
+    /// emptied, for the next one to replay into. Like `trees`, it keeps its
+    /// largest size while the scene lives.
+    pub(crate) replayed: Vec<crate::scene::PaintOperation>,
 }
 
 impl SceneClips {
@@ -167,6 +204,7 @@ impl SceneClips {
 }
 
 pub(crate) fn clear(scene: &mut Scene) {
+    scene.fast_rounded_clip.native_batches = None;
     scene.fast_rounded_clip.scopes.clear();
     scene.fast_rounded_clip.active.clear();
     scene.fast_rounded_clip.compiled = false;
@@ -239,6 +277,8 @@ impl Window {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "test-support")]
+    use super::hit_native_view;
     use super::{ClipOperation, SceneClips, Shape, record};
     use crate::{
         Bounds, Corners, Edges, Overflow, Quad, ScaledPixels, Scene, Style, point, px, size,
@@ -273,6 +313,61 @@ mod tests {
             content_mask: crate::ContentMask { bounds },
             ..Default::default()
         }
+    }
+
+    #[cfg(feature = "test-support")]
+    #[test]
+    fn clipped_native_views_preserve_placements_and_draw_each_hole_once() {
+        let bounds = shape().bounds;
+        let view = |id, hitbox_id| crate::PaintNativeView {
+            order: 0,
+            id: crate::NativeViewId::for_test(id),
+            hitbox_id,
+            bounds,
+            content_mask: crate::ContentMask { bounds },
+            background: Default::default(),
+        };
+        let first = crate::HitboxId::placeholder();
+        let second = first.next();
+        let repeated = second.next();
+        let mut scene = Scene::default();
+        record(&mut scene, ClipOperation::Begin(shape()));
+        scene.insert_primitive(view(1, first));
+        record(&mut scene, ClipOperation::End);
+        scene.insert_primitive(view(2, second));
+        scene.insert_primitive(view(1, repeated));
+        scene.finish();
+
+        let drawn_views = |s: &Scene| {
+            s.batches()
+                .flat_map(|batch| match batch {
+                    crate::PrimitiveBatch::NativeViews(range) => &s.native_views[range],
+                    _ => &[],
+                })
+                .map(|view| view.hitbox_id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            scene
+                .native_views
+                .iter()
+                .map(|v| v.hitbox_id)
+                .collect::<Vec<_>>(),
+            [first, second]
+        );
+        assert_eq!(drawn_views(&scene), [second]);
+        let child = scene.layers.frames[0].content.scene().unwrap();
+        assert_eq!(drawn_views(child), [first]);
+        assert_eq!(
+            hit_native_view(&scene, &[first], at(32., 32.)),
+            Some(crate::NativeViewId::for_test(1))
+        );
+        assert_eq!(hit_native_view(&scene, &[first], at(1., 1.)), None);
+        assert_eq!(
+            hit_native_view(&scene, &[second], at(1., 1.)),
+            Some(crate::NativeViewId::for_test(2))
+        );
+        assert_eq!(hit_native_view(&scene, &[repeated], at(32., 32.)), None);
     }
 
     #[test]
@@ -458,6 +553,50 @@ mod tests {
             crate::fast::layers::tiles::part_tile_hashes(&scene.paint_operations, 32).0
         };
         assert_ne!(hashes(&original), hashes(&changed));
+    }
+
+    /// The window clears a scene and paints it again: its next compile builds
+    /// into the storage the last one left, and draws what a new scene would.
+    #[test]
+    fn compiling_again_reuses_the_last_compiles_storage() {
+        fn paint(scene: &mut Scene) {
+            scene.insert_primitive(quad());
+            record(scene, ClipOperation::Begin(shape()));
+            scene.insert_primitive(quad());
+            record(scene, ClipOperation::End);
+            scene.finish();
+        }
+        let mut scene = Scene::default();
+        paint(&mut scene);
+        let quads = scene.quads.as_ptr();
+        let replayed = scene.fast_rounded_clip.replayed.as_ptr();
+        assert!(scene.fast_rounded_clip.replayed.capacity() > 0);
+
+        scene.clear();
+        paint(&mut scene);
+        assert_eq!(scene.quads.as_ptr(), quads);
+        assert_eq!(scene.fast_rounded_clip.replayed.as_ptr(), replayed);
+
+        let mut fresh = Scene::default();
+        paint(&mut fresh);
+        let bounds = |scene: &Scene| -> Vec<_> {
+            scene
+                .quads
+                .iter()
+                .map(|quad| (quad.order, quad.bounds))
+                .collect()
+        };
+        assert_eq!(bounds(&scene), bounds(&fresh));
+        assert_eq!(scene.paint_operations.len(), fresh.paint_operations.len());
+        let frames = |scene: &Scene| -> Vec<_> {
+            scene
+                .layers
+                .frames
+                .iter()
+                .map(|frame| (frame.key, frame.tile_size))
+                .collect()
+        };
+        assert_eq!(frames(&scene), frames(&fresh));
     }
 
     #[test]

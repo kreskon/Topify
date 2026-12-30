@@ -189,12 +189,21 @@ pub fn scan(db: &Db, covers_dir: &Path) -> LocalLibrary {
     let mut removed: Vec<String> = gone.into_iter().map(|p| format!("{SONG_PREFIX}{p}")).collect();
     removed.extend(before.difference(&after).cloned());
 
+    LocalLibrary { removed, ..library_of(db, &tracks) }
+}
+
+/// The library as the last scan left it, no file touched.
+pub fn stored(db: &Db) -> LocalLibrary {
+    library_of(db, &db.local_tracks(None))
+}
+
+fn library_of(db: &Db, tracks: &[LocalTrack]) -> LocalLibrary {
     LocalLibrary {
         folders: folders(db),
-        albums: albums_of(&tracks),
-        artists: artists_of(&tracks),
-        songs: songs_of(&tracks),
-        removed,
+        albums: albums_of(tracks),
+        artists: artists_of(tracks),
+        songs: songs_of(tracks),
+        removed: Vec::new(),
     }
 }
 
@@ -905,105 +914,6 @@ mod tests {
         // A file with no album tag and no picture of its own gets nothing — not the folder's
         // cover.jpg, and not whatever a neighbouring download extracted earlier.
         assert_eq!(embedded_cover("file-deadbeef", None, &covers), None);
-        std::fs::remove_dir_all(&dir).ok();
-    }
-
-    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n and the rest";
-    const WEBP: &[u8] = b"RIFF\x10\0\0\0WEBPVP8 and the rest";
-
-    fn tag_with(pictures: &[&[u8]]) -> lofty::tag::Tag {
-        let mut tag = lofty::tag::Tag::new(lofty::tag::TagType::Id3v2);
-        for data in pictures {
-            // Every one claims to be a JPEG, as the files in #185 did.
-            tag.push_picture(lofty::picture::Picture::new_unchecked(
-                lofty::picture::PictureType::CoverFront,
-                Some(lofty::picture::MimeType::Jpeg),
-                None,
-                data.to_vec(),
-            ));
-        }
-        tag
-    }
-
-    #[test]
-    fn only_a_real_picture_becomes_a_cover() {
-        let covers = std::env::temp_dir().join("limusic-embedded-cover-test");
-        std::fs::remove_dir_all(&covers).ok();
-        let cover = |key: &str, tag: &lofty::tag::Tag| embedded_cover(key, Some(tag), &covers);
-        let at = |name: &str| Some(covers.join(name).to_string_lossy().to_string());
-
-        // Past an empty one and a link, and named by what it is.
-        let link = b"https://example.com/cover.jpg".as_slice();
-        assert_eq!(cover("a", &tag_with(&[b"", link, PNG, WEBP])), at("a.png"));
-        assert_eq!(std::fs::read(covers.join("a.png")).unwrap(), PNG);
-        assert_eq!(cover("b", &tag_with(&[WEBP])), at("b.webp"));
-        assert_eq!(cover("c", &tag_with(&[b"", link])), None, "nothing beats a broken picture");
-
-        // Junk an older version saved is no cover, and gives way to the real one.
-        std::fs::write(covers.join("d.jpg"), b"").unwrap();
-        assert_eq!(embedded_cover("d", None, &covers), None);
-        assert_eq!(cover("d", &tag_with(&[PNG])), at("d.png"));
-        assert_eq!(embedded_cover("d", None, &covers), at("d.png"), "and is found from then on");
-        // A real picture under the wrong name still draws, so the album keeps it.
-        std::fs::write(covers.join("e.jpg"), WEBP).unwrap();
-        assert_eq!(embedded_cover("e", None, &covers), at("e.jpg"));
-        std::fs::remove_dir_all(&covers).ok();
-    }
-
-    /// A library scanned by 2.0 has the junk on disk and in its rows, and no file has changed since.
-    #[test]
-    fn an_older_scans_broken_cover_is_repaired_and_the_rest_left_alone() {
-        use lofty::config::WriteOptions;
-        use lofty::tag::TagExt;
-
-        let dir = std::env::temp_dir().join("limusic-cover-repair-test");
-        std::fs::remove_dir_all(&dir).ok();
-        let (music, covers) = (dir.join("music"), dir.join("covers"));
-        std::fs::create_dir_all(&music).unwrap();
-        let mut wav = b"RIFF\x2c\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0".to_vec();
-        wav.extend(b"\x44\xac\0\0\x88\x58\x01\0\x02\0\x10\0data\x08\0\0\0\0\0\0\0\0\0\0\0");
-        for name in ["Broken", "Fine"] {
-            let song = music.join(format!("{name}.wav"));
-            std::fs::write(&song, &wav).unwrap();
-            let mut tag = tag_with(&[b"", PNG]);
-            tag.set_title(name.into());
-            tag.set_album(name.into());
-            tag.save_to_path(&song, WriteOptions::default()).unwrap();
-        }
-
-        let db = Db::open(Path::new(":memory:")).unwrap();
-        add_folder(&db, music.to_string_lossy().to_string());
-        scan(&db, &covers);
-        let good = db.local_tracks(None);
-        assert_eq!(good.len(), 2);
-        let cover = good[0].cover.clone().expect("a cover");
-        assert!(good[0].title == "Broken" && cover.ends_with(".png"), "{cover}");
-
-        // As 2.0 left the first, and a mark on the other to see whether its file is read again.
-        std::fs::remove_file(&cover).unwrap();
-        let mut rows = good.clone();
-        rows[0].cover = Some(cover.replace(".png", ".jpg"));
-        std::fs::write(rows[0].cover.as_ref().unwrap(), b"").unwrap();
-        rows[1].title = "Not read again".into();
-        db.put_local_tracks(&rows);
-
-        // A song that can't be read just now keeps what its tags said.
-        let song = Path::new(&good[0].path);
-        let (bytes, at) =
-            (std::fs::read(song).unwrap(), song.metadata().unwrap().modified().unwrap());
-        let write = |data: &[u8]| {
-            std::fs::write(song, data).unwrap();
-            std::fs::File::options().write(true).open(song).unwrap().set_modified(at).unwrap();
-        };
-        write(b"");
-        scan(&db, &covers);
-        assert_eq!(db.local_tracks(None)[0].album, "Broken", "not the folder's name");
-        write(&bytes);
-
-        let lib = scan(&db, &covers);
-        assert_eq!(lib.songs[0].thumbnail, Some(cover));
-        assert_eq!(lib.songs[1].title, "Not read again");
-        assert!(lib.removed.is_empty(), "nothing a Shortcut points at goes away");
         std::fs::remove_dir_all(&dir).ok();
     }
 

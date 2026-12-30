@@ -12,7 +12,7 @@
  * The project to which this file belongs is licensed under either of
  * the Apache 2.0 or the MIT license at the licensee's choice. The terms
  * and conditions of the chosen license apply to this file.
-*/
+ */
 
 // More info about using the clipboard on X11:
 // https://tronche.com/gui/x/icccm/sec-2.html#s-2.6
@@ -21,7 +21,7 @@
 use std::{
     borrow::Cow,
     cell::RefCell,
-    collections::{HashMap, hash_map::Entry},
+    collections::hash_map::Entry,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -48,6 +48,7 @@ use x11rb::{
 };
 
 use gpui::{ClipboardItem, Image, ImageFormat, hash};
+use gpui_util::collections::FxHashMap;
 use strum::IntoEnumIterator;
 
 type Result<T, E = Error> = std::result::Result<T, E>;
@@ -96,7 +97,7 @@ x11rb::atom_manager! {
 }
 
 thread_local! {
-    static ATOM_NAME_CACHE: RefCell<HashMap<Atom, &'static str>> = Default::default();
+    static ATOM_NAME_CACHE: RefCell<FxHashMap<Atom, &'static str>> = Default::default();
 }
 
 // Some clipboard items, like images, may take a very long time to produce a
@@ -1072,7 +1073,7 @@ impl Clipboard {
         Ok(ClipboardItem::new_string(text))
     }
 
-    pub fn is_owner(&self, selection: ClipboardKind) -> bool {
+    pub(crate) fn is_owner(&self, selection: ClipboardKind) -> bool {
         self.inner.is_owner(selection).unwrap_or(false)
     }
 }
@@ -1179,7 +1180,7 @@ fn into_unknown<E: std::fmt::Display>(error: E) -> Error {
 /// See <https://specifications.freedesktop.org/clipboards-spec/clipboards-0.1.txt> for a better
 /// description of the different clipboards.
 #[derive(Copy, Clone, Debug)]
-pub enum ClipboardKind {
+pub(crate) enum ClipboardKind {
     /// Typically used selection for explicit cut/copy/paste actions (ie. windows/macos like
     /// clipboard behavior)
     Clipboard,
@@ -1203,7 +1204,6 @@ pub(crate) enum WaitConfig {
     Until(Instant),
 
     /// Waits forever until a new event is reached.
-    #[allow(unused)]
     #[allow(
         unused,
         reason = "Right now we don't wait for clipboard contents to sync on app close, but we may in the future"
@@ -1216,7 +1216,7 @@ pub(crate) enum WaitConfig {
 }
 
 #[non_exhaustive]
-pub enum Error {
+pub(crate) enum Error {
     /// The clipboard contents were not available in the requested format.
     /// This could either be due to the clipboard being empty or the clipboard contents having
     /// an incompatible format to the requested one (eg when calling `get_image` on text)

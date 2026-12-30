@@ -217,9 +217,22 @@ impl InnerTube {
             context: Context,
             input: String,
         }
+        let path = "music/get_search_suggestions";
         let body = Body { context: self.context_for(client), input: input.to_owned() };
-        let value = self.post("music/get_search_suggestions", client, &body, true).await?;
+        let value = self.post(path, client, &body, true).await?;
         let mut r = browse::parse_search_suggestions(&value);
+        // Some accounts get nothing here for any search (#1054), where the same question without
+        // the account is answered.
+        if r.queries.is_empty() && r.items.is_empty() && self.is_logged_in() {
+            tracing::info!(
+                contents = value.get("contents").is_some(),
+                "no search suggestions for this account, asking without it"
+            );
+            let body = Body { context: self.context_anonymous(client), input: input.to_owned() };
+            if let Ok(value) = self.post(path, client, &body, false).await {
+                r = browse::parse_search_suggestions(&value);
+            }
+        }
         self.drop_video_cards(&mut r.items);
         Ok(r)
     }
@@ -343,6 +356,25 @@ impl InnerTube {
         }
         self.drop_blocked_songs(&mut next.items, video_id);
         Ok(next)
+    }
+
+    /// What the uploader wrote under `video_id`. `client` is the WEB client: this is YouTube's own
+    /// watch page, YouTube Music's `next` and `/player` carry none of it (live-checked 2026-12-27,
+    /// 95 KB). Anonymous: nothing in it is the account's.
+    pub async fn description(
+        &self,
+        client: &YouTubeClient,
+        video_id: &str,
+    ) -> Result<Option<String>, Error> {
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Body<'a> {
+            context: Context,
+            video_id: &'a str,
+        }
+        let body = Body { context: self.context_anonymous(client), video_id };
+        let value = self.post_no_heal("next", client, &body, false).await?;
+        Ok(metadata::parse_description(&value))
     }
 
     /// The videoId YouTube redirects `video_id` to, if it redirects at all. Some region-locked
@@ -1027,6 +1059,23 @@ impl InnerTube {
         Ok(out)
     }
 
+    /// The song at position `at` of the whole list, without walking there: what a shuffle opens on.
+    /// `None` when it is one of the rows before `token`, which the caller has, when YouTube hides
+    /// all that is left there, and when the page cannot be asked for by position.
+    pub async fn playlist_song_at(
+        &self,
+        client: &YouTubeClient,
+        token: &str,
+        at: u64,
+    ) -> Result<Option<SongItem>, Error> {
+        let past = ctoken::position(token).is_some_and(|p| at >= p);
+        if !past || AHEAD_OFF.load(Ordering::Relaxed) {
+            return Ok(None);
+        }
+        let Some(token) = ctoken::at(token, at) else { return Ok(None) };
+        Ok(self.playlist_continuation(client, &token).await?.items.into_iter().next())
+    }
+
     /// Suggestions for a playlist you own (#395). `token` is the page's `suggestions`, a previous
     /// batch's `refresh`, or `None` when the page offered no shelf.
     ///
@@ -1209,12 +1258,7 @@ impl InnerTube {
     /// Returns `false` when the track is already in the playlist: YouTube refuses the add (see
     /// `edit_rejection`) rather than storing a second copy, unless `allow_duplicates` asks for one.
     ///
-    /// Adding is the one edit the app offers on any playlist, saved ones from other people
-    /// included, so a 401/403 here is YouTube saying the list isn't this account's to edit
-    /// (`Error::PlaylistNotEditable`), not a dead session. It never wakes the healer: a heal signs
-    /// in again, and the UI took that for an account switch mid-add (#651). ponytail: a session
-    /// that really went stale reads as a refusal here too, but every add follows a library or
-    /// playlist read that heals it.
+    /// Someone else's playlist is [`Error::PlaylistNotEditable`] (see [`Self::add_video`]).
     pub async fn playlist_add(
         &self,
         client: &YouTubeClient,
@@ -1222,13 +1266,9 @@ impl InnerTube {
         video_id: &str,
         allow_duplicates: bool,
     ) -> Result<bool, Error> {
-        let action = vec![add_video_action(video_id, allow_duplicates)];
-        match self.edit_playlist_value(client, playlist_id, action, false).await {
+        match self.add_video(client, playlist_id, video_id, allow_duplicates).await {
             Ok(_) => Ok(true),
             Err(Error::AlreadyInPlaylist) => Ok(false),
-            Err(Error::Http(e)) if e.status().is_some_and(|s| s == 401 || s == 403) => {
-                Err(Error::PlaylistNotEditable)
-            }
             Err(e) => Err(e),
         }
     }
@@ -1241,14 +1281,44 @@ impl InnerTube {
         playlist_id: &str,
         video_id: &str,
     ) -> Result<Option<String>, Error> {
-        let action = vec![add_video_action(video_id, false)];
-        match self.edit_playlist_value(client, playlist_id, action, false).await {
+        match self.add_video(client, playlist_id, video_id, false).await {
             Ok(value) => Ok(Some(added_handles(&value).remove(video_id).unwrap_or_default())),
             Err(Error::AlreadyInPlaylist) => Ok(None),
-            Err(Error::Http(e)) if e.status().is_some_and(|s| s == 401 || s == 403) => {
-                Err(Error::PlaylistNotEditable)
-            }
             Err(e) => Err(e),
+        }
+    }
+
+    /// Adding is the one edit the app offers on any playlist, saved ones from other people
+    /// included, so a 401/403 here can be YouTube saying the list isn't this account's to edit. It
+    /// is also what a sign-in gone stale gets, and that read as "only the owner can add" on the
+    /// listener's own playlist (#1078). So a refusal asks for the account first, which any live
+    /// sign-in is answered and a stale one is healed by, and then goes out once more: refused
+    /// again, it is the playlist. The edit itself never wakes the healer: a heal signs in again,
+    /// which every add to someone else's playlist would then do (#651).
+    async fn add_video(
+        &self,
+        client: &YouTubeClient,
+        playlist_id: &str,
+        video_id: &str,
+        allow_duplicates: bool,
+    ) -> Result<serde_json::Value, Error> {
+        let action = || vec![add_video_action(video_id, allow_duplicates)];
+        let who = self.comments_identity();
+        let first = self.edit_playlist_value(client, playlist_id, action(), false).await;
+        if !matches!(&first, Err(e) if is_refusal(e)) {
+            return first;
+        }
+        // A 200 with no account in it is a signed-out answer the transport saw nothing wrong with.
+        if self.account_menu(client).await?.name.is_none() {
+            self.wait_for_session_heal().await?;
+        }
+        // Both waits are long enough to switch accounts in, and the song was not added as that one.
+        if self.comments_identity() != who {
+            return Err(Error::AccountChanged);
+        }
+        match self.edit_playlist_value(client, playlist_id, action(), false).await {
+            Err(e) if is_refusal(&e) => Err(Error::PlaylistNotEditable),
+            other => other,
         }
     }
 
@@ -2293,21 +2363,96 @@ mod tests {
         no_heal(&it).await;
     }
 
+    /// An `account_menu` answer with someone signed in.
+    const MENU: &str =
+        r#"{"x":{"activeAccountHeaderRenderer":{"accountName":{"runs":[{"text":"Someone"}]}}}}"#;
+
     /// #651: someone else's playlist refuses the add. That is the answer, not a dead session to heal
     /// (a heal would sit out its 90 s timeout here, hence the short one).
     #[tokio::test]
     async fn an_add_to_someone_elses_playlist_is_refused_without_healing() {
         for status in [401, 403] {
-            let server = MockServer::start(move |_| (status, "{}".into()));
+            let server = MockServer::start(move |req| match req.path.contains("account_menu") {
+                true => (200, MENU.into()),
+                false => (status, "{}".into()),
+            });
             let it = it_against(&server, true);
             let client = web();
             let add = it.playlist_add(&client, "VLPLtheirs", "vid", false);
             let got =
                 tokio::time::timeout(Duration::from_secs(5), add).await.expect("no heal wait");
             assert!(matches!(got, Err(Error::PlaylistNotEditable)), "{status}: {got:?}");
-            assert_eq!(server.requests().len(), 1);
+            assert_eq!(server.requests().len(), 3, "the add, the account, the add again");
             no_heal(&it).await;
         }
+    }
+
+    /// #1078: a stale sign-in refuses the add to the listener's own playlist the same way. It is
+    /// healed and the song goes in, whether the account is refused too or answered signed out.
+    #[tokio::test]
+    async fn an_add_refused_by_a_stale_sign_in_is_healed_and_goes_in() {
+        for signed_out in [(401, "{}"), (200, "{}")] {
+            let server = MockServer::start(move |req| {
+                let fresh = req.header("cookie").is_some_and(|c| c.contains("fresh"));
+                match (fresh, req.path.contains("account_menu")) {
+                    (true, true) => (200, MENU.into()),
+                    (true, false) => (200, r#"{"status":"STATUS_SUCCEEDED"}"#.into()),
+                    (false, true) => (signed_out.0, signed_out.1.into()),
+                    (false, false) => (403, "{}".into()),
+                }
+            });
+            let it = it_against(&server, true);
+            let healer = it.clone();
+            tokio::spawn(async move {
+                healer.session_rejected().notified().await;
+                let _heal = healer.begin_heal();
+                healer.set_cookie(Some("SAPISID=fixture-sapisid; PREF=fresh".into()));
+            });
+            let client = web();
+            let add = it.playlist_add(&client, "VLPLmine", "vid", false);
+            let got = tokio::time::timeout(Duration::from_secs(5), add).await.expect("healed");
+            assert!(matches!(got, Ok(true)), "{signed_out:?}: {got:?}");
+        }
+    }
+
+    /// A shuffle's first song, off the page that starts at its place. A place before the token is a
+    /// row the caller has, and is never asked for.
+    #[tokio::test]
+    async fn a_song_deep_in_a_playlist_is_asked_for_by_its_place() {
+        let server = MockServer::start(|_| {
+            let rows = include_str!("../tests/fixtures/playlist_rows_added.json");
+            (200, format!(r#"{{"musicPlaylistShelfContinuation":{rows}}}"#))
+        });
+        let it = it_against(&server, false);
+        let got = it.playlist_song_at(&web(), ctoken::SAMPLE, 102).await;
+        assert!(matches!(got, Ok(None)), "{got:?}");
+        assert_eq!(server.requests().len(), 0);
+        let got = it.playlist_song_at(&web(), ctoken::SAMPLE, 442).await.unwrap();
+        assert!(got.is_some_and(|s| !s.video_id.is_empty()));
+        let asked = &server.requests()[0].path;
+        let token = ctoken::at(ctoken::SAMPLE, 442).unwrap();
+        assert!(asked.contains(&*urlencoding::encode(&token)), "{asked}");
+    }
+
+    #[tokio::test]
+    async fn an_add_is_not_sent_again_as_another_account() {
+        let server = MockServer::start(|req| match req.path.contains("account_menu") {
+            true => (200, "{}".into()),
+            false => (403, "{}".into()),
+        });
+        let it = it_against(&server, true);
+        let switcher = it.clone();
+        tokio::spawn(async move {
+            switcher.session_rejected().notified().await;
+            let _heal = switcher.begin_heal();
+            switcher.set_cookie(Some("SAPISID=someone-else".into()));
+        });
+        let client = web();
+        let add = it.playlist_add(&client, "VLPLmine", "vid", false);
+        let got = tokio::time::timeout(Duration::from_secs(5), add).await.expect("healed");
+        assert!(matches!(got, Err(Error::AccountChanged)), "{got:?}");
+        let edits = server.requests().iter().filter(|r| r.path.contains("edit_playlist")).count();
+        assert_eq!(edits, 1);
     }
 
     #[tokio::test]
@@ -2440,6 +2585,29 @@ mod tests {
         assert!(body["context"].is_object(), "the context is ours: {body}");
         assert!(as_account(&sent[0]));
         assert!(sent[0].header("authorization").is_some_and(|a| a.starts_with("SAPISIDHASH ")));
+    }
+
+    /// #1054: an account YouTube never suggests anything to gets the answer everybody else gets;
+    /// one it answers, or nobody signed in, asks once.
+    #[tokio::test]
+    async fn an_account_without_search_suggestions_asks_without_it() {
+        const SOME: &str = r#"{"contents":[{"searchSuggestionsSectionRenderer":{"contents":[
+            {"searchSuggestionRenderer":{"suggestion":{"runs":[{"text":"a song"}]}}}]}}]}"#;
+        let server = MockServer::start(|req| {
+            let empty = as_account(req) && req.body.contains("nothing");
+            (200, if empty { "{}".into() } else { SOME.into() })
+        });
+        let it = it_against(&server, true);
+        assert_eq!(it.search_suggestions(&web(), "nothing").await.unwrap().queries.len(), 1);
+        let sent = server.requests();
+        assert_eq!(sent.iter().map(as_account).collect::<Vec<_>>(), [true, false]);
+        assert_eq!(it.search_suggestions(&web(), "song").await.unwrap().queries.len(), 1);
+        assert_eq!(server.requests().len(), 3);
+
+        let nobody = MockServer::start(|_| (200, "{}".into()));
+        let it = it_against(&nobody, false);
+        assert!(it.search_suggestions(&web(), "nothing").await.unwrap().queries.is_empty());
+        assert_eq!(nobody.requests().len(), 1);
     }
 
     /// A post for another track than the one the composer was read for is refused by the session,
