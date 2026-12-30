@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { bumpManifest, draftProblems, mayRelease, notes, REQUIRED_WORKFLOWS } from './release.mjs';
+
+const green = Object.fromEntries(REQUIRED_WORKFLOWS.map((name) => [name, 'success']));
+const good = { state: { status: 'testing' }, checks: green, masterSha: 'm', testedMasterSha: 'm', markers: [], enabled: 'on' };
+
+test('releases a tested branch when it is switched on', () => {
+	assert.deepEqual(mayRelease(good), { ok: true, reason: '' });
+});
+
+for (const [name, change, reason] of [
+	['the switch is unset', { enabled: '' }, /switched off/],
+	['the switch says anything but on', { enabled: 'true' }, /switched off/],
+	['Claude has not finished', { state: { status: 'needs-claude' } }, /needs-claude/],
+	['conflict markers are left', { markers: ['a.rs'] }, /a\.rs/],
+	['master moved after the checks', { masterSha: 'n' }, /master has moved/],
+	['a workflow is red', { checks: { ...green, Checks: 'failure' } }, /Checks: failure/],
+	['a workflow is still running', { checks: { ...green, Checks: '' } }, /Checks: not finished/],
+	['a workflow never ran', { checks: {} }, /not finished/]
+])
+	test(`refuses when ${name}`, () => {
+		const result = mayRelease({ ...good, ...change });
+		assert.equal(result.ok, false);
+		assert.match(result.reason, reason);
+	});
+
+test('notes list features and fixes, leave chores out and say how to update', () => {
+	const text = notes({ version: '2.3.0', upstream: 'v2.1.0', subjects: ['feat(lyrics): sing along', 'fix: no crash', 'chore: x'] });
+	assert.match(text, /^Everything from Limusic 2\.1\.0\./);
+	assert.match(text, /New \(from Limusic\)\n- Sing along\n/);
+	assert.match(text, /Fixes \(from Limusic\)\n- No crash\n/);
+	assert.doesNotMatch(text, /chore|- X/);
+	assert.match(text, /Updating\n[\s\S]*xattr -dr com\.apple\.quarantine/);
+});
+
+test('bumps only the package version of a manifest', () => {
+	const manifest = '[package]\nversion = "2.2.0"\n[dependencies.a]\nversion = "2.2.0"\n';
+	assert.equal(bumpManifest(manifest, '2.3.0'), '[package]\nversion = "2.3.0"\n[dependencies.a]\nversion = "2.2.0"\n');
+	assert.throws(() => bumpManifest('[package]\n', '2.3.0'), /no version/);
+});
+
+const platforms = (...keys) => Object.fromEntries(keys.map((key) => [key, { url: `https://x/v2.3.0/${key}`, signature: 's' }]));
+const draft = () => ({
+	version: '2.3.0',
+	assets: [
+		'latest.json', 'native.json', 'topify-2.3.0-1.x86_64.rpm', 'topify_2.3.0_aarch64.app.tar.gz',
+		'topify_2.3.0_aarch64.app.tar.gz.sig', 'topify_2.3.0_aarch64.dmg', 'topify_2.3.0_amd64.AppImage',
+		'topify_2.3.0_amd64.AppImage.sig', 'topify_2.3.0_amd64.deb', 'topify_2.3.0_x64-setup.exe', 'topify_2.3.0_x64-setup.exe.sig'
+	],
+	latest: { version: '2.3.0', platforms: platforms('linux-x86_64', 'windows-x86_64', 'darwin-aarch64') },
+	native: { version: '2.3.0', platforms: platforms('linux-x86_64-appimage', 'windows-x86_64-nsis', 'darwin-aarch64-app') }
+});
+
+test('a whole draft has no problems', () => assert.deepEqual(draftProblems(draft()), []));
+
+test('names what a draft lacks', () => {
+	const broken = draft();
+	broken.assets.pop();
+	broken.latest.version = '2.2.0';
+	delete broken.native.platforms['darwin-aarch64-app'];
+	broken.latest.platforms['linux-x86_64'].signature = '';
+	assert.deepEqual(draftProblems(broken), [
+		'missing file topify_2.3.0_x64-setup.exe.sig',
+		'latest.json is for 2.2.0',
+		'latest.json: linux-x86_64 is missing or unsigned',
+		'native.json: darwin-aarch64-app is missing or unsigned'
+	]);
+});
